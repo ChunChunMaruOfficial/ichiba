@@ -22,7 +22,7 @@ import { nextBumpAt } from '../stats/stats.js';
 import { tg } from './bot-api.js';
 import { linkedAccounts } from './notifier.js';
 import { refusal, TelegramShopService } from './shop.js';
-import { TG_CATEGORIES, tgPrefsOf } from './texts.js';
+import { PURCHASE_STATUS, TG_CATEGORIES, tgPrefsOf } from './texts.js';
 import { MENU_HTML } from './widget-html.js';
 import { toView } from './widget-view.js';
 import { ownerUsername } from './admin/access.js';
@@ -558,7 +558,7 @@ export class TelegramWidgetService {
         select: { id: true, amount: true, listing: { select: { title: true } } },
       }),
       this.prisma.buyRequest.findMany({
-        where: { buyerId: acc, status: { in: Object.keys(BUY_STATUS) as Array<keyof typeof BUY_STATUS> } },
+        where: { buyerId: acc, status: { in: Object.keys(PURCHASE_STATUS) as Array<keyof typeof PURCHASE_STATUS> } },
         orderBy: { updatedAt: 'desc' },
         take: 4,
         select: { status: true, priceTotal: true, items: { select: { listing: { select: { title: true } } }, take: 1 } },
@@ -566,12 +566,12 @@ export class TelegramWidgetService {
     ]);
     const [nc, np] = await Promise.all([
       this.prisma.offer.count({ where: { buyerId: acc, status: 'PENDING', from: 'SELLER' } }),
-      this.prisma.buyRequest.count({ where: { buyerId: acc, status: { in: Object.keys(BUY_STATUS) as Array<keyof typeof BUY_STATUS> } } }),
+      this.prisma.buyRequest.count({ where: { buyerId: acc, status: { in: Object.keys(PURCHASE_STATUS) as Array<keyof typeof PURCHASE_STATUS> } } }),
     ]);
     Object.assign(ctx, { buys: counters.map((o) => o.id), item: undefined });
     const rows = [
         ...counters.map((o, k) => ['c', short(o.listing.title, 40), o.amount, 'Продавец предлагает свою цену', k]),
-        ...purchases.map((r) => ['p', short(r.items[0]?.listing.title ?? '', 40), r.priceTotal, BUY_STATUS[r.status as keyof typeof BUY_STATUS] ?? '', 0]),
+        ...purchases.map((r) => ['p', short(r.items[0]?.listing.title ?? '', 40), r.priceTotal, PURCHASE_STATUS[r.status as keyof typeof PURCHASE_STATUS] ?? '', 0]),
     ].slice(0, WIDGET_ROWS);
     // Counter-offers first (they wait for an answer), three rows at most: one screen, one height.
     return { s: 'b', u: this.username(accounts, ctx), m: Math.max(0, nc + np - rows.length), i: rows };
@@ -620,17 +620,6 @@ export class TelegramWidgetService {
     await tg('answerWidgetQuery', { widget_query_id: q.id, data: packed }).catch(() => undefined);
   }
 }
-
-/** What a buyer reads about a purchase on its way. */
-const BUY_STATUS = {
-  PENDING_SELLER: 'Ждём ответа продавца',
-  ACCEPTED: 'Продавец подтвердил',
-  WAITING_PAYMENT: 'Ожидает оплаты',
-  WAITING_HANDOVER: 'Договоритесь о передаче',
-  HANDED_OVER: 'Передано — подтвердите получение',
-  IN_TRANSIT: 'В пути',
-  DISPUTED: 'Открыт спор',
-} as const;
 
 /** True when a refusal is the services' own (a message for the seller), not a crash. */
 export const isRefusal = (e: unknown) => e instanceof HttpException;

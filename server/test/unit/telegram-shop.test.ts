@@ -93,7 +93,7 @@ test('interest and the evening summary never name the buyer and escape titles', 
 
 // ---------- the shop service: who may do what ----------
 
-function shopWith(listing: Record<string, unknown> | null) {
+function shopWith(listing: Record<string, unknown> | null, data: { counters?: unknown[]; purchases?: unknown[]; offer?: Record<string, unknown> } = {}) {
   const done: string[] = [];
   const row = listing && {
     id: L,
@@ -117,8 +117,8 @@ function shopWith(listing: Record<string, unknown> | null) {
   const prisma = {
     listing: { findUnique: async () => row, findUniqueOrThrow: async () => row, groupBy: async () => [] },
     auction: { findFirst: async () => null },
-    buyRequest: { count: async () => 0 },
-    offer: { count: async () => 0 },
+    buyRequest: { count: async () => 0, findMany: async () => data.purchases ?? [] },
+    offer: { count: async () => 0, findMany: async () => data.counters ?? [], findUnique: async () => data.offer ?? null },
   };
   const record = (name: string) => async (sellerId: string, id: string, input?: unknown) => {
     done.push(`${name} ${sellerId} ${id}${input ? ` ${JSON.stringify(input)}` : ''}`);
@@ -190,6 +190,29 @@ test('a refusal from the service is shown, not thrown', async () => {
   };
   await shop.button(ctxOf([A]), `H:${L}`);
   assert.match(sentText(), /⚠️ Скрыть можно только вещь в продаже/);
+});
+
+test('«Покупки»: a counter-offer is answered from its card, a purchase opens its deal on the site', async () => {
+  const OFFER = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  const REQ = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  const { shop } = shopWith(null, {
+    counters: [{ id: OFFER, amount: 90, listing: { title: 'Плащ' } }],
+    purchases: [{ id: REQ, status: 'IN_TRANSIT', priceTotal: 120, items: [{ listing: { title: 'Кеды' } }] }],
+    offer: { id: OFFER, sellerId: B, buyerId: A, status: 'PENDING', from: 'SELLER', amount: 90, listingId: L, buyer: { username: 'uaa' }, seller: { username: 'ubb' }, listing: { title: 'Плащ', price: 120 } },
+  });
+  await shop.button(ctxOf([A]), `B:${A}`);
+  assert.match(sentText(), /Покупки<\/b> · @uaa/);
+  const labels = buttons().map((b) => (b as { text?: string }).text ?? '').join('\n');
+  assert.match(labels, /↔️ Плащ · 90 BYN/, 'the counter-offer is a button');
+  assert.match(labels, /Кеды · 120 BYN · В пути/, 'the purchase is listed with its status');
+  assert.ok(buttons().some((b) => (b as { url?: string }).url === `https://ichiba.by/deals/${REQ}`), 'a purchase links to its deal');
+  await shop.button(ctxOf([A]), `w:${OFFER}`);
+  assert.match(sentText(), /Встречное предложение[\s\S]*@ubb/, 'the buyer sees the seller’s counter-offer');
+  assert.ok(buttons().some((b) => verified(CHAT, b.callback_data) === `of:a:${OFFER}`), 'answered in one tap');
+  calls = [];
+  await shop.button(ctxOf([A]), 'm');
+  assert.ok(buttons().some((b) => verified(CHAT, b.callback_data) === `B:${A}`), '«Мои покупки» is on the menu');
+  assert.ok(!buttons().some((b) => verified(CHAT, b.callback_data) === 'W'), 'the widget button is gone from the menu');
 });
 
 test('account screens only for the chat own accounts', async () => {

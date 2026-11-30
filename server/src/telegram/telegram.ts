@@ -337,9 +337,16 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
     // The shop as an interactive widget message; the classic buttons stay under /list (and for apps without widgets).
     if ((command === '/menu' || command === '/start' || command === '/app') && this.widgets && (await this.widgets.open(m.chat.id, accounts))) return;
     // Everything else opens the card menu, at the screen a command names.
-    const screen = ({ '/items': 'l', '/deals': 'd', '/purchases': 'b', '/stats': 't', '/settings': 'n' } as const)[command as '/items'];
+    const screen = ({ '/items': 'l', '/deals': 'd', '/purchases': 'b', '/stats': 't', '/settings': 'n' } as Record<string, 'l' | 'd' | 'b' | 't' | 'n' | undefined>)[command];
     if (this.widgets && (await this.widgets.open(m.chat.id, accounts, screen ? { screen } : {}))) return;
-    if (command) return this.shop.accounts(ctx);
+    if (command) {
+      // Telegram takes no widget (it was switched off): the same screens as the classic buttons, not one menu for
+      // every command. Several shops in one Telegram: the picker first, as «Мой магазин» does.
+      const acc = accounts.length === 1 ? accounts[0].id : null;
+      const classic = acc && screen ? ({ l: `l:${acc}:a:0`, d: `q:${acc}`, b: `B:${acc}`, t: `t:${acc}`, n: `n:${acc}` } as Record<string, string>)[screen] : null;
+      if (classic && (await this.shop.button(ctx, classic))) return;
+      return this.shop.accounts(ctx);
+    }
     if (await this.shop.typed(ctx, text)) return;
     return this.shop.accounts(ctx);
   }
@@ -429,15 +436,23 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
   ) {
     const setKeyboard = (keyboard: Keyboard) =>
       tg('editMessageReplyMarkup', { chat_id: ctx.chatId, message_id: ctx.messageId, reply_markup: { inline_keyboard: keyboard } }).catch(() => undefined);
+    const offerRow =
+      kind === 'of'
+        ? await this.prisma.offer.findUnique({ where: { id }, select: { sellerId: true, buyerId: true, listingId: true, from: true } })
+        : null;
     const target =
       kind === 'rq'
-        ? await this.prisma.buyRequest.findUnique({ where: { id }, select: { sellerId: true } }).then((r) => (r ? { ids: [r.sellerId], listingId: null } : null))
-        : await this.prisma.offer.findUnique({ where: { id }, select: { sellerId: true, buyerId: true, listingId: true } }).then((o) => (o ? { ids: [o.sellerId, o.buyerId], listingId: o.listingId } : null));
+        ? await this.prisma.buyRequest.findUnique({ where: { id }, select: { sellerId: true } }).then((r) => (r ? { ids: [r.sellerId], listingId: null as string | null } : null))
+        : offerRow && { ids: [offerRow.sellerId, offerRow.buyerId], listingId: offerRow.listingId };
     const actor = ctx.accounts.find((u) => target?.ids.includes(u.id));
     if (!actor) return answer('Этот Telegram не подключён к аккаунту, которому адресовано уведомление', true);
 
     const sign = (data: string) => signed(ctx.chatId, data);
-    const original = kind === 'rq' ? notificationKeyboard('request_new', { requestId: id }, ctx.chatId) : notificationKeyboard('offer_new', { offerId: id, listingId: target!.listingId }, ctx.chatId);
+    // «Назад» under a counter-offer shows the buyer's card, not the seller's «Предложение цены».
+    const original =
+      kind === 'rq'
+        ? notificationKeyboard('request_new', { requestId: id }, ctx.chatId)
+        : notificationKeyboard(offerRow?.from === 'SELLER' ? 'offer_countered' : 'offer_new', { offerId: id, listingId: target!.listingId }, ctx.chatId);
     const what = kind === 'rq' ? 'запрос' : 'предложение';
     if (step === 'd') {
       await setKeyboard([[{ text: `Да, отклонить ${what}`, style: 'danger', callback_data: sign(`${kind}:D:${id}`) }], [{ text: '← Назад', callback_data: sign(`${kind}:b:${id}`) }]]);

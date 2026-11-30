@@ -23,6 +23,17 @@ export type TgPrefs = Record<TgCategory, boolean>;
 /** Everything is on until switched off. */
 export const tgPrefsOf = (raw: unknown): TgPrefs => Object.fromEntries(TG_CATEGORIES.map((c) => [c, (raw as Partial<TgPrefs> | null)?.[c] !== false])) as TgPrefs;
 
+/** What a buyer reads about a purchase on its way (the bot's «Покупки» and the widget's same screen). */
+export const PURCHASE_STATUS = {
+  PENDING_SELLER: 'Ждём ответа продавца',
+  ACCEPTED: 'Продавец подтвердил',
+  WAITING_PAYMENT: 'Ожидает оплаты',
+  WAITING_HANDOVER: 'Договоритесь о передаче',
+  HANDED_OVER: 'Передано — подтвердите получение',
+  IN_TRANSIT: 'В пути',
+  DISPUTED: 'Открыт спор',
+} as const;
+
 export const categoryOf = (type: string): TgCategory => {
   if (type.startsWith('offer_')) return 'offers';
   if (type.startsWith('auction_')) return 'auctions';

@@ -23,7 +23,7 @@ import { nextBumpAt } from '../stats/stats.js';
 import { type InlineButton, type Keyboard, tg, TelegramError } from './bot-api.js';
 import { signed } from './callbacks.js';
 import { linkButton, linkedAccounts, notificationKeyboard, TelegramNotifier, UNLINK } from './notifier.js';
-import { notificationMessage, TG_CATEGORIES, type TgCategory, tgPrefsOf } from './texts.js';
+import { notificationMessage, PURCHASE_STATUS, TG_CATEGORIES, type TgCategory, tgPrefsOf } from './texts.js';
 
 export type Account = Awaited<ReturnType<typeof linkedAccounts>>[number];
 
@@ -253,9 +253,9 @@ export class TelegramShopService {
         waiting > 0 && [this.btn(ctx, `🛍 Ждут ответа (${waiting})`, `q:${acc.id}`)],
         [this.btn(ctx, `📦 В продаже (${n('PUBLISHED', 'RESERVED')})`, `l:${acc.id}:a:0`), this.btn(ctx, `🙈 Снятые (${n('HIDDEN')})`, `l:${acc.id}:h:0`)],
         [this.btn(ctx, `📝 Черновики (${n('DRAFT')})`, `l:${acc.id}:d:0`), this.btn(ctx, '✅ Проданные', `l:${acc.id}:s:0`)],
-        [this.btn(ctx, '🔎 Найти вещь', `f:${acc.id}`), this.btn(ctx, '📊 Статистика', `t:${acc.id}`)],
-        [this.btn(ctx, '🔔 Уведомления', `n:${acc.id}`), ...(ctx.accounts.length > 1 ? [this.btn(ctx, '🔁 Другой магазин', 'm')] : [])],
-        [{ ...this.btn(ctx, '✨ Интерактивная карточка', 'W'), style: 'primary' }],
+        [this.btn(ctx, '🔎 Найти вещь', `f:${acc.id}`), this.btn(ctx, '🛒 Мои покупки', `B:${acc.id}`)],
+        [this.btn(ctx, '📊 Статистика', `t:${acc.id}`), this.btn(ctx, '🔔 Уведомления', `n:${acc.id}`)],
+        ctx.accounts.length > 1 && [this.btn(ctx, '🔁 Другой магазин', 'm')],
         shop,
       ),
     });
@@ -500,6 +500,49 @@ export class TelegramShopService {
     });
   }
 
+  /**
+   * «Покупки»: a seller's counter-offer to answer in one tap (as its notification card, which the buyer may accept or
+   * decline — the same signed buttons as on the site), and the purchases on their way, each with its status and a link
+   * to the deal on the site.
+   */
+  async buys(ctx: Ctx, accId: string): Promise<void> {
+    const acc = this.account(ctx, accId);
+    if (!acc) return this.accounts(ctx);
+    const [counters, purchases] = await Promise.all([
+      this.prisma.offer.findMany({
+        where: { buyerId: acc.id, status: 'PENDING', from: 'SELLER' },
+        orderBy: { createdAt: 'asc' },
+        take: 10,
+        select: { id: true, amount: true, listing: { select: { title: true } } },
+      }),
+      this.prisma.buyRequest.findMany({
+        where: { buyerId: acc.id, status: { in: Object.keys(PURCHASE_STATUS) as Array<keyof typeof PURCHASE_STATUS> } },
+        orderBy: { updatedAt: 'desc' },
+        take: 10,
+        select: { id: true, status: true, priceTotal: true, items: { take: 1, select: { listing: { select: { title: true } } } } },
+      }),
+    ]);
+    const html = [
+      `🛒 <b>Покупки</b> · @${h(acc.username)}`,
+      '',
+      counters.length ? '↔️ Продавцы предложили свою цену — ответьте в один тап.' : '',
+      !counters.length && !purchases.length ? 'Активных покупок нет.' : '',
+      purchases.length ? '🚚 Покупки в работе — статус и чат с продавцом на сайте:' : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+    return this.show(ctx, {
+      html,
+      keyboard: this.rows(
+        ...counters.map((o) => [this.btn(ctx, `↔️ ${short(o.listing.title, 24)} · ${byn(o.amount)}`, `w:${o.id}`)]),
+        ...purchases.map((r) =>
+          linkButton(`${short(r.items[0]?.listing.title ?? '', 24)} · ${byn(r.priceTotal)} · ${PURCHASE_STATUS[r.status as keyof typeof PURCHASE_STATUS] ?? ''}`, `/deals/${r.id}`),
+        ),
+        [this.btn(ctx, '← Меню', `m:${acc.id}`)],
+      ),
+    });
+  }
+
   /** One request or offer as its notification, with the signed «Принять / Отклонить». */
   private async deal(ctx: Ctx, kind: 'r' | 'w', id: string) {
     const mine = (sellerId: string) => ctx.accounts.some((a) => a.id === sellerId);
@@ -516,12 +559,33 @@ export class TelegramShopService {
     }
     const o = await this.prisma.offer.findUnique({
       where: { id },
-      select: { id: true, sellerId: true, status: true, from: true, amount: true, listingId: true, buyer: { select: { username: true } }, listing: { select: { title: true, price: true } } },
+      select: {
+        id: true,
+        sellerId: true,
+        buyerId: true,
+        status: true,
+        from: true,
+        amount: true,
+        listingId: true,
+        buyer: { select: { username: true } },
+        seller: { select: { username: true } },
+        listing: { select: { title: true, price: true } },
+      },
     });
-    if (!o || !mine(o.sellerId)) return this.gone(ctx);
-    if (o.status !== 'PENDING' || o.from !== 'BUYER') return this.pending(ctx, o.sellerId);
-    const p = { offerId: o.id, listingId: o.listingId, title: o.listing.title, amount: o.amount, price: o.listing.price, buyer: o.buyer.username };
-    return this.notifier.send(String(ctx.chatId), notificationMessage('offer_new', p), notificationKeyboard('offer_new', p, ctx.chatId), await this.notifier.coverOf(o.listingId));
+    // Either side of the offer may open it (the seller from «Ждут ответа», the buyer from «Покупки»).
+    if (!o || !ctx.accounts.some((a) => a.id === o.sellerId || a.id === o.buyerId)) return this.gone(ctx);
+    // The other side's turn: the seller answers a buyer's offer, the buyer answers a counter-offer.
+    const toSeller = o.from === 'BUYER';
+    if (o.status !== 'PENDING') return toSeller ? this.pending(ctx, o.sellerId) : this.buys(ctx, o.buyerId);
+    const p = toSeller
+      ? { offerId: o.id, listingId: o.listingId, title: o.listing.title, amount: o.amount, price: o.listing.price, buyer: o.buyer.username }
+      : { offerId: o.id, listingId: o.listingId, title: o.listing.title, amount: o.amount, by: o.seller.username };
+    return this.notifier.send(
+      String(ctx.chatId),
+      notificationMessage(toSeller ? 'offer_new' : 'offer_countered', p),
+      notificationKeyboard(toSeller ? 'offer_new' : 'offer_countered', p, ctx.chatId),
+      await this.notifier.coverOf(o.listingId),
+    );
   }
 
   async stats(ctx: Ctx, accId: string) {
@@ -643,6 +707,7 @@ export class TelegramShopService {
       }
       return true;
     }
+    if ((m = new RegExp(`^B:(${U})$`).exec(data))) return this.buys(ctx, m[1]).then(() => true);
     if ((m = new RegExp(`^K:(${U})$`).exec(data))) return this.unlink(ctx, m[1]).then(() => true);
     if ((m = new RegExp(`^N:(${U}):(\\d)$`).exec(data))) return this.togglePref(ctx, m[1], Number(m[2])).then(() => true);
     if ((m = new RegExp(`^([rw]):(${U})$`).exec(data))) return this.deal(ctx, m[1] as 'r' | 'w', m[2]).then(() => true);
