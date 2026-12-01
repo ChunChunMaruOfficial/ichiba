@@ -1,3 +1,4 @@
+import { TelegramBack } from "@/components/telegram-back";
 import type { Metadata, Viewport } from "next";
 import { Spectral } from "next/font/google";
 import localFont from "next/font/local";
@@ -89,6 +90,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           Перейти к содержимому
         </a>
         <Providers>
+          <TelegramBack />
           <Header />
           <Main>{children}</Main>
           <Footer />

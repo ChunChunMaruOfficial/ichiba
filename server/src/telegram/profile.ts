@@ -12,6 +12,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Logger } from '@nestjs/common';
 import type { RedisService } from '../redis/redis.js';
+import { siteUrl } from './cards.js';
 import { tg, tgUpload } from './bot-api.js';
 
 export const BOT_NAME = 'Ichiba';
@@ -68,6 +69,8 @@ export async function applyProfile() {
     () => tg('setMyShortDescription', { short_description: BOT_SHORT_DESCRIPTION }),
     BOT_SHORT_DESCRIPTION,
   );
+  const url = siteUrl('/telegram');
+  if (url) await step('menu button', () => tg<{web_app?: {url: string}}>('getChatMenuButton').then(b => b.web_app?.url ?? ''), () => tg('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Открыть Ichiba', web_app: { url } } }), url);
   const want = JSON.stringify(SHOP_COMMANDS);
   await step('commands', () => tg<BotCommand[]>('getMyCommands').then((r) => JSON.stringify(r.map(({ command, description }) => ({ command, description })))), () => tg('setMyCommands', { commands: SHOP_COMMANDS }), want);
 }

@@ -31,8 +31,6 @@ export interface WidgetQuery {
 }
 type Update = TgUpdate & { widget_query?: WidgetQuery };
 type Mode = 'widget' | 'panel';
-/** The interactive panel is the default; TELEGRAM_ADMIN_WIDGETS=false keeps the text one (a client without widgets). */
-const widgetsOn = () => process.env.TELEGRAM_ADMIN_WIDGETS !== 'false';
 
 interface Account extends Admin {
   passwordHash: string | null;
@@ -102,7 +100,7 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
       await this.call('setMyCommands', { commands });
       const url = webhookUrl();
       if (url) {
-        await this.call('setWebhook', { url, secret_token: webhookSecret(), allowed_updates: ['message', 'callback_query', 'widget_query'] });
+        await this.call('setWebhook', { url, secret_token: webhookSecret(), allowed_updates: ['message', 'callback_query'] });
         this.logger.log(`admin bot webhook: ${url}`);
       } else if (process.env.TELEGRAM_ADMIN_POLLING === 'true') {
         await this.call('deleteWebhook', {});
@@ -127,7 +125,7 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
     let offset = 0;
     while (this.polling) {
       try {
-        const updates = (await tgAs(token(), 'getUpdates', { offset, timeout: 25, allowed_updates: ['message', 'callback_query', 'widget_query'] }, 35_000)) as TgUpdate[];
+        const updates = (await tgAs(token(), 'getUpdates', { offset, timeout: 25, allowed_updates: ['message', 'callback_query'] }, 35_000)) as TgUpdate[];
         for (const u of updates) {
           offset = u.update_id + 1;
           await this.handle(u);
@@ -247,8 +245,7 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
     // Whatever was typed into the panel goes from the chat: passwords at once, answers once they are read.
     if (pending || /^\/(admin|lock|start)/.test(text)) await this.call('deleteMessage', { chat_id: chatId, message_id: m.message_id }).catch(() => undefined);
     const s = stateOf(account.tgAdmin);
-    // /admin opens the interactive panel; a typed answer goes back to wherever its question came from.
-    const mode: Mode = pending ? (pending.mode ?? 'panel') : (await this.widgetsReady()) ? 'widget' : 'panel';
+    const mode: Mode = 'panel';
 
     if (/^\/lock(@\w+)?$/.test(text)) return this.lock(account, chatId, state, mode, true);
     if (pending?.then.r === 'unlock' && !text.startsWith('/')) return this.unlock(account, chatId, text, state, mode);
@@ -283,43 +280,16 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
       await answer('🔒 Админка закрыта');
       return this.lock(account, chatId, panelState, 'panel', false);
     }
-    if (route.r === 'widget') {
-      if (!(await this.widgetsReady())) return answer('Интерактивная панель включится после обновления бота', true);
-      await answer();
-      return this.present(account, chatId, await this.run(account, go('home')), panelState, { mode: 'widget', fresh: true, route: go('home') });
-    }
-    const target = route.r === 'classic' ? go('home') : route;
+    const target = route.r === 'widget' || route.r === 'classic' ? go('home') : route;
     const result = await this.run(account, target);
     if (result.kind === 'toast' && result.error) return answer(result.text, true);
     if (result.kind === 'toast') await answer(result.text, result.alert);
     else await answer();
-    if (fromPrompt) return this.present(account, chatId, result, { ...state, ask: undefined }, { skipToast: true, mode: 'widget', route: target });
+    if (fromPrompt) return this.present(account, chatId, result, { ...state, ask: undefined }, { skipToast: true, mode: 'panel', route: target });
     return this.present(account, chatId, result, panelState, { skipToast: true, mode: 'panel', fresh: underWidget });
   }
 
   // ---------- the widget ----------
-
-  private widgetCheck: { at: number; ok: boolean } | null = null;
-
-  /**
-   * Whether taps in a widget would reach this bot: its webhook must take `widget_query` (the shared bot's webhook is
-   * set by telegram.ts). Until then /admin opens the text panel, so the panel never looks alive and isn't. Checked
-   * with getWebhookInfo, remembered for five minutes.
-   */
-  async widgetsReady() {
-    if (!widgetsOn()) return false;
-    if (dedicated() || (!webhookUrl() && !process.env.TELEGRAM_WEBHOOK_URL)) return true;
-    if (this.widgetCheck && Date.now() - this.widgetCheck.at < 5 * 60_000) return this.widgetCheck.ok;
-    let ok: boolean;
-    try {
-      const info = (await this.call('getWebhookInfo', {})) as { url?: string; allowed_updates?: string[] };
-      ok = !info.url || (Array.isArray(info.allowed_updates) && info.allowed_updates.includes('widget_query'));
-    } catch {
-      ok = false;
-    }
-    this.widgetCheck = { at: Date.now(), ok };
-    return ok;
-  }
 
   /** Whether a widget query comes from the panel widget this bot drew in that chat (never decided by its data). */
   async ownsWidget(q: WidgetQuery) {

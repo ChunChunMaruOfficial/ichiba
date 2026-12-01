@@ -1570,3 +1570,15 @@ html[data-immersive] [data-chrome="main"] {
 @media (prefers-reduced-motion: reduce) {
   .ai-reading { animation: none; box-shadow: 0 0 0 2px var(--ai), 0 0 18px 4px color-mix(in srgb, var(--ai) 50%, transparent); }
 }
+
+@keyframes search-hanger-sway {
+  0%, 100% { transform: rotate(-12deg); }
+  50% { transform: rotate(12deg); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .search-hanger {
+    transform-origin: 50% 20%;
+    animation: search-hanger-sway 1.4s ease-in-out infinite;
+  }
+}

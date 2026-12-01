@@ -23,6 +23,7 @@ export class TelegramError extends Error {
 export interface InlineButton {
   text: string;
   url?: string;
+  web_app?: { url: string };
   callback_data?: string;
   /** Bot API 9.4: red, green or blue; apps that don't know it draw their usual button. */
   style?: 'danger' | 'success' | 'primary';

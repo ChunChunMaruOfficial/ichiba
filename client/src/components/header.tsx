@@ -92,7 +92,7 @@ function SearchBox({ className, autoFocus }: { className?: string; autoFocus?: b
   const meta = useMeta();
   const zone = useMarketZone();
   // A search by photo keeps its refining words in its own bar, not here.
-  const urlQ = (pathname === "/" || pathname === "/resale") && !params.get("photo") ? (params.get("q") ?? "") : "";
+  const urlQ = (pathname === "/" || pathname === "/resale") && !params.get("photo") ? (params.get("nl") ?? params.get("q") ?? "") : "";
   const [q, setQ] = useState(urlQ);
   const [prevUrlQ, setPrevUrlQ] = useState(urlQ);
   if (urlQ !== prevUrlQ) {

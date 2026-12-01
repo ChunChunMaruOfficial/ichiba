@@ -1,3 +1,4 @@
+import { miniAppIdentity } from './mini-app.js';
 import {
   BadRequestException,
   ConflictException,
@@ -461,6 +462,12 @@ export class AuthService {
    * Telegram Login Widget: the payload is signed with HMAC-SHA256 keyed by SHA-256(bot token), so only Telegram
    * (which knows the token) can produce it. Telegram gives no email, so accounts are matched by Telegram id only.
    */
+  async miniApp(raw: string) {
+    const telegramId = miniAppIdentity(raw, process.env.TELEGRAM_BOT_TOKEN ?? '');
+    if (!telegramId) throw new UnauthorizedException({ message: 'Откройте приложение заново через Telegram' });
+    return this.prisma.user.findFirst({ where: { telegramId, blockedAt: null, deletedAt: null } });
+  }
+
   async telegram(data: TelegramAuthData) {
     const botToken = process.env.TELEGRAM_BOT_TOKEN;
     if (!botToken) throw new ServiceUnavailableException({ message: 'Вход через Telegram ещё не настроен' });

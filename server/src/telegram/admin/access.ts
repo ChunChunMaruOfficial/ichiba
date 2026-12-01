@@ -15,6 +15,7 @@ export interface LogPrefs {
   /** instant — a message a minute at most; hourly — one digest an hour; off. */
   mode: 'instant' | 'hourly' | 'off';
   off: LogGroup[];
+  cursor?: { at: string; id: string; chat: string; mode: string };
   digestAt?: string | null;
 }
 

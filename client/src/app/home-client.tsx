@@ -144,7 +144,7 @@ function HomeFeed() {
           <SwipeDeck context="swipe_mode" market="brands" limit={30} onEmpty={onSwipeEmpty} />
         </div>
       ) : searching ? (
-        <SearchResults />
+        <SearchResults key={params.toString()} />
       ) : home.error || feed.error ? (
         <ErrorState message="Не удалось загрузить вещи" onRetry={() => (home.mutate(), feed.mutate())} />
       ) : !feed.data ? (

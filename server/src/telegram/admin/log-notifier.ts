@@ -6,9 +6,10 @@ import { RedisService } from '../../redis/redis.js';
 import { allowlisted, patchTgAdmin, logPrefsOf, ownerUsername, stateOf } from './access.js';
 import { actionEmoji, actionLabel, groupOf, logLine, type LogRow } from './activity-labels.js';
 import { AdminBotService } from './admin-bot.js';
-import { btn, h, num } from './ui.js';
+import { tg, botEnabled } from '../bot-api.js';
+import { siteUrl } from '../cards.js';
+import { h, num } from './ui.js';
 
-const CURSOR_KEY = 'ichiba:tgadm:logCursor';
 /** Rows younger than this wait for the next minute: a write still in flight must not slip behind the cursor. */
 const SETTLE_MS = 5000;
 const MAX_LINES = 15;
@@ -23,7 +24,6 @@ type Raw = { id: string; userId: string; action: string; listingId: string | nul
 @Injectable()
 export class AdminLogNotifier {
   private readonly logger = new Logger('AdminLog');
-  private memCursor: Date | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -40,27 +40,8 @@ export class AdminLogNotifier {
     });
   }
 
-  private async cursor(): Promise<Date | null> {
-    if (this.redis.client) {
-      try {
-        const v = await this.redis.client.get(CURSOR_KEY);
-        return v ? new Date(v) : null;
-      } catch {
-        // Redis down: this instance's memory.
-      }
-    }
-    return this.memCursor;
-  }
-  private async setCursor(d: Date) {
-    this.memCursor = d;
-    await this.redis.client?.set(CURSOR_KEY, d.toISOString(), 'EX', 7 * 24 * 3600).catch(() => undefined);
-  }
-
   async run(now = new Date()) {
     const until = new Date(now.getTime() - SETTLE_MS);
-    const since = await this.cursor();
-    // First run: start from now, the past is in the journal itself.
-    if (!since) return this.setCursor(until);
     const admins = await this.prisma.user.findMany({
       where: { role: 'ADMIN', tgChatId: { not: null }, blockedAt: null, deletedAt: null },
       select: { id: true, tgChatId: true, tgAdmin: true, tgUsername: true, sessionVersion: true, tgSessionVersion: true },
@@ -69,31 +50,40 @@ export class AdminLogNotifier {
     const targets = admins
       .filter((a) => a.tgSessionVersion === a.sessionVersion && allowlisted(a.tgChatId!) && ownerUsername(a.tgUsername ?? undefined)).map((a) => ({ ...a, prefs: logPrefsOf(stateOf(a.tgAdmin)) }));
 
-    let next = until;
-    if (since < until && targets.some((t) => t.prefs.mode === 'instant')) {
-      const rows = await this.rows(since, until);
-      // A burst bigger than one batch (a hand import): the rest goes next minute.
-      if (rows.length >= 500) next = new Date(rows[rows.length - 1].at);
-      for (const t of targets.filter((x) => x.prefs.mode === 'instant')) {
-        const mine = rows.filter((r) => !t.prefs.off.includes(groupOf(r.action)));
-        if (mine.length) await this.send(t.tgChatId!, this.instant(mine));
+    for (const admin of targets) {
+      const chat = admin.tgChatId!;
+      const { mode, off } = admin.prefs;
+      const cursor = stateOf(admin.tgAdmin).log?.cursor;
+      const save = (at: Date, id = '') => patchTgAdmin(this.prisma, admin.id, 'log', { cursor: { at: at.toISOString(), id, chat, mode } }, true);
+      try {
+        if (!cursor || cursor.chat !== chat || cursor.mode !== mode) {
+          await save(until);
+          continue;
+        }
+        let since = new Date(cursor.at);
+        let id = cursor.id;
+        if (mode === 'off' || (mode === 'hourly' && until.getTime() - since.getTime() < HOUR)) continue;
+        for (let page = 0; page < 8; page++) {
+          const rows = await this.rows(since, id, until);
+          const mine = rows.filter(r => !off.includes(groupOf(r.action)));
+          if (mine.length) await this.send(chat, mode === 'hourly' ? this.digest(mine, since) : this.instant(mine));
+          if (rows.length < 8) { await save(until); break; }
+          const last = rows[rows.length - 1];
+          since = new Date(last.at);
+          id = last.id;
+          await save(since, id);
+        }
+      } catch (e) {
+        this.logger.warn(String(e));
       }
-    }
-    await this.setCursor(next);
-
-    for (const t of targets.filter((x) => x.prefs.mode === 'hourly')) {
-      const from = t.prefs.digestAt ? new Date(t.prefs.digestAt) : null;
-      if (from && until.getTime() - from.getTime() < HOUR) continue;
-      if (from) {
-        const mine = (await this.rows(from, until, 2000)).filter((r) => !t.prefs.off.includes(groupOf(r.action)));
-        if (mine.length) await this.send(t.tgChatId!, this.digest(mine, from));
-      }
-      await patchTgAdmin(this.prisma, t.id, 'log', { digestAt: until.toISOString() }, true);
     }
   }
 
-  private async rows(since: Date, until: Date, take = 500): Promise<LogRow[]> {
-    const raw: Raw[] = await this.prisma.sellerActivity.findMany({ where: { at: { gt: since, lte: until } }, orderBy: { at: 'asc' }, take });
+  private async rows(since: Date, id: string, until: Date): Promise<(LogRow & { id: string })[]> {
+    const raw: Raw[] = await this.prisma.sellerActivity.findMany({
+      where: { at: { lte: until }, OR: [{ at: { gt: since } }, ...(id ? [{ at: since, id: { gt: id } }] : [])] },
+      orderBy: [{ at: 'asc' }, { id: 'asc' }], take: 8,
+    });
     const [users, listings] = await Promise.all([
       this.prisma.user.findMany({ where: { id: { in: [...new Set(raw.map((r) => r.userId))] } }, select: { id: true, username: true, brandVerifiedAt: true, brandName: true } }),
       this.prisma.listing.findMany({ where: { id: { in: [...new Set(raw.flatMap((r) => (r.listingId ? [r.listingId] : [])))] } }, select: { id: true, title: true } }),
@@ -103,6 +93,7 @@ export class AdminLogNotifier {
     return raw.map((r) => {
       const u = U.get(r.userId);
       return {
+        id: r.id,
         at: r.at,
         action: r.action,
         detail: r.detail,
@@ -130,10 +121,8 @@ export class AdminLogNotifier {
   }
 
   private async send(chatId: string, html: string) {
-    try {
-      await this.bot.panel.notice(chatId, html, [[btn('📜 Открыть журнал', 'log'), btn('🔔 Настроить', 'notify')]]);
-    } catch (e) {
-      this.logger.warn(`journal notice to ${chatId}: ${(e as Error).message}`);
-    }
+    const url = siteUrl('/admin/log');
+    if (botEnabled()) await tg('sendMessage', { chat_id: chatId, text: html, parse_mode: 'HTML', link_preview_options: { is_disabled: true }, ...(url ? { reply_markup: { inline_keyboard: [[{ text: 'Открыть журнал', url }]] } } : {}) });
+    else await this.bot.panel.notice(chatId, html, []);
   }
 }

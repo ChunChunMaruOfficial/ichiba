@@ -52,6 +52,7 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      { source: "/telegram", headers: [...privateHeaders, { key: "Content-Security-Policy", value: csp.replace("frame-ancestors 'none'", "frame-ancestors https://web.telegram.org") }] },
       // Personal pages: not kept by the browser, the edge or any proxy, and not indexed (robots.txt is only a hint).
       ...[`/:section(${PRIVATE_SECTIONS.join("|")})/:rest*`, "/item/:id/edit"].map((source) => ({ source, headers: privateHeaders })),
       // Textures, patterns and cloth (public/brand) change rarely: kept for a week instead of rechecked on every page.

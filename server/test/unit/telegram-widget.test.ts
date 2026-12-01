@@ -313,19 +313,12 @@ test('notifications that wait for an answer go out as deal cards, else as before
   };
   const notifier = new TelegramNotifier(prisma as never, { client: null } as never);
   await notifier.notification(A, 'request_new', { requestId: L1, buyer: 'anya', title: 'Плащ', price: 120 });
-  const card = calls.find((c) => c.method === 'sendWidget');
-  assert.ok(card, 'a card');
-  assert.equal(card!.body.allow_queries, true);
-  assert.equal(card!.body.parse_mode, undefined, 'the caption is plain text');
-  calls = [];
-  globalThis.fetch = (async (url: string, init: { body: string }) => {
-    const method = String(url).split('/').pop()!;
-    calls.push({ method, body: JSON.parse(init.body) });
-    const body = method === 'sendWidget' ? { ok: false, error_code: 400, description: 'Bad Request: method not found' } : { ok: true, result: { message_id: 9 } };
-    return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
-  }) as typeof fetch;
-  await notifier.notification(A, 'request_new', { requestId: L1, buyer: 'anya', title: 'Плащ', price: 120 });
-  assert.ok(calls.some((c) => c.method === 'sendMessage' && /Хотят купить/.test(String(c.body.text))), 'falls back to the classic message');
+  const message = calls.find(c => c.method === 'sendMessage');
+  assert.ok(message);
+  const kb = (message.body.reply_markup as { inline_keyboard: { callback_data?: string }[][] }).inline_keyboard;
+  assert.equal(verified(CHAT, kb[0][0].callback_data), 'rq:a:' + L1);
+  assert.equal(verified(CHAT, kb[0][1].callback_data), 'rq:d:' + L1);
+  assert.ok(!calls.some(c => c.method === 'sendWidget'));
 });
 
 // ---------- every reply is a card; sign-up from the bot ----------
@@ -385,18 +378,18 @@ test('sign-up from the bot: creates the account once, links the chat, opens the 
   assert.ok(calls.some((c) => c.method === 'sendWidget'), 'the menu opens');
 });
 
-test('/start from a Telegram not linked yet answers with a card that offers to sign up', async () => {
+test('/start offers the Mini App, consent and signup on native buttons', async () => {
   const prisma = { user: { findMany: async () => [], findFirst: async () => null, updateMany: async () => ({ count: 0 }) } };
-  const notifier = { unlinkChat: async () => ({ count: 0 }), send: async () => null };
-  const bot = new TelegramBotService(prisma as never, notifier as never, {} as never, {} as never, {} as never, { clearSlot: async () => undefined } as never, { client: null } as never, {} as never);
+  const notifier = new TelegramNotifier(prisma as never, { client: null } as never);
+  const bot = new TelegramBotService(prisma as never, notifier, {} as never, {} as never, {} as never, {} as never, { client: null } as never, {} as never);
   process.env.APP_URL = 'https://ichiba.by';
-  await bot.handle({ update_id: 99_001, message: { message_id: 1, chat: { id: CHAT, type: 'private' }, from: { id: CHAT }, text: '/start' } });
-  const card = calls.find((c) => c.method === 'sendWidget' && c.body.chat_id === CHAT && String(c.body.chat_data).includes('"RC"'));
-  assert.ok(card, 'a card, not a text message');
-  const state = JSON.parse(String(card!.body.chat_data));
-  assert.deepEqual(state.c, [['Принимаю и создаю аккаунт', 'RC']], 'no emoji: the card draws its own icons');
-  assert.ok(state.l.some((l: string[]) => l[1] === 'https://ichiba.by/?auth=1'), 'and the site’s sign-up');
-  assert.ok(state.l.some((l: string[]) => l[1] === 'https://ichiba.by/privacy'), 'with the policy');
+  await bot.handle({ update_id: 99001, message: { message_id: 1, chat: { id: CHAT, type: 'private' }, from: { id: CHAT }, text: '/start' } });
+  const msg = calls.find(c => c.method === 'sendMessage');
+  assert.ok(msg);
+  const buttons = (msg.body.reply_markup as { inline_keyboard: { callback_data?: string; web_app?: { url: string }; url?: string }[][] }).inline_keyboard.flat();
+  assert.ok(buttons.some(b => b.web_app?.url === 'https://ichiba.by/telegram'));
+  assert.ok(buttons.some(b => verified(CHAT, b.callback_data) === 'RC'));
+  assert.ok(buttons.some(b => b.url === 'https://ichiba.by/privacy'));
 });
 
 test('every notification the bot sends fits a card whole (1 KB of state, Cyrillic included)', async () => {

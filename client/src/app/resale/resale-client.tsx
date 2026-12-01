@@ -123,7 +123,7 @@ function ResaleFeed() {
       </div>
 
       {searching ? (
-        <SearchResults />
+        <SearchResults key={params.toString()} />
       ) : feed.error ? (
         <ErrorState message="Не удалось загрузить вещи" onRetry={() => feed.mutate()} />
       ) : !feed.data ? (

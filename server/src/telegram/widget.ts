@@ -528,7 +528,7 @@ export class TelegramWidgetService {
   }
 
   /** Links the account with this Telegram id (signed up through Telegram before), or creates one when asked to. */
-  private async signUp(chatId: number, from: WidgetQuery['from'], create: boolean): Promise<string> {
+  async signUp(chatId: number, from: WidgetQuery['from'], create: boolean): Promise<string> {
     let user = await this.prisma.user.findFirst({ where: { telegramId: String(from.id), deletedAt: null }, select: { id: true, username: true, blockedAt: true } });
     if (user?.blockedAt) return '⚠️ Аккаунт заблокирован — напишите в поддержку';
     let isNew = false;
