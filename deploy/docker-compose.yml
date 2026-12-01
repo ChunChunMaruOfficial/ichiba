@@ -113,7 +113,6 @@ services:
         NEXT_PUBLIC_SITE_URL: https://ichiba.by
         NEXT_PUBLIC_GA_ID: ${NEXT_PUBLIC_GA_ID:-}
         NEXT_PUBLIC_YM_ID: ${NEXT_PUBLIC_YM_ID:-}
-        NEXT_PUBLIC_LEGAL_EMAIL: ${NEXT_PUBLIC_LEGAL_EMAIL:-}
     restart: unless-stopped
     environment:
       # Read at run time too, by server components (client/src/lib/server.ts).

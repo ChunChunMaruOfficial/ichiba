@@ -127,7 +127,10 @@ docker compose exec postgres psql -U ichiba -d ichiba -c 'SELECT provider, count
 - `client/next.config.ts`: убрать редирект с `client-production-bff5.up.railway.app`.
 - Через неделю без откатов удалить проект на Railway.
 
-Перенастраивать не нужно (домен тот же): Яндекс Метрика, Google Analytics, Вебмастер и Search Console, вход через Google и Telegram, IndexNow, почта через Gmail API, бакет бэкапов в R2.
+Перенастраивать не нужно (домен тот же): Яндекс Метрика, Google Analytics, Вебмастер и Search Console, вход через Google и Telegram, IndexNow, бакет бэкапов в R2.
+
+
+Корпоративная почта использует SMTP hoster.by. Параметры приведены в `env.server.example`, пароль задаётся в закрытом окружении API. Проверка описана в [docs/EMAIL.md](../docs/EMAIL.md).
 
 ## Обновление сайта
 

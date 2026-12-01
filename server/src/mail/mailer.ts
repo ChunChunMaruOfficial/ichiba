@@ -31,14 +31,15 @@ export class MailerService implements OnModuleInit {
   /** Builds the raw RFC 822 message for the Gmail API (Nodemailer handles MIME and UTF-8 headers). */
   private readonly composer = nodemailer.createTransport({ streamTransport: true, buffer: true, newline: 'windows' });
 
-  readonly fromAddress = process.env.SMTP_FROM || 'noreply@ichiba.by';
+  readonly fromAddress = process.env.SMTP_FROM || 'info@ichiba.by';
   readonly fromName = process.env.SMTP_FROM_NAME || 'ichiba';
 
-  /** "gmail" with the GMAIL_* OAuth keys, else "smtp" when SMTP_HOST is set; MAIL_PROVIDER=log forces the log. */
+  /** "smtp" when SMTP_HOST is set, else "gmail" with the GMAIL_* OAuth keys; MAIL_PROVIDER=log forces the log. */
   get mode(): 'gmail' | 'smtp' | 'log' {
     if ((process.env.MAIL_PROVIDER || '').toLowerCase() === 'log') return 'log';
+    if (process.env.SMTP_HOST) return 'smtp';
     if (process.env.GMAIL_CLIENT_ID && process.env.GMAIL_CLIENT_SECRET && process.env.GMAIL_REFRESH_TOKEN) return 'gmail';
-    return process.env.SMTP_HOST ? 'smtp' : 'log';
+    return 'log';
   }
 
   onModuleInit() {

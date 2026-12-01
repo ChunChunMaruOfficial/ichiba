@@ -32,18 +32,18 @@
 
 Без `SMTP_HOST`/`GMAIL_*` (или с `MAIL_PROVIDER=log`) письма не отправляются: их текст печатается в лог API (удобно для разработки).
 
-## 2. Вариант A: внешний SMTP (reg.ru, Яндекс 360, SendGrid, Mailgun…)
+## 2. Вариант A: корпоративный SMTP hoster.by
 
 `server/.env`:
 ```env
-SMTP_HOST=mail.hosting.reg.ru
+SMTP_HOST=smtp.hoster.by
 SMTP_PORT=465
 SMTP_SECURE=true
-SMTP_USER=info@your-domain.by
+SMTP_USER=info@ichiba.by
 SMTP_PASS=пароль_от_ящика
-SMTP_FROM=info@your-domain.by
+SMTP_FROM=info@ichiba.by
 SMTP_FROM_NAME=ichiba
-APP_URL=https://your-domain.by
+APP_URL=https://ichiba.by
 ```
 
 - Порт `465` = SSL/TLS (`SMTP_SECURE=true`), порт `587` = STARTTLS (`SMTP_SECURE=false`). Если `SMTP_SECURE` не задан, для 465 включается TLS автоматически.
@@ -79,7 +79,7 @@ SMTP_USER=
 SMTP_PASS=
 SMTP_FROM=noreply@your-domain.by
 SMTP_FROM_NAME=ichiba
-APP_URL=https://your-domain.by
+APP_URL=https://ichiba.by
 ```
 
 `SMTP_USER` пустой — это нормально: письма включаются по одному `SMTP_HOST`. Для `localhost` проверка сертификата отключена автоматически (у Postfix он самоподписанный).
