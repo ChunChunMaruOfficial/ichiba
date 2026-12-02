@@ -1,5 +1,6 @@
 "use client";
 
+import { FloatingInput } from "@/components/floating-field";
 import clsx from "clsx";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -313,7 +314,7 @@ function MiniChatCard({ id, closing, onClose }: { id: string; closing: boolean; 
           void send(draft);
         }}
       >
-        <input
+        <FloatingInput
           ref={input}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}

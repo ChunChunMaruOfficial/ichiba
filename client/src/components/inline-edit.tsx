@@ -1,5 +1,6 @@
 "use client";
 
+import { FloatingInput, FloatingTextarea } from "@/components/floating-field";
 import clsx from "clsx";
 import { useEffect, useRef, useState } from "react";
 import { IconCheck, IconPencil } from "./ui";
@@ -103,9 +104,9 @@ export function InlineText({
           {multiline ? "​ " : ""}
         </span>
         {multiline ? (
-          <textarea ref={field} rows={1} cols={1} value={draft} maxLength={maxLength} aria-label={label} onChange={(e) => setDraft(normalize ? normalize(e.target.value) : e.target.value)} onKeyDown={onKey} onBlur={onBlur} className={fieldClass} />
+          <FloatingTextarea ref={field} rows={1} cols={1} value={draft} maxLength={maxLength} aria-label={label} onChange={(e) => setDraft(normalize ? normalize(e.target.value) : e.target.value)} onKeyDown={onKey} onBlur={onBlur} className={fieldClass} />
         ) : (
-          <input ref={field} size={1} value={draft} maxLength={maxLength} aria-label={label} onChange={(e) => setDraft(normalize ? normalize(e.target.value) : e.target.value)} onKeyDown={onKey} onBlur={onBlur} className={fieldClass} />
+          <FloatingInput ref={field} size={1} value={draft} maxLength={maxLength} aria-label={label} onChange={(e) => setDraft(normalize ? normalize(e.target.value) : e.target.value)} onKeyDown={onKey} onBlur={onBlur} className={fieldClass} />
         )}
       </span>
     );

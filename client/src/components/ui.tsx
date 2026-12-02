@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldCaption, FloatingInput, FloatingTextarea } from "./floating-field";
 import clsx from "clsx";
 import Link from "next/link";
 import { cloneElement, forwardRef, isValidElement, useEffect, useId, useRef } from "react";
@@ -311,7 +312,7 @@ export function Field({ label, error, hint, required, children, htmlFor }: {
         {label}
         {required && <span className="text-danger"> ★</span>}
       </label>
-      {control}
+      <FieldCaption.Provider value={{ label, required, note }}>{control}</FieldCaption.Provider>
       {error ? (
         <p id={noteId} className="text-sm text-danger">
           {error}
@@ -338,19 +339,20 @@ export const inputClass = (error?: string) =>
     error ? "border-danger border-2" : "border-line-control",
   );
 
-export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement> & { error?: string }>(function Input(
-  { error, className, ...rest },
+export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement> & { error?: string; caption?: string; plain?: boolean }>(function Input(
+  { error, className, plain, caption, ...rest },
   ref,
 ) {
-  return <input ref={ref} className={clsx(inputClass(error), className)} aria-invalid={!!error || undefined} {...rest} />;
+  if (plain || rest.type === "search") return <input ref={ref} className={clsx(inputClass(error), className)} aria-invalid={!!error || undefined} {...rest} />;
+  return <FloatingInput caption={caption} ref={ref} className={clsx(inputClass(error), className)} aria-invalid={!!error || undefined} {...rest} />;
 });
 
-export const Textarea = forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement> & { error?: string }>(function Textarea(
+export const Textarea = forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement> & { error?: string; caption?: string }>(function Textarea(
   { error, className, ...rest },
   ref,
 ) {
   return (
-    <textarea
+    <FloatingTextarea
       ref={ref}
       className={clsx(inputClass(error), "h-auto min-h-28 py-3 leading-relaxed", className)}
       aria-invalid={!!error || undefined}

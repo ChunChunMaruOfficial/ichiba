@@ -1,5 +1,6 @@
 "use client";
 
+import { FloatingInput } from "@/components/floating-field";
 import { NotifyEmailSection } from "@/components/notify-email";
 import { TelegramSection } from "@/components/telegram-settings";
 import { TitleWithKanji } from "@/components/sections";
@@ -312,7 +313,7 @@ function PhoneSection({ me }: { me: Me }) {
             )}
           >
             <IconPhone className="size-5 shrink-0 text-ink-2" />
-            <input
+            <FloatingInput
               type="tel"
               autoComplete="tel"
               inputMode="tel"
@@ -414,14 +415,14 @@ function SizesSection({ me }: { me: Me }) {
 function TierNumber({ label, value, onChange, suffix }: { label: string; value: string; onChange: (v: string) => void; suffix?: string }) {
   return (
     <span className="inline-flex items-baseline">
-      <input
+      <FloatingInput caption={suffix ? "Скидка" : "Вещей"}
         aria-label={label}
         inputMode="numeric"
         value={value}
         onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, 2))}
         onFocus={(e) => e.currentTarget.select()}
         style={{ width: `${Math.max(1, value.length)}ch` }}
-        className="tabular min-w-[1ch] appearance-none border-0 border-b-2 border-dotted border-ink/30 bg-transparent p-0 text-center font-display text-2xl font-bold text-ink caret-shu outline-none transition-colors hover:border-ink/60 focus:border-solid focus:border-shu"
+        className="tier-caption tabular min-w-[1ch] appearance-none border-0 border-b-2 border-dotted border-ink/30 bg-transparent p-0 text-center font-display text-2xl font-bold text-ink caret-shu outline-none transition-colors hover:border-ink/60 focus:border-solid focus:border-shu"
       />
       {suffix && <span className="ml-0.5 font-display text-2xl font-bold">{suffix}</span>}
     </span>

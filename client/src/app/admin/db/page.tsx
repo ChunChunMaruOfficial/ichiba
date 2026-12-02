@@ -106,7 +106,7 @@ function DbBrowser() {
           <h1 className="text-xl font-semibold tracking-tight">{table}</h1>
           {data && <span className="text-sm text-muted tabular">{data.total.toLocaleString("ru-RU")} строк</span>}
           {isValidating && <Spinner className="text-muted" />}
-          <Input aria-label="Поиск" placeholder="Поиск по текстовым полям…" value={q} onChange={(e) => (setQ(e.target.value), setPage(1))} className="ml-auto w-full max-w-xs" />
+          <Input plain aria-label="Поиск" placeholder="Поиск по текстовым полям…" value={q} onChange={(e) => (setQ(e.target.value), setPage(1))} className="ml-auto w-full max-w-xs" />
         </div>
         {filter && (
           <p className="mb-4 flex flex-wrap items-center gap-2 text-sm">

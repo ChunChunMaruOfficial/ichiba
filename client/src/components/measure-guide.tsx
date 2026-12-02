@@ -91,8 +91,7 @@ export function MeasureFields({ values, set }: { values: ListingValues; set: (pa
         <div className={clsx("grid gap-3", fields.length > 1 ? "grid-cols-2" : "max-w-48 grid-cols-1")}>
           {fields.map((k) => (
             <label key={k} className={clsx("flex flex-col gap-1 text-xs", k === shown ? "text-accent" : "text-muted")}>
-              {LABEL[k]}
-              <Input
+              <Input caption={LABEL[k] + ", см"}
                 inputMode="decimal"
                 value={values.measurements[k] ?? ""}
                 onFocus={() => setActive(k)}

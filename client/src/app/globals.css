@@ -1582,3 +1582,56 @@ html[data-immersive] [data-chrome="main"] {
     animation: search-hanger-sway 1.4s ease-in-out infinite;
   }
 }
+
+/* Native placeholder state also covers prefilled, uncontrolled and cleared fields. */
+.floating-field {
+  display: inline-grid;
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  width: 100%;
+  vertical-align: middle;
+}
+.floating-field > .floating-control {
+  width: 100%;
+  min-width: 0;
+  padding-block: 1.05rem 0.1rem;
+}
+.floating-field > textarea.floating-control {
+  padding-block: 1.3rem 0.45rem;
+}
+.floating-caption {
+  pointer-events: none;
+  position: absolute;
+  inset-inline: 1px;
+  top: 50%;
+  transform: translateY(-50%);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 500 .9375rem/1.25 var(--font-spectral), serif;
+  letter-spacing: normal;
+  text-align: start;
+  text-transform: none;
+  color: var(--muted);
+  transition: top 160ms ease, font-size 160ms ease, color 160ms ease;
+}
+textarea + .floating-caption { top: 1.4rem; }
+.floating-control:is(:focus, :not(:placeholder-shown), :autofill) + .floating-caption {
+  top: .72rem;
+  font-size: .75rem;
+}
+.floating-control:focus + .floating-caption { color: var(--accent); }
+.floating-control[aria-invalid="true"] + .floating-caption { color: var(--danger); }
+.floating-control::placeholder { opacity: 0; }
+.floating-control[data-example]:focus::placeholder { opacity: 1; }
+.field:has(.floating-control) > label { display: none; }
+.floating-field:has(> .tier-caption),
+.floating-field:has(> .price-caption) { width: auto; }
+.floating-field > .tier-caption { min-width: 3.6rem; }
+.floating-field > .price-caption { min-width: 8rem; }
+.price-caption + .floating-caption { color: inherit; }
+.floating-control.col-start-1 { grid-column: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .floating-caption { transition: none; }
+}

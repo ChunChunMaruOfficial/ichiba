@@ -190,7 +190,7 @@ export function AuctionPanel({ auction: a, listingId, title, isOwner, onChange }
               {effectiveMode === "auto" ? (a.leaderIsMe ? `${a.myAutoMax != null ? "Новый лимит" : "Включить автоставку"} — от ${formatPrice(autoFloor)}` : `Максимум, который готовы заплатить — от ${formatPrice(autoFloor)}`) : `Ваша ставка — от ${formatPrice(a.minBid)}`}
             </label>
             <div className="flex gap-2">
-              <Input
+              <Input caption={effectiveMode === "auto" ? "Лимит, BYN" : "Ставка, BYN"}
                 id="bid-amount"
                 name="amount"
                 autoComplete="off"

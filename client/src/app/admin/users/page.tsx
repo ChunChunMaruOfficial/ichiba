@@ -56,7 +56,7 @@ export default function AdminUsersPage() {
   return (
     <div>
       <div className="mb-5 flex flex-wrap items-center gap-3">
-        <Input
+        <Input plain
           aria-label="Поиск"
           placeholder="Ник, почта, телефон или id…"
           value={q}

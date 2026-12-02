@@ -46,7 +46,7 @@ export default function AdminListingsPage() {
           </Chip>
         ))}
       </div>
-      <Input aria-label="Поиск" placeholder="Название или @продавец…" value={q} onChange={(e) => setQ(e.target.value)} className="mb-6 max-w-sm" />
+      <Input plain aria-label="Поиск" placeholder="Название или @продавец…" value={q} onChange={(e) => setQ(e.target.value)} className="mb-6 max-w-sm" />
       {error ? (
         <ErrorState message="Не удалось загрузить" onRetry={() => mutate()} />
       ) : !data ? (

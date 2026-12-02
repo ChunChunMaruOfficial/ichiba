@@ -198,7 +198,7 @@ function FilterPanel({ value, onChange, meta, photo }: { value: Filters; onChang
         </div>
       </Group>
       <Group title="Бренд">
-        <Input placeholder="Найти среди 5 000 брендов…" value={brandQuery} onChange={(e) => setBrandQuery(e.target.value)} className="mb-3" />
+        <Input plain placeholder="Найти среди 5 000 брендов…" value={brandQuery} onChange={(e) => setBrandQuery(e.target.value)} className="mb-3" />
         <div className="flex flex-wrap gap-2">
           {brands.map((b) => (
             <Chip key={b} active={value.brand.includes(b)} onClick={() => onChange({ ...value, brand: toggle(value.brand, b) })}>
@@ -214,7 +214,7 @@ function FilterPanel({ value, onChange, meta, photo }: { value: Filters; onChang
         <Select aria-label="Город" value={value.city ?? ""} onChange={(v) => onChange({ ...value, city: v || undefined })} options={[{ value: "", label: "Любой" }, ...meta.cities.map((c) => ({ value: c, label: c }))]} />
       </Group>
       <Group title="Продавец">
-        <Input placeholder="@alex…" value={value.seller ?? ""} onChange={(e) => onChange({ ...value, seller: e.target.value.replace(/^@/, "") || undefined })} />
+        <Input caption="Ник продавца" placeholder="@alex…" value={value.seller ?? ""} onChange={(e) => onChange({ ...value, seller: e.target.value.replace(/^@/, "") || undefined })} />
       </Group>
       <SwitchRow last={photo} title="Только доступные" hint="Без забронированных вещей" checked={value.available === "1"} onChange={(on) => onChange({ ...value, available: on ? "1" : "0" })} />
       {/* The last switch: brands and «Вторичка» are searched apart unless the person mixes them on purpose. */}

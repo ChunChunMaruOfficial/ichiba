@@ -142,7 +142,7 @@ export default function AdminLogPage() {
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <Input aria-label="Продавец" placeholder="Ник продавца…" value={q} onChange={(e) => (setQ(e.target.value), reset())} className="w-full max-w-xs" />
+        <Input plain aria-label="Продавец" placeholder="Ник продавца…" value={q} onChange={(e) => (setQ(e.target.value), reset())} className="w-full max-w-xs" />
         <div className="flex flex-wrap gap-1">
           {MARKETS.map(([id, l]) => (
             <Chip key={id} active={market === id} onClick={() => (setMarket(id), reset())}>

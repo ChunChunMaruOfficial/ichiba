@@ -1,5 +1,6 @@
 "use client";
 
+import { FloatingInput } from "@/components/floating-field";
 import { DeliveryLabel } from "./delivery-label";
 import clsx from "clsx";
 import { useEffect, useState } from "react";
@@ -360,7 +361,7 @@ export function PriceFields({
           <label className={clsx("block pl-8 text-[56px] font-bold md:text-[64px]", (locked || auctionLocked) && "opacity-60")}>
             <Nefuda className={clsx("tabular w-full [&>span:last-child]:flex-1", errors.price && "[&>span:last-child]:shadow-[inset_0_0_0_2px_var(--danger)]")}>
               <span className="flex w-full flex-col gap-1.5 py-[0.28em]">
-                <span className="text-[13px] font-semibold uppercase tracking-[0.18em] opacity-60">
+                <span hidden={!negotiable} className="text-[13px] font-semibold uppercase tracking-[0.18em] opacity-60">
                   {auction ? "Стартовая цена" : "Цена"}
                   <span className="text-danger"> ★</span>
                 </span>
@@ -368,7 +369,7 @@ export function PriceFields({
                   <span className="text-[0.5em] leading-[1.6]">Договорная</span>
                 ) : (
                 <span className="flex items-baseline gap-2">
-                  <input
+                  <FloatingInput caption={auction ? "Стартовая цена ★" : "Цена ★"}
                     inputMode="numeric"
                     disabled={locked || auctionLocked}
                     value={values.price}
@@ -377,7 +378,7 @@ export function PriceFields({
                     aria-label={auction ? "Стартовая цена, BYN" : "Цена, BYN"}
                     aria-invalid={!!errors.price}
                     style={{ width: `${Math.max(values.price.length, 1) + 0.4}ch` }}
-                    className="min-w-0 bg-transparent text-inherit outline-none placeholder:text-kraft-ink/30"
+                    className="price-caption bg-transparent text-inherit outline-none placeholder:text-kraft-ink/30"
                   />
                   <span className="text-[0.45em] opacity-70">BYN</span>
                 </span>
