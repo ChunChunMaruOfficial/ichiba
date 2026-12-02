@@ -60,11 +60,12 @@ services:
       MEDIA_DIR: /data/media
       MODELS_DIR: /data/models
       MEDIA_PUBLIC_URL: https://media.ichiba.by/media
-      WEB_ORIGIN: https://ichiba.by
+      WEB_ORIGIN: https://ichiba.by,https://ichiba.site
       APP_URL: https://ichiba.by
       # Railway told the server its own address; here each thing that used it is said outright.
       REALTIME_DRIVER: ws
-      PUBLIC_WS_URL: wss://ichiba.by/ws
+      # Connect to /ws on the domain the visitor opened.
+      PUBLIC_WS_URL: ""
       TELEGRAM_WEBHOOK_URL: https://ichiba.by/api/telegram/webhook
       ALERTS_TELEGRAM: "on"
       # Cloudflare → Caddy → (Next.js) → API: two trusted hops, as on Railway; guests are counted by the
