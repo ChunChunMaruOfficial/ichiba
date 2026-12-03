@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArticleCard, ArticleHero } from "@/components/journal/article-card";
-import { SellBand, TitleWithKanji } from "@/components/sections";
-import { EmptyState } from "@/components/ui";
+import { TitleWithKanji } from "@/components/sections";
 import { allArticles, articleHref, rubricHref } from "@/lib/journal";
 import { RUBRICS } from "@/lib/journal-rubrics";
 import { og } from "@/lib/og";
@@ -65,32 +64,12 @@ export default async function JournalPage() {
         <TitleWithKanji kanji="読物">
           <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">Журнал</h1>
         </TitleWithKanji>
-        <p className="mt-3 text-[17px] leading-relaxed text-ink-2">Как покупать и продавать вещи из гардеробов: гиды, цены, бренды Беларуси. Без воды — с цифрами с площадки и ответами на вопросы, которые задают нам продавцы и покупатели.</p>
       </header>
 
-      <nav aria-label="Рубрики" className="mt-6">
-        <ul className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
-          {RUBRICS.map((r) => (
-            <li key={r.slug}>
-              <Link href={rubricHref(r.slug)} className="chip inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap px-4 text-sm font-medium">
-                {r.name}
-                {counts.get(r.slug) ? <span className="text-muted">{counts.get(r.slug)}</span> : null}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
-
-      {first ? (
+      {first && (
         <section className="mt-8" aria-label="Новое">
           <ArticleHero a={first} />
         </section>
-      ) : (
-        <EmptyState kanji="読物" title="Первые статьи уже пишутся" hint="Скоро здесь появятся гиды по продаже и покупке вещей, обзоры белорусских брендов и цены по данным площадки.">
-          <Link href="/resale" className="btn-wa btn-wa-ink inline-flex h-11 items-center px-5 text-sm font-medium">
-            Пока — на Вторичку
-          </Link>
-        </EmptyState>
       )}
 
       {rest.length > 0 && (
@@ -104,18 +83,18 @@ export default async function JournalPage() {
       )}
 
       {/* Readers write too: the editor is one tap away, the way in is said in one line. */}
-      <section className="mt-14 flex flex-col gap-4 rounded-3xl bg-kraft/50 p-6 md:flex-row md:items-center md:justify-between md:p-8" aria-labelledby="write-title">
+      <section className="mt-8 flex flex-col gap-6 rounded-3xl bg-[#203454] px-6 py-8 text-[#fff9ef] md:flex-row md:items-center md:justify-between md:px-10" aria-labelledby="write-title">
         <div className="max-w-xl">
           <h2 id="write-title" className="text-2xl font-bold leading-tight md:text-[28px]">
             Напишите в журнал
           </h2>
-          <p className="mt-2 text-[15px] leading-relaxed text-ink-2">Как продали, нашли, починили или выбрали вещь — расскажите. Редактор прочитает и опубликует.</p>
+          <p className="mt-2 text-[15px] leading-relaxed text-[#efe7da]">Поделитесь находкой или покажите, как собираете образ. Из статьи читатели смогут перейти в ваш профиль и посмотреть ваши вещи.</p>
         </div>
         <div className="flex shrink-0 flex-wrap gap-3">
-          <Link href="/journal/write" className="btn-wa btn-wa-ink inline-flex h-11 items-center px-5 text-sm font-medium">
+          <Link href="/journal/write" className="inline-flex h-11 items-center rounded-full bg-[#fff9ef] px-5 text-sm font-semibold text-[#203454]">
             Написать статью
           </Link>
-          <Link href="/journal/mine" className="inline-flex h-11 items-center px-2 text-sm font-medium text-ink-2 underline underline-offset-4 hover:text-ink">
+          <Link href="/journal/mine" className="inline-flex h-11 items-center px-2 text-sm font-medium text-[#fff9ef] underline underline-offset-4">
             Мои статьи
           </Link>
         </div>
@@ -126,24 +105,28 @@ export default async function JournalPage() {
           Рубрики
         </h2>
         <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {RUBRICS.map((r) => (
-            <Link key={r.slug} href={rubricHref(r.slug)} className="group flex gap-4 rounded-3xl bg-surface p-5 transition-shadow hover:shadow-paper">
+          {RUBRICS.map((r) => {
+            const count = counts.get(r.slug) ?? 0;
+            const content = (<>
               <span className="shrink-0 font-brush text-[15px] leading-none tracking-[0.15em] text-shu [writing-mode:vertical-rl]" aria-hidden>
                 {r.kanji}
               </span>
               <span className="min-w-0">
                 <span className="block text-lg font-semibold leading-snug tracking-tight group-hover:underline group-hover:underline-offset-4">{r.name}</span>
                 <span className="mt-1.5 line-clamp-3 block text-[15px] leading-relaxed text-ink-2">{r.description}</span>
-                {counts.get(r.slug) ? <span className="mt-2 block text-sm text-muted">{counts.get(r.slug)} ст.</span> : null}
+                {count > 0 && <span className="mt-2 block text-sm text-muted">{count} ст.</span>}
               </span>
-            </Link>
-          ))}
+            </>);
+            const card = "flex gap-4 rounded-3xl bg-surface p-5";
+            return count > 0 ? (
+              <Link key={r.slug} href={rubricHref(r.slug)} className={card + " group transition-shadow hover:shadow-paper"}>{content}</Link>
+            ) : (
+              <div key={r.slug} className={card}>{content}</div>
+            );
+          })}
         </div>
       </section>
 
-      <div className="mt-14">
-        <SellBand />
-      </div>
     </div>
   );
 }

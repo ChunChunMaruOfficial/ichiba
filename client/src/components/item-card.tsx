@@ -243,17 +243,10 @@ export function ItemCard({ card, source = "search", eager, uniform }: { card: Ca
           {mine ? (
             <OwnerActions card={card} className="mt-2.5" />
           ) : (
-            <>
-              <div className="mt-2.5 flex items-center gap-2">
-                <BuyButton card={card} className="flex-1" />
-                <HeartButton card={card} source={source === "search" ? "feed" : source} className="!bg-surface !shadow-[inset_0_0_0_1px_var(--line-strong)]" />
-              </div>
-              {live && (
-                <Link href={`/item/${card.id}/similar`} className="mt-2 block text-center text-xs font-medium text-ink-2 hover:text-ink">
-                  Похожие
-                </Link>
-              )}
-            </>
+            <div className="mt-2.5 flex items-center gap-2">
+              <BuyButton card={card} className="flex-1" />
+              <HeartButton card={card} source={source === "search" ? "feed" : source} className="!bg-surface !shadow-[inset_0_0_0_1px_var(--line-strong)]" />
+            </div>
           )}
         </div>
         <div className="card-info -mx-1 mt-1 rounded-lg px-1.5 py-0.5 text-[13px] text-ink-2 md:hidden">
