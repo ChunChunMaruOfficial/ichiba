@@ -21,32 +21,47 @@ test('Mini App authenticates a fresh signed identity and rejects tampering, dupl
   assert.equal(miniAppIdentity(fields.toString(), token, now), null);
 });
 
-test('journal retries a failed batch and delivers all events sharing a timestamp', async () => {
-  const admin = {id: 'admin', tgUsername: 'tester', tgChatId: '42', sessionVersion: 1, tgSessionVersion: 1, tgAdmin: {log: {}}};
-  process.env.TELEGRAM_ADMIN_USERNAMES = 'tester';
-  delete process.env.TELEGRAM_BOT_TOKEN;
-  const start = new Date('2026-01-01T00:00:00Z');
-  const at = new Date(+start + 2000);
-  const rows = Array.from({length: 19}, (_, i) => ({id: String(i).padStart(3, '0'), at, action: 'profile_edited', listingId: null, detail: 'event-' + String(i).padStart(2, '0'), userId: 'actor', market: null}));
-  const prisma = {
-    user: {findMany: async ({where}: {where: {role?: string}}) => where.role ? [admin] : []},
-    listing: {findMany: async () => []},
-    sellerActivity: {findMany: async ({where, take}: {where: {OR: [{at:{gt:Date}}, {id:{gt:string}}?]},take:number}) => rows.filter(r => r.at > where.OR[0].at.gt || (+r.at === +where.OR[0].at.gt && !!where.OR[1] && r.id > where.OR[1].id.gt)).slice(0,take)},
-    $executeRaw: async (_: unknown, ...args: string[]) => Object.assign(admin.tgAdmin.log, JSON.parse(args.find(a => typeof a === 'string' && a.startsWith('{'))!))
+test('journal retries a failed batch and delivers all events sharing a timestamp', async (t) => {
+  t.mock.method(Date, 'now', () => Date.UTC(2026, 0, 1, 12));
+  const previous = process.env.ADMIN_TELEGRAM_CHAT_ID;
+  process.env.ADMIN_TELEGRAM_CHAT_ID = '42';
+  t.after(() => {
+    if (previous === undefined) delete process.env.ADMIN_TELEGRAM_CHAT_ID;
+    else process.env.ADMIN_TELEGRAM_CHAT_ID = previous;
+  });
+  const at = new Date(Date.now() - 60000);
+  const rows = Array.from({ length: 19 }, (_, i) => ({
+    id: String(i), at, kind: 'PRICE_CHANGED', action: 'price_changed', source: 'web',
+    userId: 'seller-' + i, sellerDisplayName: 'seller-' + i, entityId: String(i), entityTitle: 'item-' + i,
+    changes: { price: { old: 12, new: 10 } }, metadata: {}, pending: true,
+  }));
+  const db = {
+    user: { findMany: async () => [{ id: 'owner', tgUsername: 'ChunChunMaruOn', sessionVersion: 1, tgSessionVersion: 1 }] },
+    activitySettings: { upsert: async () => ({ digest: false, muted: [], filter: [] }) },
+    sellerActivity: {
+      findFirst: async () => rows.find(r => r.pending),
+      findMany: async ({ where }: { where: { userId: string } }) => rows.filter(r => r.pending && r.userId === where.userId),
+      updateMany: async ({ where }: { where: { id: { in: string[] } } }) => {
+        for (const r of rows) if (where.id.in.includes(r.id)) r.pending = false;
+      },
+    },
   };
   const sent: string[] = [];
   let fail = true;
-  const bot = { panel: { notice: async (_: string, text: string) => {
+  const bot = { enabled: true, call: async (_: string, payload: { chat_id: string; text: string }) => {
+    assert.equal(payload.chat_id, '42');
     if (fail && sent.length === 1) throw Error('temporary failure');
-    sent.push(text);
-  }}};
-  const svc = new AdminLogNotifier(prisma as never, {} as never, bot as never);
-  await svc.run(start);
-  const now = new Date(+start + 60000);
-  await svc.run(now);
+    sent.push(payload.text);
+  }};
+  const worker = () => new AdminLogNotifier(db as never, { client: null } as never, bot as never);
+  const first = worker();
+  await first.tick();
+  await first.tick();
   assert.equal(sent.length, 1);
+  assert.equal(rows.filter(r => r.pending).length, 18);
   fail = false;
-  await svc.run(now);
-  await svc.run(now);
-  assert.deepEqual(sent.join(' ').match(/event-\d+/g), rows.map(r => r.detail));
+  const restarted = worker();
+  for (let i = 0; i < 20; i++) await restarted.tick();
+  assert.equal(rows.some(r => r.pending), false);
+  assert.deepEqual(sent.map(text => text.match(/«(item-\d+)»/)?.[1]), rows.map(r => r.entityTitle));
 });
