@@ -125,6 +125,13 @@ export class AuthController {
     return r.session ? this.startSession(res, r.session) : { signup: r.signup };
   }
 
+  @Post('telegram-mini')
+  @HttpCode(200)
+  async miniApp(@Body(new ZodPipe(z.object({ initData: z.string().min(1).max(8192) }))) dto: { initData: string }, @Res({ passthrough: true }) res: Response) {
+    const user = await this.auth.miniApp(dto.initData);
+    return user ? this.startSession(res, { user, isNew: false }) : { user: null };
+  }
+
   @Post('telegram')
   @HttpCode(200)
   async telegram(@Body(new ZodPipe(TelegramDto)) dto: z.infer<typeof TelegramDto>, @Res({ passthrough: true }) res: Response) {

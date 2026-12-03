@@ -18,7 +18,7 @@ import { botEnabled, botUsername, type Keyboard, tg, type TgMessage, type TgUpda
 import { signed, verified } from './callbacks.js';
 import { AdminBotService } from './admin/admin-bot.js';
 import { linkButton, linkedAccounts, notificationKeyboard, TelegramNotifier, UNLINK } from './notifier.js';
-import { type CardState, sendCard, siteUrl } from './cards.js';
+import { type CardState, siteUrl } from './cards.js';
 import { ownerUsername } from './admin/access.js';
 import { adminChatCommands, applyAvatar, applyProfile } from './profile.js';
 import { type Ctx, TelegramShopService } from './shop.js';
@@ -105,7 +105,7 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
     await applyAvatar(this.redis);
     const url = webhookUrl();
     if (url) {
-      await tg('setWebhook', { url, secret_token: webhookSecret(), allowed_updates: ['message', 'callback_query', 'my_chat_member', 'widget_query'] });
+      await tg('setWebhook', { url, secret_token: webhookSecret(), allowed_updates: ['message', 'callback_query', 'my_chat_member'] });
       this.logger.log(`webhook: ${url}`);
     } else if (process.env.TELEGRAM_POLLING === 'true') {
       await tg('deleteWebhook');
@@ -121,7 +121,7 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
     let offset = 0;
     while (this.polling) {
       try {
-        const updates = await tg<TgUpdate[]>('getUpdates', { offset, timeout: 25, allowed_updates: ['message', 'callback_query', 'my_chat_member', 'widget_query'] }, 35_000);
+        const updates = await tg<TgUpdate[]>('getUpdates', { offset, timeout: 25, allowed_updates: ['message', 'callback_query', 'my_chat_member'] }, 35_000);
         for (const u of updates) {
           offset = u.update_id + 1;
           await this.handle(u);
@@ -292,12 +292,12 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
           c: [['✨ Принимаю и создаю аккаунт', 'RC']],
           l: links,
         };
-    try {
-      await sendCard(this.redis, m.chat.id, state);
-    } catch (e) {
-      this.logger.warn(`guest card: ${(e as Error).message}`);
-      await this.notifier.send(String(m.chat.id), `🏮 <b>Ichiba</b>\n\n${(state.x ?? []).join('\n\n')}`, this.settingsButton());
-    }
+    const url = siteUrl('/telegram');
+    return this.notice(m.chat.id, ['<b>Ichiba</b>', ...(state.x ?? []).map(h)].join('\n\n'), [
+      ...(url ? [[{ text: 'Открыть Ichiba', web_app: { url } }]] : []),
+      ...(state.c ?? []).map(([text, cmd]) => [{ text, callback_data: signed(m.chat.id, cmd) }]),
+      ...links.map(([text, url]) => [{ text, url }]),
+    ]);
   }
 
   private settingsButton(): Keyboard {
@@ -334,6 +334,8 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
     if (command === '/help') {
       return this.notice(m.chat.id, HELP, accounts.length ? [[{ text: '✨ Мой магазин', style: 'primary', callback_data: signed(m.chat.id, 'W') }]] : this.settingsButton());
     }
+    const url = siteUrl('/telegram');
+    if (command === '/app' && url) return this.notice(m.chat.id, 'Откройте Ichiba в Telegram.', [[{text: 'Открыть Ichiba', web_app: {url}}]]);
     if (!accounts.length) return this.welcomeGuest(m);
     const ctx: Ctx = { chatId: m.chat.id, accounts };
     if (command === '/cancel') {
@@ -344,11 +346,7 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
     if (command === '/status') {
       return this.notice(m.chat.id, `🏮 <b>Подключено:</b> ${accounts.map((a) => `@${a.username}`).join(', ')}\n\n${WELCOME}`, this.settingsButton());
     }
-    // The shop as an interactive widget message; the classic buttons stay under /list (and for apps without widgets).
-    if ((command === '/menu' || command === '/start' || command === '/app') && this.widgets && (await this.widgets.open(m.chat.id, accounts))) return;
-    // Everything else opens the card menu, at the screen a command names.
     const screen = ({ '/items': 'l', '/deals': 'd', '/purchases': 'b', '/stats': 't', '/settings': 'n' } as Record<string, 'l' | 'd' | 'b' | 't' | 'n' | undefined>)[command];
-    if (this.widgets && (await this.widgets.open(m.chat.id, accounts, screen ? { screen } : {}))) return;
     if (command) {
       // Telegram takes no widget (it was switched off): the same screens as the classic buttons, not one menu for
       // every command. Several shops in one Telegram: the picker first, as «Мой магазин» does.
@@ -396,7 +394,7 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
     }
     return this.reply(m.chat.id, `🏮 <b>Готово! Аккаунт @${h(user.username)} подключён</b>\n\n${WELCOME}`, this.settingsButton()).then(async () => {
       // …and the shop itself, as the interactive card.
-      if (!(await this.widgets?.open(m.chat.id, await linkedAccounts(this.prisma, chatId)))) await this.reply(m.chat.id, 'Ваш магазин:', [[{ text: '☰ Открыть магазин', callback_data: signed(m.chat.id, `+m:${user.id}`) }]]);
+      await this.reply(m.chat.id, 'Ваш магазин:', [[{ text: '☰ Открыть магазин', callback_data: signed(m.chat.id, `+m:${user.id}`) }]]);
     });
   }
 
@@ -409,6 +407,12 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
     if (data === 'done') return answer();
 
     const accounts = await linkedAccounts(this.prisma, String(chatId));
+    if ((data === 'RC' || data === 'RL') && this.widgets) {
+      await answer();
+      const result = accounts.length ? 'Telegram уже подключён.' : await this.widgets.signUp(chatId, q.from, data === 'RC');
+      await this.reply(chatId, h(result));
+      return this.shop.accounts({chatId, accounts: await linkedAccounts(this.prisma, String(chatId))});
+    }
     if (!accounts.length) return answer('Этот Telegram не подключён к магазину. Подключите его в настройках на сайте.', true);
     botInput(this.prisma, accounts, 'BOT_CALLBACK', data.split(':')[0], accounts.find(a => data.split(':').includes(a.id))?.id);
     const ctx: Ctx = { chatId, messageId: q.message.message_id, hasPhoto: !!q.message.photo?.length, accounts };
@@ -416,17 +420,21 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
       const deal = LEGACY.exec(data);
       const card = /^W(?::([0-9a-f-]{36}))?$/.exec(data);
       // «Подбор»: the buttons under the swipe photo.
+      if (data.startsWith('swipe:') && this.swipe && accounts.some(a => a.id === data.slice(6))) {
+        await answer();
+        return this.swipe.open(chatId, data.slice(6));
+      }
       if (data.startsWith('sw:') && this.swipe) return void (await this.swipe.button(chatId, accounts.map((a) => a.id), data, (t) => answer(t)));
       if (deal) await this.onDeal(q, ctx, deal[1] as 'rq' | 'of', deal[2], deal[3], answer);
       // «✨ Мой магазин» anywhere: the interactive card (at an item for «Открыть вещь»), else the classic menu.
       else if (card) {
         await answer();
-        if (!(await this.widgets?.open(chatId, accounts, { item: card[1] }))) await this.shop.button(ctx, card[1] ? `+v:${card[1]}` : 'm');
+        await this.shop.button(ctx, card[1] ? `+v:${card[1]}` : 'm');
       }
       // A button of the retired classic menu (an old message): the card menu instead.
       else {
         await answer();
-        if (!(await this.widgets?.open(chatId, accounts))) await this.shop.button(ctx, data);
+        await this.shop.button(ctx, data);
       }
     } catch (e) {
       this.logger.warn(`button ${data.split(':')[0]}: ${(e as Error).message}`);

@@ -1,5 +1,6 @@
 "use client";
 
+import { FloatingTextarea } from "@/components/floating-field";
 import clsx from "clsx";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { IconPin, IconX } from "@/components/ui";
@@ -382,7 +383,7 @@ export const Composer = forwardRef<
         <label htmlFor="chat-input" className="sr-only">
           {items.length ? "Подпись" : "Сообщение"}
         </label>
-        <textarea
+        <FloatingTextarea caption={editing ? "Изменить сообщение" : items.length ? "Подпись" : "Сообщение"}
           id="chat-input"
           ref={input}
           rows={1}

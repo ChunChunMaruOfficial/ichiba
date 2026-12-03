@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import Link from "next/link";
+import { SearchLoading } from "./search-loading";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -10,7 +10,7 @@ import { useBrandSuggestions } from "@/components/brand-picker";
 import { Masonry, MasonrySkeleton } from "@/components/masonry";
 import { CardRow, SectionHeader } from "@/components/sections";
 import { useMeta, useSession } from "@/components/session";
-import { Button, Chip, EmptyState, ErrorState, IconChevronLeft, IconFilter, IconSparkle, IconX, Input, SheetHandle, Spinner, useSheetDrag } from "@/components/ui";
+import { Button, Chip, EmptyState, ErrorState, IconChevronLeft, IconFilter, IconHanger, IconX, Input, SheetHandle, Spinner, useSheetDrag } from "@/components/ui";
 import { api, qs } from "@/lib/api";
 import { useInfiniteCards, useSentinel } from "@/lib/hooks";
 import { CONDITION_LABEL, items as itemsLabel } from "@/lib/labels";
@@ -198,7 +198,7 @@ function FilterPanel({ value, onChange, meta, photo }: { value: Filters; onChang
         </div>
       </Group>
       <Group title="Бренд">
-        <Input placeholder="Найти среди 5 000 брендов…" value={brandQuery} onChange={(e) => setBrandQuery(e.target.value)} className="mb-3" />
+        <Input plain placeholder="Найти среди 5 000 брендов…" value={brandQuery} onChange={(e) => setBrandQuery(e.target.value)} className="mb-3" />
         <div className="flex flex-wrap gap-2">
           {brands.map((b) => (
             <Chip key={b} active={value.brand.includes(b)} onClick={() => onChange({ ...value, brand: toggle(value.brand, b) })}>
@@ -214,7 +214,7 @@ function FilterPanel({ value, onChange, meta, photo }: { value: Filters; onChang
         <Select aria-label="Город" value={value.city ?? ""} onChange={(v) => onChange({ ...value, city: v || undefined })} options={[{ value: "", label: "Любой" }, ...meta.cities.map((c) => ({ value: c, label: c }))]} />
       </Group>
       <Group title="Продавец">
-        <Input placeholder="@alex…" value={value.seller ?? ""} onChange={(e) => onChange({ ...value, seller: e.target.value.replace(/^@/, "") || undefined })} />
+        <Input caption="Ник продавца" placeholder="@alex…" value={value.seller ?? ""} onChange={(e) => onChange({ ...value, seller: e.target.value.replace(/^@/, "") || undefined })} />
       </Group>
       <SwitchRow last={photo} title="Только доступные" hint="Без забронированных вещей" checked={value.available === "1"} onChange={(on) => onChange({ ...value, available: on ? "1" : "0" })} />
       {/* The last switch: brands and «Вторичка» are searched apart unless the person mixes them on purpose. */}
@@ -335,7 +335,7 @@ export function SearchSort() {
   const q = sp.get("q") ?? "";
   const sort = sp.get("sort") ?? "new";
   const filters = useFilters(sp, base);
-  return <SortMenu value={sort} onChange={(v) => router.replace(searchUrl(base, filters, { q: q || undefined, sort: v !== "new" ? v : undefined }), { scroll: false })} />;
+  return <SortMenu value={sort} onChange={(v) => router.replace(searchUrl(base, filters, { nl: sp.get("nl") ?? undefined, raw: sp.get("raw") ?? undefined, q: q || undefined, sort: v !== "new" ? v : undefined }), { scroll: false })} />;
 }
 
 function SortMenu({ value, onChange }: { value: string; onChange: (v: string) => void }) {
@@ -362,7 +362,7 @@ export function SearchChips() {
   const [drawer, setDrawer] = useState(sp.get("filters") === "1");
   // Into a search from the feed: a new page, so Back returns to the feed; within a search: the same page.
   const navigate = (f: Filters) => {
-    const url = searchUrl(base, f, { q: q || undefined, sort: sort !== "new" ? sort : undefined });
+    const url = searchUrl(base, f, { nl: sp.get("nl") ?? undefined, raw: sp.get("raw") ?? undefined, q: q || undefined, sort: sort !== "new" ? sort : undefined });
     if (searching) router.replace(url, { scroll: false });
     else router.push(url, { scroll: false });
   };
@@ -396,7 +396,7 @@ export function SearchResults() {
   const [drawer, setDrawer] = useState(false);
 
   const chips = activeChips(filters, meta);
-  const hasQuery = !!q || chips.length > 0 || sp.has("sort") || sp.has("market");
+  const hasQuery = sp.has("nl") || !!q || chips.length > 0 || sp.has("sort") || sp.has("market");
   const base = filterQuery(filters, { q: q || undefined, sort: sort !== "new" ? sort : undefined });
 
   // Natural-language search: a phrase is turned into filters first («платье на свадьбу до 50» → Платья · Classic · до 50 BYN).
@@ -427,14 +427,15 @@ export function SearchResults() {
   const navigate = (f: Filters, extra: { q?: string; sort?: string } = {}) => {
     const nextQ = extra.q ?? q;
     const nextSort = extra.sort ?? sort;
-    router.replace(searchUrl(page, f, { q: nextQ || undefined, sort: nextSort !== "new" ? nextSort : undefined }), { scroll: false });
+    router.replace(searchUrl(page, f, { nl: extra.q === undefined ? nlFrom ?? undefined : undefined, raw: sp.get("raw") ?? undefined, q: nextQ || undefined, sort: nextSort !== "new" ? nextSort : undefined }), { scroll: false });
   };
 
   const relax = results.pages[0]?.relax;
+  const phrase = nlFrom ?? q;
 
   return (
     <>
-      <h1 className="sr-only">{q ? `Поиск: ${q}` : "Поиск вещей"}</h1>
+      <h1 className="sr-only">{phrase ? `Поиск: ${phrase}` : "Поиск вещей"}</h1>
       {chips.length > 0 && (
         <DragRow viewportClassName="-mx-4 md:-mx-6" className="items-center gap-2 px-4 pb-4 pt-1 md:px-6">
           {/* A chosen filter is a plain chip with a cross, not a pressed one: the pressed look (indigo, the cinnabar
@@ -450,69 +451,52 @@ export function SearchResults() {
         </DragRow>
       )}
 
-      {nlFrom && (
-        <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-ai-soft/70 px-4 py-2.5 text-sm">
-          <span className="flex items-center gap-1.5 text-ai">
-            <IconSparkle className="size-4" filled />
-            Подобрали фильтры по запросу «{nlFrom}»
-          </span>
-          <Link href={`${page}?q=${encodeURIComponent(nlFrom)}&raw=1`} className="ml-auto font-medium text-ink-2 underline underline-offset-4">
-            Искать как текст
-          </Link>
-        </div>
-      )}
-
-      {!hasQuery ? null : results.error ? (
+      {!hasQuery ? null : parsing || interpreted || (!results.data && !results.error) ? (
+        <SearchLoading />
+      ) : results.error ? (
         <ErrorState message="Не удалось загрузить результаты" onRetry={() => results.mutate()} />
-      ) : (
+      ) : results.total === 0 ? (
         <>
-          {parsing ? (
-            <div className="flex items-center gap-2 pb-4 text-sm text-ai">
-              <IconSparkle className="size-4 animate-pulse" filled /> Разбираем запрос…
-            </div>
-          ) : null}
-          {!results.data ? (
-            <MasonrySkeleton />
-          ) : results.total === 0 ? (
-            <>
-              <EmptyState
-                title={nlFrom || q ? `Мы ничего не нашли по запросу «${nlFrom ?? q}»` : "Ничего не нашли"}
-                hint={relax ? `Без ${relax.filter === "q" ? "" : "фильтра "}${relax.label} — ${itemsLabel(relax.count)}` : "Попробуйте изменить запрос или фильтры"}
-              >
-                <Button variant="secondary" onClick={() => setDrawer(true)}>
-                  Изменить фильтры
+          <section className="flex min-h-svh flex-col items-center justify-center px-4 pb-[16svh] text-center">
+            <IconHanger className="mb-5 size-10 text-shu" />
+            <h2 className="font-display text-3xl font-semibold text-ink">Вещей не найдено</h2>
+            <p className="mt-3 max-w-md text-pretty break-words text-ink-2">
+              {phrase ? `Попробуйте сократить запрос «${phrase}» или изменить фильтры.` : "Попробуйте изменить фильтры."}
+            </p>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <Button variant="secondary" onClick={() => setDrawer(true)}>
+                Изменить фильтры
+              </Button>
+              {relax && (
+                <Button
+                  onClick={() => {
+                    const f = { ...filters } as Filters & Record<string, unknown>;
+                    if (relax.filter === "q") return navigate(f, { q: "" });
+                    if ((LIST_KEYS as readonly string[]).includes(relax.filter)) f[relax.filter as ListKey] = [];
+                    else if (relax.filter === "price_max") Object.assign(f, { price_min: undefined, price_max: undefined });
+                    else f[relax.filter] = undefined;
+                    navigate(f);
+                  }}
+                >
+                  {relax.filter === "q" ? "Искать без слов" : "Убрать фильтр"} · {itemsLabel(relax.count)}
                 </Button>
-                {relax && (
-                  <Button
-                    onClick={() => {
-                      const f = { ...filters } as Filters & Record<string, unknown>;
-                      if (relax.filter === "q") return navigate(f, { q: "" });
-                      if ((LIST_KEYS as readonly string[]).includes(relax.filter)) f[relax.filter as ListKey] = [];
-                      else if (relax.filter === "price_max") Object.assign(f, { price_min: undefined, price_max: undefined });
-                      else f[relax.filter] = undefined;
-                      navigate(f);
-                    }}
-                  >
-                    {relax.filter === "q" ? "Искать без слов" : "Убрать фильтр"}
-                  </Button>
-                )}
-              </EmptyState>
-              {fresh.data && fresh.data.items.length > 0 && (
-                <section className="pb-12">
-                  <SectionHeader kanji="新着" title="Посмотрите новинки" href="/?chip=new" />
-                  <CardRow items={fresh.data.items} />
-                </section>
               )}
-            </>
-          ) : (
-            <div className={clsx("transition-opacity", results.isValidating && !results.loadingMore && "opacity-50")}>
-              <Masonry items={results.items} source="search" />
-              <div ref={sentinel} className="flex h-24 flex-col items-center justify-center gap-2 text-sm text-muted">
-                {results.loadingMore ? <Spinner /> : `Показано ${results.items.length} из ${results.total}`}
-              </div>
             </div>
+          </section>
+          {fresh.data && fresh.data.items.length > 0 && (
+            <section className="pb-12">
+              <SectionHeader kanji="新着" title="Посмотрите новинки" href={page + "?chip=new"} />
+              <CardRow items={fresh.data.items} />
+            </section>
           )}
         </>
+      ) : (
+        <div className={clsx("transition-opacity", results.isValidating && !results.loadingMore && "opacity-50")}>
+          <Masonry items={results.items} source="search" />
+          <div ref={sentinel} className="flex h-24 flex-col items-center justify-center gap-2 text-sm text-muted">
+            {results.loadingMore ? <Spinner /> : `Показано ${results.items.length} из ${results.total}`}
+          </div>
+        </div>
       )}
 
       {meta && <FilterDrawer open={drawer} onClose={() => setDrawer(false)} initial={filters} onApply={(f) => navigate(f)} q={q} meta={meta} />}

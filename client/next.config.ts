@@ -52,6 +52,7 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      { source: "/telegram", headers: [...privateHeaders, { key: "Content-Security-Policy", value: csp.replace("frame-ancestors 'none'", "frame-ancestors https://web.telegram.org") }] },
       // Personal pages: not kept by the browser, the edge or any proxy, and not indexed (robots.txt is only a hint).
       ...[`/:section(${PRIVATE_SECTIONS.join("|")})/:rest*`, "/item/:id/edit"].map((source) => ({ source, headers: privateHeaders })),
       // Textures, patterns and cloth (public/brand) change rarely: kept for a week instead of rechecked on every page.
@@ -60,7 +61,7 @@ const nextConfig: NextConfig = {
     ];
   },
   // One address for the site: www.ichiba.by and Railway's own address of the web service (else a second copy of the
-  // whole site for search engines) go to ichiba.by; ichiba.site is redirected by Caddy on the server (deploy/Caddyfile). Exact hosts only:
+  // whole site for search engines) go to ichiba.by. Caddy serves ichiba.site directly. Exact hosts only:
   // Railway's healthcheck comes in under a name of its own and must get a 200.
   async redirects() {
     return ["www.ichiba.by", "client-production-bff5.up.railway.app"].map((host) => ({

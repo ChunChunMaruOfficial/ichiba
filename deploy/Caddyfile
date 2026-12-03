@@ -13,7 +13,7 @@
 #   internal — Caddy's own certificate: only for a rehearsal, before the DNS points here.
 #   acme     — a Let's Encrypt certificate, issued by itself once the DNS points here. Set at the cutover.
 
-ichiba.by, www.ichiba.by {
+ichiba.by, www.ichiba.by, ichiba.site {
 	tls {
 		issuer {$CADDY_ISSUER:internal}
 	}
@@ -56,13 +56,12 @@ media.ichiba.by {
 	}
 }
 
-# The spare domain only leads to the site. Its records are «DNS only» too, so the redirect is answered from this
-# server in Belarus rather than from Cloudflare's nodes abroad (the БелГИЭ registration lists it with ichiba.by).
-ichiba.site, www.ichiba.site {
+# Keep www on the same domain and preserve the path and query.
+www.ichiba.site {
 	tls {
 		issuer {$CADDY_ISSUER:internal}
 	}
-	redir https://ichiba.by{uri} permanent
+	redir https://ichiba.site{uri} 308
 }
 
 # A second project goes here as one more block, for example:

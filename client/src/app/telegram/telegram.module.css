@@ -1,0 +1,71 @@
+.page {
+  max-width: 48rem;
+  margin: auto;
+  padding: 1rem 1rem max(3rem, env(safe-area-inset-bottom));
+}
+.hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.25rem;
+  padding: 2rem;
+  background: #233446 url("/brand/cloth-ai.svg");
+  color: #fff7e6;
+}
+.hero > span {
+  position: absolute;
+  right: 1.3rem;
+  top: 0.8rem;
+  writing-mode: vertical-rl;
+  color: #e4b7a3;
+  font: 2.2rem serif;
+}
+.hero h1 {
+  font:
+    bold clamp(2.2rem, 8vw, 3.5rem) / 1.15 Georgia,
+    serif;
+  margin: 0 3rem 0.6rem 0;
+}
+.hero button {
+  padding: 0.6rem 1rem;
+  border-radius: 2rem;
+  background: #faf3e6;
+  color: #233446;
+}
+.group {
+  margin-top: 1.6rem;
+}
+.group h2 {
+  font:
+    600 1.4rem Georgia,
+    serif;
+  margin-bottom: 0.6rem;
+}
+.group > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.5rem;
+}
+.group a {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3.3rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid #96877966;
+  border-radius: 0.75rem;
+}
+.group a:hover,
+.group a:focus-visible {
+  border-color: currentColor;
+}
+.group i {
+  margin-left: auto;
+  opacity: 0.65;
+}
+.group b {
+  border-radius: 2rem;
+  background: #963c31;
+  color: white;
+  padding: 0.1rem 0.5rem;
+  font-size: 0.8rem;
+}

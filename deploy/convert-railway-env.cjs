@@ -2,7 +2,7 @@
 // Prints variable names only, never values.
 const fs = require("fs");
 const [src, dst] = process.argv.slice(2);
-const skip = /^(RAILWAY_|NODE_ENV$|PORT$|DATABASE_URL$|REDIS_URL$|MEDIA_DIR$|MEDIA_DRIVER$|MEDIA_PUBLIC_URL$|WEB_ORIGIN$|APP_URL$|REALTIME_DRIVER$|TELEGRAM_WEBHOOK_URL$|SMS_|SMTP_PORT$|SMTP_SECURE$)/;
+const skip = /^(RAILWAY_|NODE_ENV$|PORT$|DATABASE_URL$|REDIS_URL$|MEDIA_DIR$|MEDIA_DRIVER$|MEDIA_PUBLIC_URL$|WEB_ORIGIN$|APP_URL$|REALTIME_DRIVER$|TELEGRAM_WEBHOOK_URL$|SMS_)/;
 const out = [], dropped = [], bad = [];
 for (const raw of fs.readFileSync(src, "utf8").split(/\r?\n/)) {
   if (!raw.trim() || raw.startsWith("#")) continue;

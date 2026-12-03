@@ -1,5 +1,6 @@
 "use client";
 
+import { FloatingTextarea, FloatingInput } from "@/components/floating-field";
 import clsx from "clsx";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -518,7 +519,7 @@ function Editor({ me }: { me: Me }) {
                         <span aria-hidden className="font-brush text-sm text-shu">
                           読
                         </span>
-                        <input
+                        <FloatingInput caption="Название рубрики"
                           id="a-rubric-own"
                           ref={ownInput}
                           value={ownName}
@@ -548,7 +549,7 @@ function Editor({ me }: { me: Me }) {
                   Заголовок
                 </label>
                 <div className="text-3xl md:text-[2.75rem]">
-                  <textarea
+                  <FloatingTextarea caption="Заголовок статьи"
                     id="a-title"
                     ref={titleRef}
                     rows={1}
@@ -564,7 +565,7 @@ function Editor({ me }: { me: Me }) {
                   Подводка
                 </label>
                 <div className="mt-4 text-lg md:text-[19px]">
-                  <textarea
+                  <FloatingTextarea caption="Подводка"
                     id="a-lead"
                     ref={leadRef}
                     rows={2}
@@ -648,7 +649,7 @@ function Editor({ me }: { me: Me }) {
                   Текст статьи
                 </label>
                 <div className="text-[17px]">
-                  <textarea
+                  <FloatingTextarea caption="Текст статьи"
                     id="a-body"
                     ref={bodyRef}
                     value={f.body}

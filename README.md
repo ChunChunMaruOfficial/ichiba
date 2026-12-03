@@ -28,7 +28,7 @@ REDIS_URL=${{Redis.REDIS_URL}}
 REALTIME_DRIVER=ws
 WEB_ORIGIN=https://${{client.RAILWAY_PUBLIC_DOMAIN}}
 APP_URL=https://${{client.RAILWAY_PUBLIC_DOMAIN}}
-ADMIN_EMAILS=c4erkaoui@gmail.com
+ADMIN_EMAILS=<адрес администратора сайта>
 MEDIA_DRIVER=local  MEDIA_DIR=/data/media  MEDIA_PUBLIC_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}/media
 AUTH_DEV_ANY_CODE=false  SEED_DEMO=false
 # секреты — вписать вручную:
@@ -55,7 +55,6 @@ BACKUP_S3_ENDPOINT=${{shared.BACKUP_S3_ENDPOINT}} …  BACKUP_MEDIA_PING_URL=${{
 PORT=3000
 API_URL=http://${{server.RAILWAY_PRIVATE_DOMAIN}}:4000   # внутренняя сеть Railway
 NEXT_PUBLIC_SITE_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}
-NEXT_PUBLIC_LEGAL_EMAIL=c4erkaoui@gmail.com
 NEXT_PUBLIC_SOCIAL_LINKS=https://t.me/…,https://instagram.com/…   # по желанию: профили ichiba для Organization.sameAs (разметка на каждой странице)
 ```
 
@@ -178,7 +177,7 @@ E2E: `cd server && node _e2e-v3.mjs` (нужен SMTP-приёмник `node _sm
 
 - **Вход без пароля** (как на Avito, Kufar, Vinted): Google или телефон/почта → код из 6 цифр → для новых — ник и согласие на обработку данных. Аккаунт создаётся только после согласия; вход по паролю оставлен для тех, у кого он есть. Номера понимаются в любом белорусском формате (`8 029…`, `29…`, `+375…`); на Android код подставляется из SMS сам (WebOTP).
 - **SMS:** SMSC.ru (`SMS_PROVIDER=smsc`, `SMSC_LOGIN`, `SMSC_PASSWORD`, `SMSC_SENDER`). SMS уходят только на разрешённые коды стран (`SMS_ALLOWED_PREFIXES`, по умолчанию `+375`) — защита от «накрутки» SMS; лимиты: 1 код в минуту и 5 в час на номер, 30 запросов в час с IP.
-- **Политика конфиденциальности** — `/privacy` (Закон РБ № 99-З). Реквизиты оператора (ООО «Диоксоид Диджитал», УНП, юридический адрес) — в `client/src/lib/legal.ts`, оттуда их берут политика, соглашение, `/contacts` и подвал; почту можно переопределить `NEXT_PUBLIC_LEGAL_EMAIL`, по умолчанию — `c4erkaoui@gmail.com`. Обработчики (Railway, Cloudinary, почта, SMSC, модели ИИ) перечислены в тексте. Версия согласия хранится у пользователя (`privacyVersion`).
+- **Политика конфиденциальности** — `/privacy` (Закон РБ № 99-З). Реквизиты оператора (ООО «Диоксоид Диджитал», УНП, юридический адрес) — в `client/src/lib/legal.ts`, оттуда их берут политика, соглашение, `/contacts` и подвал; корпоративная почта — `info@ichiba.by`. Обработчики (Railway, Cloudinary, почта, SMSC, модели ИИ) перечислены в тексте. Версия согласия хранится у пользователя (`privacyVersion`).
 - **Удаление аккаунта** в настройках: контакты и профиль стираются сразу, сделки и переписка остаются у второй стороны обезличенно; сессии удалённых и заблокированных аккаунтов перестают работать.
 - **Сроки хранения** выполняются автоматически каждую ночь: коды — 1 сутки, письма — 30 дней, журнал ИИ — 90 дней, прочитанные уведомления — 180 дней, просмотры и свайпы — 12 месяцев, показы в ленте — 14 дней.
 - Уведомление о cookie внизу страницы (только необходимые cookie, без трекеров).

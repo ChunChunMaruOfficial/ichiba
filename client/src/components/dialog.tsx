@@ -1,5 +1,6 @@
 "use client";
 
+import { FloatingTextarea } from "@/components/floating-field";
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { Button, Field, Input, Modal } from "./ui";
 
@@ -90,9 +91,9 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
             {d.opts.message && <div className="-mt-1 text-[15px] leading-relaxed text-ink-2">{d.opts.message}</div>}
             {d.kind === "prompt" && (
               <div className="mt-4">
-              <Field label={d.opts.label ?? ""} htmlFor="dialog-value">
+              <Field label={d.opts.label || d.opts.title} htmlFor="dialog-value">
                 {d.opts.multiline ? (
-                  <textarea
+                  <FloatingTextarea
                     id="dialog-value"
                     autoFocus
                     rows={3}

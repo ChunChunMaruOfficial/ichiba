@@ -140,7 +140,7 @@ function ReviewCard({ review: r, onChange, showListing = true }: { review: Revie
       )}
       {replying && (
         <div className="flex flex-col gap-2">
-          <Textarea value={reply} maxLength={1000} onChange={(e) => setReply(e.target.value)} placeholder="Ответьте покупателю — ответ увидят все" className="min-h-20" autoFocus />
+          <Textarea caption="Ответ покупателю" value={reply} maxLength={1000} onChange={(e) => setReply(e.target.value)} placeholder="Ответьте покупателю — ответ увидят все" className="min-h-20" autoFocus />
           <div className="flex gap-2">
             <Button size="sm" loading={busy} disabled={reply.trim().length < 2} onClick={sendReply}>
               Опубликовать
@@ -270,7 +270,7 @@ export function DealReview({ deal, onChange }: { deal: Deal; onChange: () => voi
       )}
       {replying && (
         <div className="flex flex-col gap-2">
-          <Textarea value={reply} maxLength={1000} onChange={(e) => setReply(e.target.value)} placeholder="Ответ увидят все покупатели" className="min-h-20" autoFocus />
+          <Textarea caption="Ответ покупателям" value={reply} maxLength={1000} onChange={(e) => setReply(e.target.value)} placeholder="Ответ увидят все покупатели" className="min-h-20" autoFocus />
           <div className="flex gap-2">
             <Button
               size="sm"

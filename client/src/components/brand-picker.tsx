@@ -1,5 +1,6 @@
 "use client";
 
+import { FloatingInput } from "@/components/floating-field";
 import clsx from "clsx";
 import { useEffect, useId, useRef, useState } from "react";
 import { useDebounced } from "@/lib/hooks";
@@ -62,7 +63,7 @@ export function BrandPicker({
 
   return (
     <div ref={box} className="relative">
-      <input
+      <FloatingInput aria-label="Бренд"
         id={id}
         aria-describedby={describedBy}
         role="combobox"

@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { SearchLoading } from "./search-loading";
 import { MasonrySkeleton } from "./masonry";
 
 /**
@@ -15,6 +16,6 @@ const skeleton = () => (
   </div>
 );
 
-export const SearchResults = dynamic(() => import("./search-view").then((m) => m.SearchResults), { loading: skeleton });
+export const SearchResults = dynamic(() => import("./search-view").then((m) => m.SearchResults), { loading: SearchLoading });
 export const PhotoResults = dynamic(() => import("./search-view").then((m) => m.PhotoResults), { loading: skeleton });
 export const SwipeDeck = dynamic(() => import("./swipe-deck").then((m) => m.SwipeDeck), { loading: skeleton });

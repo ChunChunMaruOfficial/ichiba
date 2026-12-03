@@ -46,7 +46,7 @@ cp env.example .env && cp env.server.example .env.server
 С сервера, до переноса данных:
 
 ```bash
-for u in https://generativelanguage.googleapis.com/v1beta/models https://api.mistral.ai https://api.z.ai https://api.telegram.org https://huggingface.co https://api.nbrb.by/exrates/rates/431; do
+for u in https://generativelanguage.googleapis.com/v1beta/models https://api.mistral.ai https://api.z.ai https://api.telegram.org https://huggingface.co https://gmail.googleapis.com https://api.nbrb.by/exrates/rates/431; do
   printf '%s -> ' "$u"; curl -s -o /dev/null -m 10 -w '%{http_code}\n' "$u" || echo "нет связи"
 done
 ```
@@ -128,6 +128,9 @@ docker compose exec postgres psql -U ichiba -d ichiba -c 'SELECT provider, count
 - Через неделю без откатов удалить проект на Railway.
 
 Перенастраивать не нужно (домен тот же): Яндекс Метрика, Google Analytics, Вебмастер и Search Console, вход через Google и Telegram, IndexNow, бакет бэкапов в R2.
+
+
+Корпоративная почта использует SMTP hoster.by. Параметры приведены в `env.server.example`, пароль задаётся в закрытом окружении API. Проверка описана в [docs/EMAIL.md](../docs/EMAIL.md).
 
 ## Обновление сайта
 

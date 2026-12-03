@@ -25,7 +25,7 @@ export default function ContactsPage() {
     "@id": `${SITE_URL}/#organization`,
     name: "ichiba",
     url: SITE_URL,
-    email: LEGAL.emailShown,
+    email: LEGAL.email,
     telephone: LEGAL.phone.shown,
     legalName: LEGAL.operatorFull,
     taxID: LEGAL.unp,
@@ -50,7 +50,7 @@ export default function ContactsPage() {
         <dt className="font-semibold text-ink">Почта</dt>
         <dd>
           <a href={`mailto:${LEGAL.email}`} className="font-medium text-ink underline underline-offset-4">
-            {LEGAL.emailShown}
+            {LEGAL.email}
           </a>
           <br />
           Отвечаем в рабочие дни, обычно в течение суток.

@@ -133,7 +133,7 @@ export function LookEditor({ username, open, onClose, look, initial, onSaved }: 
               {label}
             </button>
           ))}
-          {source === "search" && <Input aria-label="Поиск вещей" placeholder="Что ищем? Например, «джинсы»" value={q} onChange={(e) => setQ(e.target.value)} className="h-9 min-w-0 flex-1 basis-48" />}
+          {source === "search" && <Input plain aria-label="Поиск вещей" placeholder="Что ищем? Например, «джинсы»" value={q} onChange={(e) => setQ(e.target.value)} className="h-9 min-w-0 flex-1 basis-48" />}
           <span className="ml-auto shrink-0 tabular text-sm text-muted" aria-live="polite">
             {picked.length} из 8
           </span>

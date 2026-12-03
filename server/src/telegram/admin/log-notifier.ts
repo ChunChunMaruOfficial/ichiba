@@ -7,6 +7,7 @@ import { withJobLock } from '../../common/job-lock.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.js';
 import { TelegramError } from '../bot-api.js';
+import { siteUrl } from '../cards.js';
 import { allowlisted, logPrefsOf, ownerUsername, patchTgAdmin, stateOf } from './access.js';
 import { groupOf } from './activity-labels.js';
 import { AdminBotService } from './admin-bot.js';
@@ -86,7 +87,11 @@ export class AdminLogNotifier implements OnApplicationBootstrap, OnModuleDestroy
     const settings = await this.db.activitySettings.upsert({ where: { id: chat }, create: { id: chat }, update: {} });
     const now = new Date();
     const day = minskDay(now);
-    const send = (text: string) => this.bot.call('sendMessage', { chat_id: chat, text });
+    const journal = siteUrl('/admin/log');
+    const send = (text: string) => this.bot.call('sendMessage', {
+      chat_id: chat, text,
+      ...(journal ? { reply_markup: { inline_keyboard: [[{ text: 'Открыть журнал', url: journal }]] } } : {}),
+    });
     if (settings.digest || prefs.mode !== 'instant') {
       await this.db.sellerActivity.updateMany({ where: { pending: true, at: { lte: now } }, data: { pending: false } });
       if (prefs.mode === 'off') return;
