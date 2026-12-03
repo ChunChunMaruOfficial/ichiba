@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/presentation" },
   openGraph: og("/presentation", {
     title: "Презентация ichiba",
-    description: "Как устроен маркетплейс открытых гардеробов Беларуси и что он даёт продавцам, покупателям и локальным брендам.",
+    description: "Как устроен маркетплейс одежды, обуви и аксессуаров в Беларуси и что он даёт продавцам, покупателям и локальным брендам.",
     images: [{ url: slideSrc(1), width: 1600, height: 900, alt: SLIDES[0].alt }],
   }),
 };

@@ -10,6 +10,7 @@ import { BottomNav, Header, Main } from "@/components/header";
 import { PhotoFlight } from "@/components/photo-flight";
 import { Providers } from "@/components/providers";
 import { THEME_SCRIPT } from "@/lib/theme";
+import { SITE_DESCRIPTION } from "@/lib/site-copy";
 import "./globals.css";
 
 // Brand type (design/brand): Spectral serif for everything — titles, text, buttons, prices; Yuji Syuku brush for
@@ -25,12 +26,12 @@ const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").r
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: { default: "ichiba — вещи из открытых гардеробов", template: "%s · ichiba" },
-  description: "Маркетплейс одежды, обуви и аксессуаров из гардеробов людей в Беларуси: покупайте и продавайте б/у вещи, торгуйтесь, участвуйте в аукционах.",
+  title: { default: "ichiba", template: "%s · ichiba" },
+  description: SITE_DESCRIPTION,
   applicationName: "ichiba",
   // No og:url here: every page that sets nothing would inherit the home page's address. Public pages build their own
   // block with lib/og.ts; this one only covers the rest (it never names an address).
-  openGraph: { type: "website", siteName: "ichiba", locale: "ru_RU", title: "ichiba — вещи из открытых гардеробов", description: "Покупайте и продавайте вещи из гардеробов людей в Беларуси." },
+  openGraph: { type: "website", siteName: "ichiba", locale: "ru_RU", title: "ichiba", description: SITE_DESCRIPTION },
   twitter: { card: "summary_large_image" },
   formatDetection: { telephone: false },
 };
@@ -60,7 +61,7 @@ const ORGANIZATION_LD = [
     name: "ichiba",
     url: SITE_URL,
     logo: { "@type": "ImageObject", url: `${SITE_URL}/icon.svg` },
-    description: "Маркетплейс открытых гардеробов в Беларуси: одежда, обувь и аксессуары от людей, винтажных магазинов и локальных брендов — б/у, винтаж и новое.",
+    description: SITE_DESCRIPTION,
     areaServed: { "@type": "Country", name: "Беларусь" },
     contactPoint: { "@type": "ContactPoint", contactType: "customer support", url: `${SITE_URL}/contacts`, availableLanguage: "ru" },
     ...(SOCIAL.length ? { sameAs: SOCIAL } : {}),

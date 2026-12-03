@@ -105,10 +105,22 @@ test('prices are told for the items that have one, and how many those are', () =
 });
 
 test('new and worn items are counted by condition, not by section', () => {
-  const pages = buildLandings([...many(4, { condition: 'NEW_WITH_TAGS', market: 'RESALE' }), ...many(3, { market: 'RESALE' })]);
+  const pages = buildLandings([...many(4, { condition: 'NEW_WITH_TAGS', market: 'RESALE' }), ...many(3, { condition: 'GOOD', market: 'CATALOG' })]);
   const t = landingText(pages.get('c/jeans')!);
   assert.match(t.intro[0], /7 вещей: 4 новых и 3 б\/у\.$/);
   assert.match(t.title, /новые и б\/у/);
+});
+
+test('unknown conditions do not become worn items or imply a complete breakdown', () => {
+  for (const known of [[row({ condition: 'GOOD' })], [row({ condition: 'NEW_WITH_TAGS' })], [row({ condition: 'GOOD' }), row({ condition: 'NEW_WITH_TAGS' })], []]) {
+    const page = buildLandings([...known, row({ condition: null })]).get('c/jeans')!;
+    const text = landingText(page);
+    assert.doesNotMatch(text.intro[0], /все|б\/у|новых/u);
+    if (known.length < 2) {
+      assert.doesNotMatch(text.title, /б\/у/u);
+      assert.doesNotMatch(text.description, /б\/у/u);
+    }
+  }
 });
 
 test('links and breadcrumbs lead only to indexed pages', () => {

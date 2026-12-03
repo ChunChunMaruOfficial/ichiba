@@ -1,11 +1,12 @@
 import type { MetadataRoute } from "next";
+import { SITE_DESCRIPTION } from "@/lib/site-copy";
 
 /** «Add to home screen»: ichiba opens like an app, in the paper colours of the site. */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "ichiba — вещи из открытых гардеробов",
+    name: "ichiba",
     short_name: "ichiba",
-    description: "Маркетплейс одежды, обуви и аксессуаров из гардеробов людей и от брендов Беларуси.",
+    description: SITE_DESCRIPTION,
     lang: "ru",
     start_url: "/",
     display: "standalone",

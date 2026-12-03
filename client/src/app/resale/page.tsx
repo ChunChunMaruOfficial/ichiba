@@ -10,11 +10,14 @@ import type { Card } from "@/lib/types";
 import { RESALE_WARDROBES, resaleChip, resaleFeedKey } from "@/lib/resale-feed";
 import ResaleClient from "./resale-client";
 
+const title = "Вторичка — одежда, обувь и аксессуары";
+const description = "Одежда, обувь и аксессуары из личных гардеробов на ichiba. Состояние указано в объявлении.";
+
 export const metadata: Metadata = {
-  title: "Вторичка — б/у одежда от частных продавцов",
-  description: "Вещи из гардеробов людей в Беларуси: б/у одежда, обувь и аксессуары по честным ценам, аукционы и торг с продавцом.",
+  title,
+  description,
   alternates: { canonical: "/resale" },
-  openGraph: og("/resale", { title: "Вторичка на ichiba — б/у одежда от частных продавцов", description: "Б/у одежда, обувь и аксессуары из гардеробов людей в Беларуси: честные цены, аукционы и торг с продавцом." }),
+  openGraph: og("/resale", { title, description }),
 };
 
 /**
@@ -49,7 +52,7 @@ export default async function ResalePage({ searchParams }: { searchParams: Promi
   );
   return (
     <>
-      <h1 className="sr-only">Вторичка — вещи с историей</h1>
+      <h1 className="sr-only">Вторичка</h1>
       {feed ? (
         <SwrFallback data={wardrobes ? { [RESALE_WARDROBES]: wardrobes } : {}} pages={{ [key]: feed }}>
           {content}

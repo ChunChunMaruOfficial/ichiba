@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
+import { OG_IMAGE_ALT } from "@/lib/site-copy";
 import { LETTERS, SEALS } from "@/components/logo";
 
 /**
@@ -10,7 +11,7 @@ import { LETTERS, SEALS } from "@/components/logo";
  * (assets/fonts): change the text, fetch them again with Google Fonts' `text=` parameter.
  */
 
-export const alt = "ichiba — вещи с историей. Маркетплейс одежды из открытых гардеробов Беларуси";
+export const alt = OG_IMAGE_ALT;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -36,8 +37,8 @@ export default async function Image() {
           </div>
         </div>
         <div style={{ display: "flex", flexDirection: "column" }}>
-          <span style={{ fontSize: 76, fontWeight: 600, lineHeight: 1.05 }}>Вещи с историей</span>
-          <span style={{ marginTop: 20, fontSize: 38, fontWeight: 400, color: "#6b6459", lineHeight: 1.3 }}>Маркетплейс одежды из открытых гардеробов Беларуси</span>
+          <span style={{ fontSize: 76, fontWeight: 600, lineHeight: 1.05 }}>Одежда, обувь и аксессуары</span>
+          <span style={{ marginTop: 20, fontSize: 38, fontWeight: 400, color: "#6b6459", lineHeight: 1.3 }}>Маркетплейс в Беларуси</span>
         </div>
         <div style={{ display: "flex", height: 6, background: "#1c1a17", borderRadius: 3, width: 220 }} />
       </div>
