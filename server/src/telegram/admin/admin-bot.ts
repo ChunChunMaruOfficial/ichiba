@@ -1,3 +1,5 @@
+import { auditCommand, command } from '../../activity/commands.js';
+import { adminChat } from '../../activity/messages.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Body, Controller, Headers, HttpCode, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy, Post } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
@@ -33,6 +35,7 @@ type Update = TgUpdate & { widget_query?: WidgetQuery };
 type Mode = 'widget' | 'panel';
 
 interface Account extends Admin {
+  chat: string;
   passwordHash: string | null;
   tgAdmin: unknown;
 }
@@ -154,6 +157,7 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
     if (!m?.text || m.chat.type !== 'private') return false;
     const text = m.text.trim();
     // Of commands, only its own: /start <token> (linking), /menu and the rest stay with the shop bot.
+    if (auditCommand.test(text)) return true;
     if (text.startsWith('/')) return /^\/(admin|lock)(@\w+)?$/.test(text) && !!(await this.account(m.from));
     return !!(await this.store.state(String(m.chat.id))).ask;
   }
@@ -178,7 +182,7 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
     // A link made before the account's last password reset / block / «выйти везде» is void (notifier.ts linkedAccounts).
     if (!u || u.tgSessionVersion !== u.sessionVersion) return null;
     const { tgSessionVersion: _, ...rest } = u;
-    return { ...rest, role: 'ADMIN' };
+    return { ...rest, role: 'ADMIN', chat: String(tgUserId) };
   }
 
   private saveTg(userId: string, key: 'session' | 'failed', value: unknown) {
@@ -215,6 +219,7 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
         return;
       }
       const chatId = String(chat.id);
+      if (m?.text && auditCommand.test(m.text) && !adminChat(chatId, String(from.id), chat.type)) return;
       const account = await this.account(from);
       if (!account) {
         await this.store.saveState(chatId, {});
@@ -250,6 +255,16 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
     if (/^\/lock(@\w+)?$/.test(text)) return this.lock(account, chatId, state, mode, true);
     if (pending?.then.r === 'unlock' && !text.startsWith('/')) return this.unlock(account, chatId, text, state, mode);
     if (!unlocked(s, account.sessionVersion, chatId)) return this.present(account, chatId, this.lockAsk(), { ...state, ask: undefined }, { fresh: !pending, mode });
+    if (auditCommand.test(text) && adminChat(chatId, String(m.from?.id), m.chat.type)) {
+      const response = await command(this.prisma, chatId, text, account.id);
+      let page = '';
+      for (const line of response.split('\n')) {
+        if ((page + line).length > 3900) { await this.call('sendMessage', {chat_id:chatId,text:page}); page=''; }
+        page += line+'\n';
+      }
+      if (page) await this.call('sendMessage',{chat_id:chatId,text:page});
+      return;
+    }
     if (pending && !text.startsWith('/')) {
       if (!text) return this.present(account, chatId, { kind: 'ask', ...pending }, state, { note: '⚠️ Нужен текст.\n\n', mode });
       const then: Go = { r: pending.then.r, p: { ...pending.then.p, input: text.slice(0, 6000) } };
@@ -409,6 +424,8 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
   // ---------- routes ----------
 
   private async run(account: Account, route: Go, retry?: Extract<Result, { kind: 'ask' }>): Promise<Result> {
+    if (process.env.ADMIN_TELEGRAM_CHAT_ID && /^(log|notify)(\.|$)/.test(route.r) && !adminChat(account.chat, account.chat, 'private'))
+      return { kind: 'toast', text: 'Нет доступа к журналу', error: true, then: go('home') };
     const handler = this.routes[route.r];
     if (!handler) return { kind: 'toast', text: 'Неизвестная команда', error: true, then: go('home') };
     const admin: Admin = { id: account.id, username: account.username, role: 'ADMIN', sessionVersion: account.sessionVersion };

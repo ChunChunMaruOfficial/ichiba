@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { recordActivity } from '../../activity/activity.js';
 import { nextBumpAt } from '../../stats/stats.js';
 import { clip, findMyListings, lines, ListingFilter, things, type MyListing } from '../my-listings.js';
 import { Refusal, type Tool } from '../types.js';
@@ -48,7 +47,6 @@ export const bump: Tool<OnlyFilterT> = {
         where: { id: it.id, sellerId: ctx.userId, lastBumpAt: new Date(it.setAt) },
         data: { liftedAt: it.liftedAt ? new Date(it.liftedAt) : null, lastBumpAt: it.lastBumpAt ? new Date(it.lastBumpAt) : null, bumpsCount: it.bumpsCount },
       });
-      if (count) recordActivity(ctx.prisma, ctx.userId, 'listing_bumped', { listingId: it.id, detail: 'отмена поднятия' });
       back += count;
     }
     return `Отменил поднятие: ${things(back)} вернулись на прежние места, пауза на поднятие снята.`;
@@ -87,7 +85,6 @@ export const hide: Tool<OnlyFilterT> = {
       const l = await current(ctx, it.id);
       if (l?.status !== 'HIDDEN' || !sameTime(l.hiddenAt, it.at) || l.hiddenByAdmin || l.hiddenByBlock) continue;
       const { count } = await ctx.prisma.listing.updateMany({ where: { id: it.id, sellerId: ctx.userId, status: 'HIDDEN' }, data: { status: 'PUBLISHED', hiddenAt: null } });
-      if (count) recordActivity(ctx.prisma, ctx.userId, 'listing_published', { listingId: it.id, detail: 'отмена скрытия' });
       back += count;
     }
     const all = (raw as IdsSnap).items.length;

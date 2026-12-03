@@ -2,6 +2,10 @@ import { a, clip, h, time } from './ui.js';
 
 /** Codes of server/src/activity/activity.ts in words, as client/src/app/admin/log names them. Deal steps are `deal_<status>`. */
 export const ACTIONS: Record<string, string> = {
+  stock_changed: 'Изменил наличие', image_added: 'Добавил фото', image_removed: 'Удалил фото',
+  login: 'Вошёл', logout: 'Вышел', bot_connected: 'Подключил бота', bot_disconnected: 'Отключил бота',
+  bot_message_received: 'Написал боту', bot_command: 'Команда бота', bot_callback: 'Нажал кнопку бота',
+  buyer_message_replied: 'Ответил покупателю', seller_action: 'Действие продавца',
   listing_created: 'Создал вещь',
   listing_edited: 'Изменил вещь',
   price_changed: 'Изменил цену',
@@ -71,13 +75,13 @@ export interface LogRow {
   action: string;
   detail: string | null;
   market: 'brands' | 'resale' | null;
-  seller: { username: string; brand: string | true | null } | null;
+  seller: { username: string; displayName?: string; brand: string | true | null } | null;
   listing: { id: string; title: string; status?: string } | null;
 }
 
 /** One line of the journal: time, who, what, which item. HTML. */
 export function logLine(r: LogRow, withTime = true) {
-  const who = r.seller ? `@${h(r.seller.username)}${r.seller.brand ? ' 🏮' : ''}` : '—';
+  const who = r.seller ? `${h(r.seller.displayName ?? '@'+r.seller.username)}${r.seller.brand ? ' 🏮' : ''}` : '—';
   const item = r.listing ? ` ${a(`«${clip(r.listing.title, 40)}»`, `/item/${r.listing.id}`)}` : '';
   const detail = r.detail ? ` · <i>${h(clip(r.detail, 60))}</i>` : '';
   const market = r.market === 'resale' ? ' · втор.' : '';

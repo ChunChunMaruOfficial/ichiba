@@ -790,19 +790,102 @@ model Report {
 /// What sellers do (brands and «Вторичка» alike), for the admin «Журнал»: one row per action, written where it happens
 /// (activity/activity.ts). No foreign keys: the log outlives what it mentions. `market` is the item's section at the
 /// time, or null for actions not about one item (profile, brand application).
-model SellerActivity {
-  id        String         @id @default(uuid())
-  userId    String
-  action    String
-  listingId String?
-  market    ListingMarket?
-  detail    String?
-  at        DateTime       @default(now())
+enum AuditSource {
+  web
+  bot
+  api
+  system
+}
 
-  @@index([at])
-  @@index([userId, at])
-  @@index([market, at])
-  @@index([action, at])
+enum AuditAction {
+  PRODUCT_CREATED
+  PRODUCT_UPDATED
+  PRICE_CHANGED
+  PRODUCT_PUBLISHED
+  PRODUCT_SCHEDULED
+  PRODUCT_UNPUBLISHED
+  PRODUCT_BUMPED
+  PRODUCT_SOLD
+  PRODUCT_DELETED
+  STOCK_CHANGED
+  IMAGE_ADDED
+  IMAGE_REMOVED
+  PROFILE_UPDATED
+  LOGIN
+  LOGOUT
+  BOT_CONNECTED
+  BOT_DISCONNECTED
+  BOT_COMMAND
+  BOT_CALLBACK
+  BOT_MESSAGE_RECEIVED
+  BUYER_MESSAGE_REPLIED
+  ORDER_STATUS_CHANGED
+  OFFER_COUNTERED
+  OFFER_ACCEPTED
+  OFFER_DECLINED
+  LIKERS_OFFER
+  AUCTION_CANCELLED
+  BRAND_APPLIED
+  LOOK_CREATED
+  SELLER_ACTION
+}
+
+model SellerActivity {
+  id String @id(map: "SellerActivity_pkey") @default(uuid())
+  userId String @map("seller_id")
+  sellerDisplayName String? @map("seller_display_name")
+  action String @map("legacy_code")
+  kind AuditAction @map("action")
+  source AuditSource @default(system)
+  entityType String? @map("entity_type")
+  entityId String? @map("entity_id")
+  entityTitle String? @map("entity_title")
+  listingId String? @map("listing_id")
+  market ListingMarket?
+  detail String?
+  changes Json @default("{}")
+  metadata Json @default("{}")
+  at DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  pending Boolean @default(false)
+
+  @@index([pending, at, id], map: "activity_delivery_idx")
+  @@index([action, at], map: "SellerActivity_action_at_idx")
+  @@index([at], map: "SellerActivity_at_idx")
+  @@index([userId])
+  @@index([userId, at], map: "SellerActivity_userId_at_idx")
+  @@index([market, at], map: "SellerActivity_market_at_idx")
+  @@index([kind, at])
+  @@map("seller_activity_log")
+}
+
+model ActivityInbox {
+  id String @id
+  userId String @map("seller_id")
+  sellerDisplayName String? @map("seller_display_name")
+  action String @map("legacy_code")
+  kind AuditAction @map("action")
+  source AuditSource @default(system)
+  entityType String? @map("entity_type")
+  entityId String? @map("entity_id")
+  entityTitle String? @map("entity_title")
+  listingId String? @map("listing_id")
+  market ListingMarket?
+  detail String?
+  changes Json @default("{}")
+  metadata Json @default("{}")
+  at DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  pending Boolean @default(false)
+
+  @@map("activity_inbox")
+}
+
+model ActivitySettings {
+  id String @id
+  digest Boolean @default(false)
+  digestDay String? @map("digest_day")
+  muted String[] @default([])
+  filter AuditAction[] @default([])
+  @@map("seller_activity_settings")
 }
 
 model ModerationAction {

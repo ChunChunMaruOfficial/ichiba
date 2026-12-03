@@ -40,6 +40,7 @@ export function notifyRoutes(prisma: PrismaService): Routes {
     async 'notify.mode'({ admin, p }) {
       const mode = MODES.find(([m]) => m === p.mode)?.[0] ?? 'instant';
       // The hourly digest counts from now, not from whenever it was last switched on.
+      if (process.env.ADMIN_TELEGRAM_CHAT_ID) await prisma.activitySettings.updateMany({where:{id:process.env.ADMIN_TELEGRAM_CHAT_ID},data:{digest:false}});
       await write(admin.id, () => ({ mode, digestAt: mode === 'hourly' ? new Date().toISOString() : null }));
       return toast(mode === 'off' ? '🔕 Выключено' : '✅ Сохранено', go('notify'));
     },

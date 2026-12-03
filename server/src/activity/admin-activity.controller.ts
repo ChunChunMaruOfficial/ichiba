@@ -34,14 +34,14 @@ export class AdminActivityController {
     const where: Prisma.SellerActivityWhereInput = {
       ...(market === 'brands' ? { market: 'CATALOG' } : market === 'resale' ? { market: 'RESALE' } : {}),
       ...(action ? { action: action === 'deal' ? { startsWith: 'deal_' } : action } : {}),
-      ...(sellers ? { userId: { in: sellers.map((s) => s.id) } } : {}),
+      ...(sellers ? { OR: [{ userId: { in: sellers.map((s) => s.id) } }, { sellerDisplayName: { contains: term, mode: 'insensitive' } }] } : {}),
       ...(since || until ? { at: { ...(since ? { gte: since } : {}), ...(until ? { lt: until } : {}) } } : {}),
       ...(/^[0-9a-f-]{36}$/i.test(listingId) ? { listingId } : {}),
     };
     const skip = (Math.max(1, Number(page) || 1) - 1) * PAGE;
     const [total, rows, byAction, actors] = await Promise.all([
       this.prisma.sellerActivity.count({ where }),
-      this.prisma.sellerActivity.findMany({ where, orderBy: { at: 'desc' }, skip, take: PAGE }),
+      this.prisma.sellerActivity.findMany({ where, orderBy: [{ at: 'desc' }, { id: 'desc' }], skip, take: PAGE }),
       this.prisma.sellerActivity.groupBy({ by: ['action'], where, _count: true }),
       this.prisma.sellerActivity.findMany({ where, distinct: ['userId'], select: { userId: true } }),
     ]);
@@ -65,15 +65,18 @@ export class AdminActivityController {
       summary,
       items: rows.map((r) => {
         const u = user.get(r.userId);
+        const diff = r.changes as Record<string,{old:unknown;new:unknown}>;
+        const price = diff.price;
         const l = r.listingId ? listing.get(r.listingId) : undefined;
         return {
           id: r.id,
           at: r.at,
           action: r.action,
-          detail: r.detail,
+          detail: r.detail ?? (price ? `${price.old ?? '—'} → ${price.new ?? '—'} BYN` : Object.keys(diff).join(', ') || null),
+          changes: r.changes, source: r.source, entityType: r.entityType, entityId: r.entityId,
           market: r.market === 'CATALOG' ? 'brands' : r.market === 'RESALE' ? 'resale' : null,
-          seller: u ? { username: u.username, brand: u.brandVerifiedAt ? (u.brandName ?? true) : null } : null,
-          listing: l ? { id: l.id, title: l.title, status: l.status } : null,
+          seller: r.sellerDisplayName || u ? { username: u?.username ?? r.userId, displayName: r.sellerDisplayName ?? undefined, brand: u?.brandVerifiedAt ? (u.brandName ?? true) : null } : null,
+          listing: r.listingId ? { id: r.listingId, title: r.entityTitle ?? l?.title ?? '', status: l?.status ?? 'DELETED' } : null,
         };
       }),
     };

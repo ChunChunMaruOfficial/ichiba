@@ -1,128 +1,150 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
+import { Queue, Worker } from 'bullmq';
+import { totals } from '../../activity/commands.js';
+import { adminChat, aggregate, minskDay } from '../../activity/messages.js';
 import { withJobLock } from '../../common/job-lock.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.js';
-import { allowlisted, patchTgAdmin, logPrefsOf, ownerUsername, stateOf } from './access.js';
-import { actionEmoji, actionLabel, groupOf, logLine, type LogRow } from './activity-labels.js';
-import { AdminBotService } from './admin-bot.js';
-import { tg, botEnabled } from '../bot-api.js';
+import { TelegramError } from '../bot-api.js';
 import { siteUrl } from '../cards.js';
-import { h, num } from './ui.js';
+import { allowlisted, logPrefsOf, ownerUsername, patchTgAdmin, stateOf } from './access.js';
+import { groupOf } from './activity-labels.js';
+import { AdminBotService } from './admin-bot.js';
 
-/** Rows younger than this wait for the next minute: a write still in flight must not slip behind the cursor. */
-const SETTLE_MS = 5000;
-const MAX_LINES = 15;
-const HOUR = 3600_000;
-
-type Raw = { id: string; userId: string; action: string; listingId: string | null; market: string | null; detail: string | null; at: Date };
-
-/**
- * Sends changes in the admin «Журнал» (SellerActivity) to admins in the admin bot: every minute what is new since
- * the last run — one message, not one per row — or one digest an hour, by each admin's 🔔 settings.
- */
+const WINDOW = 45000;
+const NAME = 'ichiba-seller-notices';
 @Injectable()
-export class AdminLogNotifier {
+export class AdminLogNotifier implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger('AdminLog');
-
+  private queue?: Queue;
+  private worker?: Worker;
+  private nextTry = 0;
+  private failures = 0;
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly db: PrismaService,
     private readonly redis: RedisService,
     private readonly bot: AdminBotService,
   ) {}
 
-  @Cron(CronExpression.EVERY_MINUTE)
-  async tick() {
-    if (!this.bot.enabled) return;
-    await withJobLock(this.redis, 'tgadmin.log', 5 * 60_000, async () => {
-      await this.bot.sweepExpired();
-      await this.run();
-    });
+  onApplicationBootstrap() {
+    const url = process.env.REDIS_URL;
+    if (!url || !this.bot.enabled || !process.env.ADMIN_TELEGRAM_CHAT_ID) return;
+    const connection = { url };
+    this.queue = new Queue(NAME, { connection });
+    this.worker = new Worker(NAME, async () => this.deliver(), { connection, concurrency: 1, limiter: { max: 1, duration: 1100 } });
+    const warn = () => this.logger.warn('Очередь уведомлений временно недоступна');
+    this.queue.on('error', warn);
+    this.worker.on('error', warn);
+  }
+  async onModuleDestroy() {
+    await this.worker?.close();
+    await this.queue?.close();
   }
 
-  async run(now = new Date()) {
-    const until = new Date(now.getTime() - SETTLE_MS);
-    const admins = await this.prisma.user.findMany({
-      where: { role: 'ADMIN', tgChatId: { not: null }, blockedAt: null, deletedAt: null },
-      select: { id: true, tgChatId: true, tgAdmin: true, tgUsername: true, sessionVersion: true, tgSessionVersion: true },
-    });
-    // Same gates as the panel: a link older than the last password reset / block is void, and only the owner's Telegram.
-    const targets = admins
-      .filter((a) => a.tgSessionVersion === a.sessionVersion && allowlisted(a.tgChatId!) && ownerUsername(a.tgUsername ?? undefined)).map((a) => ({ ...a, prefs: logPrefsOf(stateOf(a.tgAdmin)) }));
-
-    for (const admin of targets) {
-      const chat = admin.tgChatId!;
-      const { mode, off } = admin.prefs;
-      const cursor = stateOf(admin.tgAdmin).log?.cursor;
-      const save = (at: Date, id = '') => patchTgAdmin(this.prisma, admin.id, 'log', { cursor: { at: at.toISOString(), id, chat, mode } }, true);
-      try {
-        if (!cursor || cursor.chat !== chat || cursor.mode !== mode) {
-          await save(until);
-          continue;
-        }
-        let since = new Date(cursor.at);
-        let id = cursor.id;
-        if (mode === 'off' || (mode === 'hourly' && until.getTime() - since.getTime() < HOUR)) continue;
-        for (let page = 0; page < 8; page++) {
-          const rows = await this.rows(since, id, until);
-          const mine = rows.filter(r => !off.includes(groupOf(r.action)));
-          if (mine.length) await this.send(chat, mode === 'hourly' ? this.digest(mine, since) : this.instant(mine));
-          if (rows.length < 8) { await save(until); break; }
-          const last = rows[rows.length - 1];
-          since = new Date(last.at);
-          id = last.id;
-          await save(since, id);
-        }
-      } catch (e) {
-        this.logger.warn(String(e));
-      }
+  @Cron('0 * * * * *')
+  async sweep() {
+    if (this.bot.enabled) await withJobLock(this.redis, 'activity.sweep', 60000, () => this.bot.sweepExpired());
+  }
+  @Cron('*/2 * * * * *')
+  async tick() {
+    if (!this.bot.enabled || !process.env.ADMIN_TELEGRAM_CHAT_ID || Date.now() < this.nextTry) return;
+    if (this.queue) {
+      // The single job only wakes the consumer. Its payload lives in PostgreSQL across Redis restarts.
+      await this.queue.add(
+        'deliver',
+        {},
+        { jobId: 'dispatch', removeOnComplete: true, removeOnFail: true, attempts: 6, backoff: { type: 'exponential', delay: 2000 } },
+      );
+    } else await withJobLock(this.redis, NAME, 60000, () => this.deliver());
+  }
+  private async deliver() {
+    if (Date.now() < this.nextTry) return;
+    try {
+      await this.run();
+      this.failures = 0;
+    } catch (e) {
+      const ms =
+        e instanceof TelegramError && e.code === 429
+          ? Math.max(1, e.retryAfter ?? 1) * 1000
+          : Math.min(300000, 2000 * 2 ** Math.min(8, this.failures++));
+      this.nextTry = Date.now() + ms;
+      if (this.worker && e instanceof TelegramError && e.code === 429) await this.worker.rateLimit(ms);
+      this.logger.warn('Повтор доставки через ' + Math.ceil(ms / 1000) + ' с');
+      throw e;
     }
   }
-
-  private async rows(since: Date, id: string, until: Date): Promise<(LogRow & { id: string })[]> {
-    const raw: Raw[] = await this.prisma.sellerActivity.findMany({
-      where: { at: { lte: until }, OR: [{ at: { gt: since } }, ...(id ? [{ at: since, id: { gt: id } }] : [])] },
-      orderBy: [{ at: 'asc' }, { id: 'asc' }], take: 8,
+  private async run() {
+    const chat = process.env.ADMIN_TELEGRAM_CHAT_ID;
+    if (!chat || !adminChat(chat, chat, 'private') || !allowlisted(chat)) return;
+    const admins = await this.db.user.findMany({
+      where: { tgChatId: chat, role: 'ADMIN', deletedAt: null, blockedAt: null },
+      select: { id: true, tgUsername: true, tgSessionVersion: true, sessionVersion: true, tgAdmin: true },
     });
-    const [users, listings] = await Promise.all([
-      this.prisma.user.findMany({ where: { id: { in: [...new Set(raw.map((r) => r.userId))] } }, select: { id: true, username: true, brandVerifiedAt: true, brandName: true } }),
-      this.prisma.listing.findMany({ where: { id: { in: [...new Set(raw.flatMap((r) => (r.listingId ? [r.listingId] : [])))] } }, select: { id: true, title: true } }),
-    ]);
-    const U = new Map(users.map((u) => [u.id, u]));
-    const L = new Map(listings.map((l) => [l.id, l]));
-    return raw.map((r) => {
-      const u = U.get(r.userId);
-      return {
-        id: r.id,
-        at: r.at,
-        action: r.action,
-        detail: r.detail,
-        market: r.market === 'CATALOG' ? 'brands' : r.market === 'RESALE' ? 'resale' : null,
-        seller: u ? { username: u.username, brand: u.brandVerifiedAt ? (u.brandName ?? true) : null } : null,
-        listing: r.listingId && L.get(r.listingId) ? { id: r.listingId, title: L.get(r.listingId)!.title } : null,
-      };
+    const admin = admins.find((a) => a.tgSessionVersion === a.sessionVersion && ownerUsername(a.tgUsername ?? undefined));
+    if (!admin) return;
+    const prefs = logPrefsOf(stateOf(admin.tgAdmin));
+    const settings = await this.db.activitySettings.upsert({ where: { id: chat }, create: { id: chat }, update: {} });
+    const now = new Date();
+    const day = minskDay(now);
+    const journal = siteUrl('/admin/log');
+    const send = (text: string) => this.bot.call('sendMessage', {
+      chat_id: chat, text,
+      ...(journal ? { reply_markup: { inline_keyboard: [[{ text: 'Открыть журнал', url: journal }]] } } : {}),
     });
-  }
-
-  /** Newest last, as they happened; the rest counted. */
-  instant(rows: LogRow[]) {
-    const shown = rows.slice(-MAX_LINES);
-    const more = rows.length - shown.length;
-    return `📜 <b>Журнал</b> · ${rows.length === 1 ? 'новая запись' : `${num(rows.length)} новых`}\n\n${shown.map((r) => logLine(r)).join('\n')}${more ? `\n\n<i>…и ещё ${num(more)} раньше</i>` : ''}`;
-  }
-
-  digest(rows: LogRow[], from: Date) {
-    const by = new Map<string, number>();
-    for (const r of rows) by.set(r.action, (by.get(r.action) ?? 0) + 1);
-    const sellers = new Set(rows.map((r) => r.seller?.username).filter(Boolean)).size;
-    const top = [...by.entries()].sort((a, b) => b[1] - a[1]).map(([a, n]) => `${actionEmoji(a)} ${h(actionLabel(a))}: <b>${num(n)}</b>`);
-    const since = from.toLocaleTimeString('ru-RU', { timeZone: 'Europe/Minsk', hour: '2-digit', minute: '2-digit' });
-    return `📜 <b>Журнал за час</b> · с ${since}\n\n${num(rows.length)} записей, продавцов: ${sellers}\n${top.join('\n')}\n\n<b>Последние</b>\n${rows.slice(-8).map((r) => logLine(r)).join('\n')}`;
-  }
-
-  private async send(chatId: string, html: string) {
-    const url = siteUrl('/admin/log');
-    if (botEnabled()) await tg('sendMessage', { chat_id: chatId, text: html, parse_mode: 'HTML', link_preview_options: { is_disabled: true }, ...(url ? { reply_markup: { inline_keyboard: [[{ text: 'Открыть журнал', url }]] } } : {}) });
-    else await this.bot.panel.notice(chatId, html, []);
+    if (settings.digest || prefs.mode !== 'instant') {
+      await this.db.sellerActivity.updateMany({ where: { pending: true, at: { lte: now } }, data: { pending: false } });
+      if (prefs.mode === 'off') return;
+      if (settings.digest) {
+        const previous = minskDay(new Date(+now - 86400000));
+        if (now >= new Date(day + 'T09:00:00+03:00') && settings.digestDay !== previous) {
+          await send(await totals(this.db, previous, settings.muted));
+          await this.db.activitySettings.update({ where: { id: chat }, data: { digestDay: previous } });
+        }
+      } else {
+        const from = prefs.digestAt && new Date(prefs.digestAt);
+        if (from && +now - +from < 3600000) return;
+        if (from) {
+          const counts = await this.db.sellerActivity.groupBy({
+            by: ['action'],
+            where: { at: { gt: from, lte: now }, userId: { notIn: settings.muted } },
+            _count: true,
+          });
+          const n = counts.filter((g) => !prefs.off.includes(groupOf(g.action))).reduce((sum, g) => sum + g._count, 0);
+          if (n) await send('📜 Журнал за час · событий: ' + n);
+        }
+        await patchTgAdmin(this.db, admin.id, 'log', { digestAt: now.toISOString() }, true);
+      }
+      return;
+    }
+    const first = await this.db.sellerActivity.findFirst({
+      where: { pending: true, at: { lte: new Date(+now - WINDOW) } },
+      orderBy: [{ at: 'asc' }, { id: 'asc' }],
+    });
+    if (!first) return;
+    const rows = await this.db.sellerActivity.findMany({
+      where: {
+        pending: true,
+        userId: first.userId,
+        kind: first.kind,
+        source: first.source,
+        at: { gte: first.at, lte: new Date(+first.at + WINDOW) },
+      },
+      orderBy: [{ at: 'asc' }, { id: 'asc' }],
+    });
+    if (
+      rows.length &&
+      !settings.muted.includes(first.userId) &&
+      (!settings.filter.length || settings.filter.includes(first.kind)) &&
+      !prefs.off.includes(groupOf(first.action))
+    ) {
+      await send(aggregate(rows));
+    }
+    // A concurrent insert in the same window still has its own pending flag.
+    for (let i = 0; i < rows.length; i += 1000)
+      await this.db.sellerActivity.updateMany({
+        where: { id: { in: rows.slice(i, i + 1000).map((r) => r.id) } },
+        data: { pending: false },
+      });
   }
 }

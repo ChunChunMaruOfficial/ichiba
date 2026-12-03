@@ -1,3 +1,5 @@
+import { ActivityLogService } from '../activity/activity-log.service.js';
+import { AdminLogNotifier } from '../telegram/admin/log-notifier.js';
 import { timingSafeEqual } from 'node:crypto';
 import { Controller, Get, Headers, Injectable, Logger, NestMiddleware, Res, UnauthorizedException } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
@@ -46,6 +48,8 @@ export class MaintenanceService {
     private readonly privacy: PrivacyService,
     private readonly redis: RedisService,
     private readonly seo: SeoService,
+    private readonly activity: ActivityLogService,
+    private readonly sellerNotifications: AdminLogNotifier,
   ) {}
 
   /** Same jobs and cadence as the @Cron timers: [name, every ms, job]. */
@@ -60,6 +64,9 @@ export class MaintenanceService {
       ['seo', 0, () => this.seo.refresh()],
       ['review-reminders', 60 * MINUTE, () => this.reviews.remind()],
       ['photo-cleanup', 24 * 60 * MINUTE, () => this.media.purgeOrphans()],
+      ['seller-activity', 0, () => this.activity.flush()],
+      ['seller-notices', 0, () => this.sellerNotifications.tick()],
+      ['seller-retention', 24 * 60 * MINUTE, () => this.activity.prune()],
       ['privacy-retention', 24 * 60 * MINUTE, () => this.privacy.retention()],
     ];
   }

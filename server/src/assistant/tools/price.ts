@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { recordActivity } from '../../activity/activity.js';
 import { byn, clip, findMyListings, lines, ListingFilter, things, type MyListing } from '../my-listings.js';
 import { Refusal, type Tool, type ToolCtx } from '../types.js';
 import { capNote, current, each, edit, failedNote, none } from './shared.js';
@@ -95,7 +94,6 @@ export const setPrice: Tool<ArgsT> = {
       }
       // Straight to the row: the old price and its old «was» price come back exactly, and nobody is notified.
       await ctx.prisma.listing.update({ where: { id: it.id }, data: { price: it.from, previousPrice: it.was } });
-      recordActivity(ctx.prisma, ctx.userId, 'price_changed', { listingId: it.id, detail: `отмена: ${it.to} → ${it.from} BYN` });
       back++;
     }
     return `Вернул прежние цены: ${things(back)}.${skipped.length ? `\nНе тронул (их уже меняли): ${skipped.slice(0, 6).join(', ')}` : ''}`;

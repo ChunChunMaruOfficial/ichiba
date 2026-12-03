@@ -1,0 +1,16 @@
+BEGIN;
+DROP FUNCTION activity_capture() CASCADE;
+INSERT INTO seller_activity_log SELECT * FROM activity_inbox ON CONFLICT (id) DO NOTHING;
+DROP TABLE activity_inbox,seller_activity_settings;
+DROP FUNCTION activity_diff(jsonb,jsonb,text[]);
+DROP FUNCTION audit_kind(text);
+DROP INDEX seller_activity_log_seller_id_idx,seller_activity_log_action_created_at_idx,activity_delivery_idx;
+ALTER TABLE seller_activity_log DROP action,DROP seller_display_name,DROP entity_type,DROP entity_id,DROP entity_title,DROP source,DROP changes,DROP metadata,DROP pending;
+ALTER TABLE seller_activity_log ALTER created_at TYPE timestamp(3) USING created_at AT TIME ZONE 'UTC';
+ALTER TABLE seller_activity_log RENAME seller_id TO "userId";
+ALTER TABLE seller_activity_log RENAME listing_id TO "listingId";
+ALTER TABLE seller_activity_log RENAME created_at TO at;
+ALTER TABLE seller_activity_log RENAME legacy_code TO action;
+ALTER TABLE seller_activity_log RENAME TO "SellerActivity";
+DROP TYPE "AuditSource","AuditAction";
+COMMIT;

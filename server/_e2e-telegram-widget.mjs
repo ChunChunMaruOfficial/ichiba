@@ -134,10 +134,11 @@ await db.query('DELETE FROM "User" WHERE "telegramId" = $1', [String(GUEST)]).ca
 
 // ---------- clean up ----------
 await db.query(`DELETE FROM "ListingStat" WHERE "listingId" = ANY($1)`, [[item, foreign]]).catch(() => 0);
-await db.query(`DELETE FROM "SellerActivity" WHERE "userId" = ANY($1)`, [[sellerId, otherId]]).catch(() => 0);
 await db.query(`DELETE FROM "Notification" WHERE "userId" = ANY($1)`, [[sellerId, otherId]]).catch(() => 0);
 await db.query(`DELETE FROM "Listing" WHERE id = ANY($1)`, [[item, foreign]]).catch(() => 0);
 await db.query(`DELETE FROM "User" WHERE id = ANY($1)`, [[sellerId, otherId]]).catch(() => 0);
+await db.query('DELETE FROM activity_inbox WHERE seller_id = ANY($1)', [[sellerId, otherId]]);
+await db.query('DELETE FROM seller_activity_log WHERE seller_id = ANY($1)', [[sellerId, otherId]]);
 fake.close();
 await db.end();
 console.log(failures ? `\n${failures} FAILED` : '\nALL PASSED');
