@@ -137,7 +137,6 @@ function SettingsNav({ items }: { items: ReadonlyArray<readonly [string, string,
 
 function Settings({ me }: { me: Me }) {
   const { logout } = useSession();
-  const router = useRouter();
   const toast = useToast();
   // Links like /settings#sizes land on the section once the page (rendered after the session loads) exists.
   // getElementById, not querySelector: a hash like "#1" or "#a:b" is not a valid selector and used to throw.
@@ -190,7 +189,7 @@ function Settings({ me }: { me: Me }) {
             toast(e instanceof ApiError ? e.message : "Не удалось выйти. Повторите", { tone: "error" });
             return;
           }
-          router.push("/");
+          window.location.replace("/");
         }}
       />
       <p className="text-sm text-ink-2">

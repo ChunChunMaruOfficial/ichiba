@@ -8,12 +8,15 @@ import { serverFetch } from "@/lib/server";
 import { homeChip, homeFeedKey } from "@/lib/home-feed";
 import { og } from "@/lib/og";
 import type { Card } from "@/lib/types";
+import { HOME_DESCRIPTION, HOME_TITLE, MARKETPLACE } from "@/lib/site-copy";
 import HomeClient from "./home-client";
 
 // A server page to carry metadata (a client page can't export it) and the first screen of the feed.
 export const metadata: Metadata = {
+  title: { absolute: HOME_TITLE },
+  description: HOME_DESCRIPTION,
   alternates: { canonical: "/" },
-  openGraph: og("/", { title: "ichiba — вещи из открытых гардеробов", description: "Покупайте и продавайте вещи из гардеробов людей в Беларуси: б/у, винтаж и локальные бренды, торг и аукционы." }),
+  openGraph: og("/", { title: HOME_TITLE, description: HOME_DESCRIPTION }),
 };
 
 /**
@@ -49,7 +52,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   );
   return (
     <>
-      <h1 className="sr-only">ichiba — вещи из открытых гардеробов</h1>
+      <h1 className="sr-only">{MARKETPLACE}</h1>
       {home && feed ? (
         <SwrFallback data={{ "/home": home }} pages={{ [key]: feed }}>
           {content}

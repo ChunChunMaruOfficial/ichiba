@@ -4,6 +4,7 @@ import Link from "next/link";
 import { jsonLd, SITE_URL } from "@/lib/server";
 import { LEGAL } from "@/lib/legal";
 import { og } from "@/lib/og";
+import { SITE_DESCRIPTION } from "@/lib/site-copy";
 
 export const metadata: Metadata = {
   title: "Контакты",
@@ -43,7 +44,7 @@ export default function ContactsPage() {
       <TitleWithKanji kanji="連絡">
         <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">Контакты</h1>
       </TitleWithKanji>
-      <p className="mt-3 text-[15px] leading-relaxed text-ink-2">ichiba — маркетплейс одежды, обуви и аксессуаров из гардеробов людей и от брендов Беларуси.</p>
+      <p className="mt-3 text-[15px] leading-relaxed text-ink-2">{SITE_DESCRIPTION}</p>
 
       <dl className="mt-8 grid gap-6 text-[15px] leading-relaxed text-ink-2 sm:grid-cols-[12rem_1fr]">
         <dt className="font-semibold text-ink">Почта</dt>

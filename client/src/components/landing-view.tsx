@@ -50,8 +50,9 @@ export async function landingMetadata(root: Root, params: Params): Promise<Metad
 }
 
 /** The same items in search, where they can be filtered further. */
-function searchHref(d: LandingData, market: "brands" | "resale") {
+function searchHref(d: LandingData, market: "brands" | "resale", includeReserved = false) {
   const q = new URLSearchParams();
+  if (includeReserved) q.set("available", "0");
   if (d.category) q.set("category", d.category);
   if (d.subcategory) q.set("subcategory", d.subcategory);
   if (d.brand) q.set("brand", d.brand);
@@ -59,7 +60,7 @@ function searchHref(d: LandingData, market: "brands" | "resale") {
   return `${market === "resale" ? "/resale" : "/"}?${q}`;
 }
 
-const SECTION_TITLE = { brands: "Новое — каталог брендов", resale: "Вторичка" } as const;
+const SECTION_TITLE = { brands: "Бренды и магазины", resale: "Вторичка" } as const;
 
 export async function LandingPage({ root, params }: { root: Root; params: Params }) {
   const asked = await pathOf(root, params);
@@ -164,7 +165,7 @@ export async function LandingPage({ root, params }: { root: Root; params: Params
               {SECTION_TITLE[s.market]} <span className="text-base font-normal text-muted">{s.total}</span>
             </h2>
             {s.total > s.items.length && (
-              <Link href={searchHref(d, s.market)} className="shrink-0 text-sm font-medium text-ink-2 underline underline-offset-4 hover:text-ink">
+              <Link href={searchHref(d, s.market, true)} className="shrink-0 text-sm font-medium text-ink-2 underline underline-offset-4 hover:text-ink">
                 Смотреть все {s.total}
               </Link>
             )}

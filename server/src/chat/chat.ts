@@ -1,3 +1,4 @@
+import { ActivityLogService } from '../activity/activity-log.service.js';
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
@@ -276,6 +277,7 @@ export class ChatService {
 
   /** Delivers a new message to the other side (live) and returns it for the sender. */
   private async deliver(t: ThreadRow, userId: string, id: string, notice: string | null) {
+    if (userId === t.sellerId) ActivityLogService.log(this.prisma, { seller: userId, kind: 'BUYER_MESSAGE_REPLIED', entityType: 'thread', entityId: t.id });
     const m = await this.prisma.message.findUniqueOrThrow({ where: { id }, include: messageInclude });
     const other = t.buyerId === userId ? t.sellerId : t.buyerId;
     const me = t.buyerId === userId ? t.buyer : t.seller;

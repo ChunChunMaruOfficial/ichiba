@@ -16,7 +16,6 @@ import { photoUrls } from '../media/media.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { botEnabled } from '../telegram/bot-api.js';
 import { tgPrefsOf } from '../telegram/texts.js';
-import { recordActivity } from '../activity/activity.js';
 
 @Injectable()
 export class UsersService {
@@ -128,9 +127,6 @@ export class UsersService {
       }
       throw e;
     }
-    // A look setting is not a profile edit for the admin log.
-    const edited = Object.keys(dto).filter((k) => k !== 'uiPrefs');
-    if (edited.length) recordActivity(this.prisma, userId, 'profile_edited', { detail: edited.join(', ') });
     return this.me(userId);
   }
 }

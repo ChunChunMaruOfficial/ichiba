@@ -1,5 +1,7 @@
+import { ActivityInterceptor } from './activity/activity.interceptor.js';
+import { ActivityLogService } from './activity/activity-log.service.js';
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
@@ -189,6 +191,8 @@ const BEHIND_EDGE = !!(process.env.TRUST_PROXY || process.env.RAILWAY_ENVIRONMEN
     TelegramBotService,
     AdminBotService,
     AdminLogNotifier,
+    ActivityLogService,
+    { provide: APP_INTERCEPTOR, useClass: ActivityInterceptor },
     TelegramShopService,
     TelegramWidgetService,
     TelegramSwipeService,

@@ -307,11 +307,11 @@ export function WardrobeView({ username, initial }: { username: string; initial?
       {!s ? (
         <div className="flex flex-col gap-3">
           <Skeleton className="h-9 w-48" />
-          <Skeleton className="h-5 w-80" />
+          <Skeleton className="h-5 w-80 max-w-full" />
         </div>
       ) : (
         // The seller's cover: aizome cloth, the nickname large, a brush label 箪笥 («wardrobe») at the side.
-        <header className="aizome aizome-fade-r relative flex flex-col gap-6 rounded-[28px] px-5 pb-6 pt-14 md:flex-row md:items-center md:justify-between md:px-10 md:py-12">
+        <header className="aizome aizome-fade-r relative flex flex-col gap-6 rounded-[28px] px-5 pb-6 pt-14 md:flex-row md:items-center md:justify-between md:px-10 md:pb-12 md:pt-20">
           <div className="absolute right-3 top-3 flex items-center gap-2 md:right-5 md:top-5">
             {/* Desktop: beside «Поделиться»; phones get it full width at the bottom of the cover. */}
             {!owner && me?.username !== s.username && (
@@ -399,18 +399,18 @@ export function WardrobeView({ username, initial }: { username: string; initial?
                   </h1>
                   <SyncSeal sync={s.sync} />
                 </div>
-                <p className="mt-1 text-sm text-ink-2" title={`На ichiba с ${sinceLabel(s.createdAt)}`}>
+                <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-ink-2" title={`На ichiba с ${sinceLabel(s.createdAt)}`}>
                   {s.brand && <>@{s.username} · </>}
                   {owner ? (
                     <>
                       <InlineChoice value={s.city ?? ""} options={(meta?.cities ?? []).map((c) => ({ value: c, label: c }))} placeholder="Город не указан" label="Изменить город" onSave={(v) => saveProfile({ city: v || null }, v ? "Город сохранён" : "Город убран")} />
-                      {" · "}
+
                     </>
                   ) : (
                     s.city && <>{s.city} · </>
                   )}
-                  на ichiba с {sinceLabel(s.createdAt)}
-                </p>
+                  <span>на ichiba с {sinceLabel(s.createdAt)}</span>
+                </div>
               </div>
             </div>
             {/* The counts in a line, as on the item page. A zero is left out: «0 продано · 0 подписчиков» in big type
@@ -444,11 +444,11 @@ export function WardrobeView({ username, initial }: { username: string; initial?
             <RatingInline rating={s.rating} username={s.username} className="mt-3" />
             <DealsInline count={s.completedDeals} className="mt-1" />
             {owner ? (
-              <p className="mt-3 max-w-xl text-[17px] leading-relaxed text-ink">
+              <p className="mt-3 max-w-xl [overflow-wrap:anywhere] text-[17px] leading-relaxed text-ink">
                 <InlineText value={s.bio ?? ""} placeholder="Рассказать о себе" label="Изменить описание" multiline maxLength={160} onSave={(v) => saveProfile({ bio: v || null }, v ? "Описание сохранено" : "Описание убрано")} />
               </p>
             ) : (
-              s.bio && <p className="mt-3 max-w-xl text-[17px] leading-relaxed text-ink">{s.bio}</p>
+              s.bio && <p className="mt-3 max-w-xl [overflow-wrap:anywhere] text-[17px] leading-relaxed text-ink">{s.bio}</p>
             )}
             {/* How buying here goes, for a visitor: the one rule that holds for every item. */}
             {!owner && <p className="mt-3 text-sm text-ink-2">Оплата при получении · способ получения указан у каждой вещи</p>}

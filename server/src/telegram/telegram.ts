@@ -1,3 +1,5 @@
+import { activityContext } from '../activity/context.js';
+import { botInput } from '../activity/bot-input.js';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Body, Controller, Delete, Headers, HttpCode, HttpException, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy, Optional, Patch, Post, ServiceUnavailableException } from '@nestjs/common';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
@@ -205,6 +207,10 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
   }
 
   async handle(u: TgUpdate) {
+    return activityContext.run({ source: 'bot', metadata: { requestId: 'tg-' + u.update_id } }, () => this.dispatch(u));
+  }
+
+  private async dispatch(u: TgUpdate) {
     try {
       if (!(await this.fresh(`upd:${u.update_id}`, 24 * 3600))) return;
       const from = u.message?.from?.id ?? u.callback_query?.from.id ?? u.widget_query?.from.id;
@@ -229,6 +235,7 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
         await this.admin.forget(from, { keepUnlock: !/^\/cancel(@\w+)?$/.test(u.message?.text?.trim() ?? '') });
       }
       if (u.message?.text) await this.onText(u.message);
+      else if (u.message?.chat.type === 'private' && u.message.from?.id === u.message.chat.id) botInput(this.prisma, await linkedAccounts(this.prisma, String(u.message.chat.id)), 'BOT_MESSAGE_RECEIVED');
       else if (u.callback_query) await this.onButton(u.callback_query);
       else if (u.my_chat_member && u.my_chat_member.new_chat_member.status === 'kicked') await this.notifier.unlinkChat(String(u.my_chat_member.chat.id));
       // Added to a group or a channel: nothing of a shop belongs there, so the bot leaves at once.
@@ -316,11 +323,14 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
     }
     if (command === '/start' && arg) return this.claim(m, arg);
     if (command === '/stop') {
+      botInput(this.prisma, await linkedAccounts(this.prisma, chatId), 'BOT_COMMAND', '/stop');
       await this.shop.clearSlot(m.chat.id);
       const { count } = await this.notifier.unlinkChat(chatId);
       return this.notice(m.chat.id, count ? '🔕 Бот отключён от всех аккаунтов: уведомлений не будет, управлять вещами отсюда нельзя. Подключить снова можно в настройках на сайте.' : 'Этот чат не подключён ни к одному аккаунту ichiba.', this.settingsButton());
     }
     const accounts = await linkedAccounts(this.prisma, chatId);
+    const known = ['/help','/cancel','/status','/menu','/start','/app','/items','/deals','/purchases','/stats','/settings','/list'];
+    botInput(this.prisma, accounts, command ? 'BOT_COMMAND' : 'BOT_MESSAGE_RECEIVED', known.includes(command) ? command : undefined);
     if (command === '/help') {
       return this.notice(m.chat.id, HELP, accounts.length ? [[{ text: '✨ Мой магазин', style: 'primary', callback_data: signed(m.chat.id, 'W') }]] : this.settingsButton());
     }
@@ -368,6 +378,7 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
       data: { tgChatId: chatId, tgUsername: m.from?.username ?? null, tgLinkedAt: new Date(), tgSessionVersion: user.sessionVersion, tgLinkTokenHash: null, tgLinkTokenExpiresAt: null },
     });
     if (!count) return this.reply(m.chat.id, '⌛ Ссылка уже использована. Нажмите «Подключить Telegram» в настройках ещё раз.', this.settingsButton());
+    botInput(this.prisma, [user], 'BOT_COMMAND', '/start');
     // The chat it was linked to before hears that it no longer is.
     if (user.tgChatId && user.tgChatId !== chatId) {
       await this.notifier.send(user.tgChatId, `🔌 Аккаунт @${h(user.username)} подключён к другому Telegram — уведомления о нём сюда больше не придут.`);
@@ -399,6 +410,7 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
 
     const accounts = await linkedAccounts(this.prisma, String(chatId));
     if (!accounts.length) return answer('Этот Telegram не подключён к магазину. Подключите его в настройках на сайте.', true);
+    botInput(this.prisma, accounts, 'BOT_CALLBACK', data.split(':')[0], accounts.find(a => data.split(':').includes(a.id))?.id);
     const ctx: Ctx = { chatId, messageId: q.message.message_id, hasPhoto: !!q.message.photo?.length, accounts };
     try {
       const deal = LEGACY.exec(data);

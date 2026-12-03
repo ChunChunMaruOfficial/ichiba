@@ -173,7 +173,7 @@ export function InlineChoice({
       </button>
       <EditPencil label={label} onClick={() => setOpen((v) => !v)} small />
       {open && (
-        <ul ref={list} role="listbox" aria-label={label} className="panel menu-pop absolute left-0 top-[calc(100%+6px)] z-50 max-h-72 w-56 overflow-y-auto rounded-2xl p-1.5 text-[15px] text-ink" style={{ transformOrigin: "top left" }}>
+        <ul ref={list} role="listbox" aria-label={label} className="panel menu-pop absolute left-0 top-[calc(100%+6px)] z-50 max-h-72 w-56 max-w-[calc(100vw-9rem)] overflow-y-auto rounded-2xl p-1.5 text-[15px] text-ink" style={{ transformOrigin: "top left" }}>
           {rows.map((o) => {
             const on = o.value === value;
             return (
@@ -202,7 +202,7 @@ function EditPencil({ label, onClick, small }: { label: string; onClick: () => v
       className={clsx(
         // Taller than a line of text, so it is pulled in with negative margins: the line keeps its own height and
         // nothing moves when the pencil gives way to the field.
-        "grid shrink-0 place-items-center rounded-full opacity-0 transition-[opacity,background-color] duration-200 hover:bg-[color-mix(in_srgb,currentColor_12%,transparent)] focus-visible:opacity-100 group-hover/edit:opacity-100 [@media(pointer:coarse)]:opacity-70",
+        "grid shrink-0 place-items-center rounded-full opacity-70 transition-[opacity,background-color] duration-200 hover:bg-[color-mix(in_srgb,currentColor_12%,transparent)] focus-visible:opacity-100 group-hover/edit:opacity-100 [@media(pointer:coarse)]:opacity-70",
         small ? "-my-1 size-6" : "-my-2 size-8",
       )}
     >

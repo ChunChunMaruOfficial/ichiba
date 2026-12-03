@@ -318,13 +318,13 @@ export function landingText(p: Landing): LandingText {
   if (!s.total) {
     return {
       title: `${p.name} — купить в Беларуси`,
-      description: `${p.name} на ichiba: сейчас нет вещей в продаже, новые появляются каждый день.`,
+      description: `${p.name} на ichiba: сейчас нет вещей в продаже.`,
       intro: [`Сейчас в разделе «${p.name}» нет вещей в продаже.`, 'Загляните позже или посмотрите соседние разделы.'],
     };
   }
   const brandRu = p.brand && !/[а-яё]/i.test(p.brand.name) ? brandRussian(p.brand.name) : null;
   const mixed = s.fresh > 0 && s.used > 0;
-  const usedOnly = s.used > 0 && s.fresh === 0;
+  const usedOnly = s.used === s.total;
 
   // «Куртки Carhartt — купить в Минске, новые и б/у, от 80 р.»: the item kind, then the words people add to a search.
   const title = fit(
@@ -342,7 +342,7 @@ export function landingText(p: Landing): LandingText {
   const intro: string[] = [];
   const subject = p.kind === 'brand' ? `Сейчас на ichiba ${things(s.total)} ${p.brand!.name}${brandRu ? ` (${cap(brandRu)})` : ''}` : `В разделе «${p.name}» сейчас ${things(s.total)}`;
   intro.push(
-    mixed
+    mixed && s.fresh + s.used === s.total
       ? `${subject}: ${s.fresh} ${plural(s.fresh, ['новая', 'новых', 'новых'])} и ${s.used} б/у.`
       : usedOnly
         ? `${subject}, все — б/у.`

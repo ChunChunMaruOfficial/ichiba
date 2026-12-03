@@ -246,7 +246,7 @@ function MarketSwitch({ value, onChange }: { value: Filters; onChange: (f: Filte
     <SwitchRow
       last
       title={home === "resale" ? "Искать и среди брендов" : "Искать и на вторичке"}
-      hint={home === "resale" ? "Покажем и новые вещи брендов" : "Покажем и вещи частных продавцов"}
+      hint={home === "resale" ? "Покажем и вещи из раздела «Бренды и магазины»" : "Покажем и вещи из раздела «Вторичка»"}
       checked={value.market === "all"}
       onChange={(on) => onChange({ ...value, market: on ? "all" : home, from: on ? (home as From | undefined) : undefined })}
     />

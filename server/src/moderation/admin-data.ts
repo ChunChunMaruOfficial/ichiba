@@ -285,6 +285,7 @@ export class AdminDataController {
   @Patch('db/:table')
   async updateRow(@CurrentUser() admin: AuthUser, @Param('table') table: string, @Body(new ZodPipe(RowPatch)) dto: z.infer<typeof RowPatch>) {
     const columns = await this.columns(table);
+    if (['seller_activity_log','activity_inbox','seller_activity_settings'].includes(table)) throw new ForbiddenException({message:'Таблица управляется службой аудита'});
     const entries = Object.entries(dto.set);
     if (!entries.length) throw new BadRequestException({ message: 'Нечего сохранять' });
     const params: unknown[] = [];
@@ -311,7 +312,7 @@ export class AdminDataController {
   async deleteRow(@CurrentUser() admin: AuthUser, @Param('table') table: string, @Body(new ZodPipe(RowKey)) dto: z.infer<typeof RowKey>) {
     // Accounts are deleted through the privacy flow (anonymised, deals kept), listings and chats cascade into
     // evidence moderation relies on, and the journal is append-only.
-    if (NO_HARD_DELETE.has(table)) throw new ForbiddenException({ message: `Строки ${table} не удаляются отсюда` });
+    if (NO_HARD_DELETE.has(table) || ['seller_activity_log','activity_inbox','seller_activity_settings'].includes(table)) throw new ForbiddenException({ message: `Строки ${table} не удаляются отсюда` });
     const columns = await this.columns(table);
     const params: unknown[] = [];
     const where = this.keyWhere(columns, dto.key, params);

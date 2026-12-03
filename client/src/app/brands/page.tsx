@@ -24,13 +24,13 @@ export async function generateMetadata(): Promise<Metadata> {
   const brands = await load();
   const top = [...(brands ?? [])].sort((a, b) => b.count - a.count).slice(0, 4).map((b) => b.brand);
   return {
-    title: "Бренды одежды — купить новые и б/у вещи в Беларуси",
+    title: "Бренды одежды, обуви и аксессуаров в Беларуси",
     description: brands?.length
-      ? `${brands.length} ${countWord(brands.length)} одежды, обуви и аксессуаров в продаже на ichiba: ${top.join(", ")} и другие. Новые вещи и б/у с доставкой по Беларуси.`
-      : "Бренды одежды, обуви и аксессуаров на ichiba: новые вещи и б/у в Беларуси.",
+      ? `${brands.length} ${countWord(brands.length)} одежды, обуви и аксессуаров в продаже на ichiba: ${top.join(", ")} и другие.`
+      : "Бренды одежды, обуви и аксессуаров на ichiba в Беларуси.",
     alternates: { canonical: `${SITE_URL}/brands` },
     robots: brands?.length ? undefined : { index: false, follow: true },
-    openGraph: og("/brands", { title: "Бренды одежды на ichiba", description: "Новые и б/у вещи брендов одежды, обуви и аксессуаров с доставкой по Беларуси." }),
+    openGraph: og("/brands", { title: "Бренды одежды на ichiba", description: "Марки одежды, обуви и аксессуаров, представленные на ichiba в Беларуси." }),
   };
 }
 
@@ -76,7 +76,7 @@ export default async function BrandsPage() {
       <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">Бренды</h1>
       <p className="mt-3 max-w-3xl text-[15px] leading-relaxed text-ink-2">
         {brands.length
-          ? `${brands.length} ${countWord(brands.length)}, у которых сейчас есть вещи в продаже: новые в каталоге брендов и б/у на «Вторичке». На странице бренда — все его вещи, цены и разделы.`
+          ? `${brands.length} ${countWord(brands.length)}, у которых сейчас есть вещи в продаже на ichiba. На странице бренда — все его вещи, цены и разделы.`
           : "Скоро здесь появятся бренды, у которых есть вещи в продаже."}
       </p>
 

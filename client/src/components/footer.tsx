@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { reopenConsent } from "@/lib/analytics";
 import { glideToTop } from "@/lib/glide";
+import { ASSORTMENT, MARKETPLACE, SLOGAN } from "@/lib/site-copy";
 import { LEGAL } from "@/lib/legal";
 import { PRIVATE_SECTIONS } from "@/lib/private-routes";
 import { Wordmark } from "./logo";
@@ -122,9 +123,9 @@ export function Footer() {
       <div className="relative mx-auto w-full max-w-[1440px] px-4 pt-14 md:px-6 md:pt-12">
         <div className="grid grid-cols-1 gap-10 md:grid-cols-3 lg:grid-cols-[minmax(0,1.3fr)_repeat(4,minmax(0,1fr))]">
           <div className="max-w-sm">
-            <p className="font-display text-3xl font-bold leading-tight text-ink">Вещи с историей</p>
+            <p className="font-display text-3xl font-bold leading-tight text-ink">{SLOGAN}</p>
             <p className="mt-3 text-[15px] leading-relaxed text-ink-2">
-              Маркетплейс одежды из открытых гардеробов Беларуси. Продавайте то, что не носите, и находите то, что давно искали.
+              {MARKETPLACE}. {ASSORTMENT}
             </p>
             {/* On «Вторичка» the call to sell one's own things; everywhere else how many things the whole site has on sale. */}
             {pathname.startsWith("/resale") ? (

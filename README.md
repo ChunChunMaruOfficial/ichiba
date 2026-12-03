@@ -33,7 +33,7 @@ MEDIA_DRIVER=local  MEDIA_DIR=/data/media  MEDIA_PUBLIC_URL=https://${{RAILWAY_P
 AUTH_DEV_ANY_CODE=false  SEED_DEMO=false
 # секреты — вписать вручную:
 JWT_SECRET=<openssl rand -base64 48>
-GMAIL_CLIENT_ID=…  GMAIL_CLIENT_SECRET=…  GMAIL_REFRESH_TOKEN=…  SMTP_FROM=<тот же Gmail>  # почта через Gmail API: Railway Hobby блокирует SMTP
+SMTP_HOST=…  SMTP_USER=info@ichiba.by  SMTP_PASS=…
 TELEGRAM_BOT_TOKEN=…  TELEGRAM_BOT_USERNAME=…               # вход через Telegram (@BotFather, /setdomain)
 CLOUDINARY_CLOUD_NAME=…  CLOUDINARY_API_KEY=…  CLOUDINARY_API_SECRET=…   # иначе фото лежат на volume
 GEMINI_API_KEY=…  MISTRAL_API_KEY=…  ZAI_API_KEY=…                       # по желанию, ИИ
@@ -108,8 +108,7 @@ npm run dev                          # база (prisma dev), миграции, 
 | `GOOGLE_CLIENT_ID` | Кнопка «Продолжить с Google» | Кнопка скрыта |
 | `APPLE_CLIENT_ID` | Кнопка «Продолжить с Apple» | Кнопка скрыта |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` | Вход через Telegram (Login Widget). Бот — @BotFather → /newbot; домен сайта — /setdomain | Кнопка скрыта |
-| `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` | Письма через Gmail API по HTTPS вместо SMTP (нужно на Railway Hobby, где SMTP закрыт). OAuth-клиент «Desktop app» в Google Cloud, Gmail API включён, приложение в статусе In production; токен — `node server/scripts/gmail-token.mjs`. `SMTP_FROM` = тот же Gmail | Письма идут по SMTP или в лог |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SMTP_FROM_NAME`, `APP_URL` | Письма: коды подтверждения и события по сделкам (внешний SMTP или локальный Postfix) — см. [docs/EMAIL.md](docs/EMAIL.md) | Текст писем и коды пишутся в лог API |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM_NAME`, `APP_URL` | Письма: коды подтверждения и события по сделкам (внешний SMTP или локальный Postfix) — см. [docs/EMAIL.md](docs/EMAIL.md) | Текст писем и коды пишутся в лог API |
 
 Для сайта (`client/.env.local`): `NEXT_PUBLIC_SITE_URL` — публичный адрес сайта (canonical, sitemap, Open Graph), `API_URL` — адрес API для сервера Next.js.
 
@@ -218,3 +217,13 @@ E2E: `cd server && node _e2e-v4.mjs`.
 ## Дальше
 
 Looks (на доске помечены как SHOULD), онлайн-оплата (V2), PWA и push-уведомления.
+
+## Журнал продавцов
+
+Перечень точек записи, список файлов и команды обновления VPS приведены в [инструкции по аудиту продавцов](docs/SELLER_ACTIVITY.md).
+
+Аудит сайта, API, Telegram и импорта хранится в PostgreSQL в `seller_activity_log`. Журнал в веб-админке остаётся доступным по прежнему адресу. `ACTIVITY_RETENTION_MONTHS` задаёт срок хранения в календарных месяцах (по умолчанию 12). Время отчётов — Europe/Minsk. Для отправки укажите в `deploy/.env.server` положительный числовой `ADMIN_TELEGRAM_CHAT_ID` личного чата администратора. Подключите этот Telegram к аккаунту ADMIN и откройте панель через `/admin`. Используется `TELEGRAM_ADMIN_BOT_TOKEN`, если он задан, либо основной `TELEGRAM_BOT_TOKEN`. Без адресата журнал продолжает работать.
+
+В боте доступны `/activity [@ник|ID]`, `/today`, `/inactive [дней]`, `/mute @ник`, `/unmute @ник`, `/digest on|off` и `/filter`. Например, `/filter PRICE_CHANGED,PRODUCT_CREATED` оставляет два типа мгновенных уведомлений, `/filter all` возвращает все. Дайджест в 09:00 показывает предыдущие полные сутки. Однотипные изменения группируются за 45 секунд. После сбоя отправки очередь повторяет доставку. Если Telegram успел принять сообщение перед обрывом соединения, повтор может прийти дважды.
+
+Миграция применяется автоматически при старте сервера Compose. Для отката остановите сервер, сохраните резервную копию БД, выполните `server/prisma/migrations/20261202090000_seller_activity_log/down.sql` через psql с `ON_ERROR_STOP=1` и разверните предыдущую версию приложения. Откат сохраняет строки в прежней схеме журнала. Расширенные снимки, настройки и признаки доставки доступны в резервной копии. Перед повторным применением миграции удалите **только её запись** из `_prisma_migrations` после проверки успешного отката.

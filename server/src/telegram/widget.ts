@@ -1,3 +1,4 @@
+import { botInput } from '../activity/bot-input.js';
 /**
  * The shop as a widget message (Bot API 10.4): /menu sends WIDGET_HTML, every tap in it arrives as a widget_query
  * with a short command, and the answer is the next screen's state (also written to the message with
@@ -172,6 +173,8 @@ export class TelegramWidgetService {
     if (!accounts.length) return answer({ e: 'Этот Telegram не подключён к магазину. Подключите его на сайте: Настройки → Telegram.' });
 
     // A deal card (notifier.ts) answers its own request or offer, nothing else.
+    const op = parseCommand(q.data);
+    botInput(this.prisma, accounts, 'BOT_CALLBACK', op?.op, op?.op === 'xa' ? accounts[op.n]?.id : ctx.acc);
     if (ctx.notice) return this.answerNotice(q, ctx, accounts, chatId, messageId);
     if (ctx.acc && !accounts.some((a) => a.id === ctx.acc)) ctx.acc = undefined;
     if (!ctx.acc && accounts.length === 1) ctx.acc = accounts[0].id;
@@ -500,6 +503,7 @@ export class TelegramWidgetService {
     const shown: Record<string, unknown> = { ...(card.ns ?? {}) };
     const cmd = q.data ?? '';
     const accounts = await linkedAccounts(this.prisma, String(chatId));
+    if (['W','Wv','RL','RC'].includes(cmd)) botInput(this.prisma, accounts, 'BOT_CALLBACK', cmd);
     if (cmd === 'W' || cmd === 'Wv') {
       if (accounts.length) await this.open(chatId, accounts, cmd === 'Wv' && card.item ? { item: card.item } : {});
       else {

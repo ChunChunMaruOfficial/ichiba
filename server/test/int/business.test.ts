@@ -13,6 +13,7 @@ import { resetAndMigrate, useTestDatabaseForApp } from './helpers/testdb.js';
 
 useTestDatabaseForApp();
 const { PrismaService } = await import('../../src/prisma/prisma.service.js');
+const { LandingService } = await import('../../src/seo/landing.service.js');
 const { ListingsService } = await import('../../src/listings/listings.service.js');
 const { RequestsService } = await import('../../src/requests/requests.service.js');
 const { DisputesService, AdminDisputesController } = await import('../../src/requests/disputes.js');
@@ -140,6 +141,21 @@ describe('catalogue and «Вторичка»', () => {
     await listings.update(brand.id, b.id, { condition: 'GOOD' });
     assert.equal(await marketOfRow(a.id), 'RESALE');
     assert.equal(await marketOfRow(b.id), 'CATALOG');
+  });
+
+  test('the category and its full search include a reserved catalogue item', async () => {
+    const seller = await user();
+    const item = await listing(seller.id, { category: 'outerwear', status: 'RESERVED', condition: 'GOOD', market: 'CATALOG', marketByAdmin: true });
+    const category = await new LandingService(prisma).page('c/outerwear');
+    const catalogue = category.sections.find((section) => section.market === 'brands')!;
+    assert.ok(catalogue.items.some((card) => card.id === item.id && card.condition === 'GOOD'));
+
+    const query = { category: ['outerwear'], market: 'brands', sort: 'new', offset: 0, limit: 48 };
+    const full = await listings.search({ ...query, available: '0' } as Any);
+    assert.equal(full.total, catalogue.total);
+    assert.ok(full.items.some((card) => card.id === item.id));
+    const available = await listings.search({ ...query, available: '1' } as Any);
+    assert.ok(!available.items.some((card) => card.id === item.id));
   });
 
   test('search, feed, similar and the item page use the section of the item', async () => {

@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { activitySource } from '../activity/activity.js';
+import { activitySource } from '../activity/context.js';
 import { AiEnsemble, RunBudget } from '../ai/ensemble/ensemble.js';
 import { maskCardNumbers } from '../ai/text-rules.js';
 import { AuctionsService } from '../auctions/auctions.js';

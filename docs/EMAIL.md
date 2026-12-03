@@ -30,7 +30,7 @@
 
 **Кому.** Только на `notifyEmail` (он всегда подтверждён кодом); заблокированным и удалённым не пишем.
 
-Без `SMTP_HOST`/`GMAIL_*` (или с `MAIL_PROVIDER=log`) письма не отправляются: их текст печатается в лог API (удобно для разработки).
+Без `SMTP_HOST` (или с `MAIL_PROVIDER=log`) письма не отправляются: их текст печатается в лог API (удобно для разработки).
 
 ## 2. Вариант A: внешний SMTP (reg.ru, Яндекс 360, SendGrid, Mailgun…)
 
@@ -39,15 +39,14 @@
 SMTP_HOST=mail.hosting.reg.ru
 SMTP_PORT=465
 SMTP_SECURE=true
-SMTP_USER=info@your-domain.by
+SMTP_USER=info@ichiba.by
 SMTP_PASS=пароль_от_ящика
-SMTP_FROM=info@your-domain.by
 SMTP_FROM_NAME=ichiba
 APP_URL=https://your-domain.by
 ```
 
 - Порт `465` = SSL/TLS (`SMTP_SECURE=true`), порт `587` = STARTTLS (`SMTP_SECURE=false`). Если `SMTP_SECURE` не задан, для 465 включается TLS автоматически.
-- `SMTP_FROM` обычно должен совпадать с `SMTP_USER`, иначе внешний сервер может отклонить письмо.
+- Адрес отправителя `info@ichiba.by` обычно должен совпадать с `SMTP_USER`, иначе внешний сервер может отклонить письмо.
 - Сертификат внешнего сервера проверяется. Если у провайдера самоподписанный сертификат, добавьте `SMTP_TLS_REJECT_UNAUTHORIZED=false`.
 
 ## 3. Вариант B: локальный Postfix (когда хостинг блокирует исходящие 465/587)
@@ -77,7 +76,6 @@ SMTP_PORT=25
 SMTP_SECURE=false
 SMTP_USER=
 SMTP_PASS=
-SMTP_FROM=noreply@your-domain.by
 SMTP_FROM_NAME=ichiba
 APP_URL=https://your-domain.by
 ```
@@ -139,7 +137,7 @@ SELECT "to", subject, attempts, "lastError" FROM "EmailOutbox" WHERE status <> '
 | `Connection timeout` / `ETIMEDOUT` | Порт закрыт хостингом | Вариант B (Postfix) или запрос в поддержку |
 | `self-signed certificate` | Самоподписанный сертификат | `SMTP_TLS_REJECT_UNAUTHORIZED=false` |
 | `Invalid login` / `535` | Неверный логин или пароль | Проверьте `SMTP_USER`/`SMTP_PASS` (раздел 4) |
-| `553 Sender address rejected` | `SMTP_FROM` не совпадает с ящиком | `SMTP_FROM` = `SMTP_USER` |
+| `553 Sender address rejected` | Адрес отправителя `info@ichiba.by` не совпадает с ящиком | Адрес отправителя `info@ichiba.by` = `SMTP_USER` |
 | `status=bounced (unknown user)` в mail.log | Домен в `mydestination` | Уберите домен из `mydestination` |
 | `SMTPUTF8 is required` | MX не поддерживает SMTPUTF8 | `postconf -e "smtputf8_enable = no"` |
 

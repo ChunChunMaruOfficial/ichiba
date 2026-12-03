@@ -1,0 +1,933 @@
+[
+  {
+    "name": "Woodman",
+    "aliases": [
+      "WOODMAN"
+    ],
+    "category": "мужская одежда / верхняя одежда",
+    "style": "casual, верхняя одежда: парки, пуховики, бомберы, харрингтоны, пальто",
+    "gender": "men",
+    "description": "Белорусский бренд мужской одежды с собственным производством; основной упор на верхнюю одежду (парки, куртки, пальто, плащи), также толстовки, брюки, рубашки.",
+    "city": "Минск",
+    "website": "https://woodman.by/",
+    "instagram": null,
+    "tiktok": null,
+    "telegram": null,
+    "other_socials": [],
+    "email": "servicewoodman@gmail.com",
+    "contact_form": null,
+    "phone": "+375 29 641-20-00",
+    "contact_sources": {
+      "website": "https://woodman.by/",
+      "email": "https://woodman.by/",
+      "phone": "https://woodman.by/"
+    },
+    "own_product_status": "confirmed",
+    "own_product_evidence": "На сайте блок «Собственное производство»; описание: «Качественная мужская одежда от белорусского производителя». Чужих брендов в каталоге нет. Юрлицо ООО «ТЕКСТИЛЬ ИНВЕСТ», УНП 193363519.",
+    "own_product_evidence_url": "https://woodman.by/",
+    "sales_channels": [
+      "site",
+      "showroom"
+    ],
+    "scale_estimate": "small",
+    "scale_basis": "Один фирменный магазин (ТЦ «Немига 3», 3 этаж, пав. 82/83) + интернет-магазин; в тексте также упоминается ТЦ «Титан».",
+    "followers": {
+      "instagram": null,
+      "telegram": null,
+      "tiktok": null
+    },
+    "last_activity": null,
+    "last_activity_source": "https://woodman.by/",
+    "found_via": "белорусский бренд курток пуховиков пальто собственное производство Минск (firecrawl_search)",
+    "found_via_url": "https://woodman.by/",
+    "notes": "Сайт работает (проверено 2026-10), но даты коллекций/постов не видно. Соцсети на сайте не указаны. Email на gmail, но это служебный адрес бренда (service@), указан на сайте. На сайте также номера +375 33 641-20-00 и +375 25 641-20-00.",
+    "unverified": [
+      "instagram",
+      "last_activity"
+    ]
+  },
+  {
+    "name": "nrc2s",
+    "aliases": [
+      "NRC2S",
+      "nrc2s.by"
+    ],
+    "category": "унисекс casual / верхняя одежда",
+    "style": "лимитированные коллекции, сложный, но понятный крой, необычные материалы; пальто, рубашки",
+    "gender": "unisex",
+    "description": "Молодой белорусский бренд одежды для парней и девушек: небольшие лимитированные коллекции (пальто, рубашки и др.), разработанные основателем вместе с конструкторами и технологом.",
+    "city": "Минск",
+    "website": "https://nrc2s.by/",
+    "instagram": "https://www.instagram.com/nrc2s/",
+    "tiktok": null,
+    "telegram": null,
+    "other_socials": [],
+    "email": null,
+    "contact_form": null,
+    "phone": "+375 33 671-74-29",
+    "contact_sources": {
+      "website": "https://nrc2s.by/ (редирект на https://nrc2s.by/b/nrc2s, площадка «Маркет на Луне»)",
+      "instagram": "https://citydog.io/post/beldizainery-muzhchiny/",
+      "phone": "https://yandex.ru/maps/org/nrc2s_by/103113570000/reviews/ (карточка «Офис интернет-магазина Nrc2s.by»)"
+    },
+    "own_product_status": "confirmed",
+    "own_product_evidence": "Сайт: «Беларуский бренд одежды для парней и девушек с лимитированными коллекциями... Мы шьем одежду для всех...». Основатель в Instagram: одежду «придумываю и разрабатываю с конструкторами и технологом». Пальто Varme отшивается повторно.",
+    "own_product_evidence_url": "https://nrc2s.by/",
+    "sales_channels": [
+      "site",
+      "instagram",
+      "showroom"
+    ],
+    "scale_estimate": "micro",
+    "scale_basis": "Небольшой ассортимент, шоурум по записи (Интернациональная, 13А), продажи через сайт на площадке «Маркет на Луне».",
+    "followers": {
+      "instagram": null,
+      "telegram": null,
+      "tiktok": null
+    },
+    "last_activity": "2026-08",
+    "last_activity_source": "https://www.instagram.com/p/DcqaagPl1yD/",
+    "found_via": "CityDog: У каких беларуских дизайнеров можно купить мужскую одежду?",
+    "found_via_url": "https://citydog.io/post/beldizainery-muzhchiny/",
+    "notes": "ИП зарегистрирован в Брестской обл. (ИП Головченко А.А., УНП 291720968), шоурум в Минске. Email на сайте не найден. Телефон взят из карточки Яндекс.Карт, не с сайта бренда.",
+    "unverified": [
+      "phone",
+      "email"
+    ]
+  },
+  {
+    "name": "ZUZA",
+    "aliases": [
+      "Зюзя",
+      "zuza.wear"
+    ],
+    "category": "трикотаж / этно-современный",
+    "style": "оверсайз-свитеры с белорусской мифологией и фолк-узорами, slavic core",
+    "gender": "unisex",
+    "description": "Бренд вязаных оверсайз-свитеров с эстетикой белорусской мифологии и славянского культурного кода (модели «Таямніца Палесся», «Techno Cry», «Slavic Grunge»).",
+    "city": "Минск",
+    "website": "https://zuza.by/",
+    "instagram": "https://www.instagram.com/zuza.wear/",
+    "tiktok": null,
+    "telegram": null,
+    "other_socials": [],
+    "email": "andrey.tretyak21@gmail.com",
+    "contact_form": null,
+    "phone": "+375 25 705-67-60",
+    "contact_sources": {
+      "website": "https://zuza.by/",
+      "instagram": "https://zuza.by/",
+      "email": "https://zuza.by/",
+      "phone": "https://zuza.by/"
+    },
+    "own_product_status": "confirmed",
+    "own_product_evidence": "Свои дизайны свитеров под маркой ZUZA, «Сделано в Беларуси» (Instagram), основатель пишет «I'm building a knitwear brand (Zuza)»; статьи xata.news (2025-08) и Наша Ніва (2025-11).",
+    "own_product_evidence_url": "https://zuza.by/",
+    "sales_channels": [
+      "site",
+      "instagram"
+    ],
+    "scale_estimate": "micro",
+    "scale_basis": "Три модели свитеров, два оверсайз-размера, ИП зарегистрирован в 2025.",
+    "followers": {
+      "instagram": null,
+      "telegram": null,
+      "tiktok": null
+    },
+    "last_activity": "2026-09",
+    "last_activity_source": "https://www.instagram.com/reel/DcywU7vNcC7/",
+    "found_via": "вязаные свитера бренд Минск (firecrawl_search)",
+    "found_via_url": "https://www.instagram.com/reel/DNS4yfkNOb7/",
+    "notes": "ИП Третьяк Андрей Олегович (Ляховичи), Instagram-локация — Минск. Email на сайте — gmail на имя владельца-ИП, указан как контакт бренда. Свитеры 295 BYN.",
+    "unverified": [
+      "city"
+    ]
+  },
+  {
+    "name": "RAWR",
+    "aliases": [
+      "Right Ambition Wear",
+      "RAWWWR"
+    ],
+    "category": "унисекс casual / streetwear",
+    "style": "городская одежда, трикотаж, худи, брюки, базовые и сезонные вещи",
+    "gender": "mixed",
+    "description": "Белорусский бренд городской одежды (мужские и женские линии) с собственным производством и конструкторской лабораторией с 2015 года.",
+    "city": "Минск",
+    "website": "https://rwr.by/",
+    "instagram": "https://instagram.com/rawr.minsk",
+    "tiktok": "https://tiktok.com/@rawr.minsk",
+    "telegram": "https://t.me/rawr_minsk",
+    "other_socials": [],
+    "email": "sales@rawr.by",
+    "contact_form": "https://rwr.by/wholesale",
+    "phone": "+375 29 365-66-61",
+    "contact_sources": {
+      "website": "https://rwr.by/about",
+      "instagram": "https://rwr.by/about",
+      "tiktok": "https://rwr.by/about",
+      "telegram": "https://rwr.by/about",
+      "email": "https://rwr.by/wholesale",
+      "phone": "https://rwr.by/wholesale"
+    },
+    "own_product_status": "confirmed",
+    "own_product_evidence": "«RAWR существует на рынке с 2015 года, имеет собственное производство и конструкторскую лабораторию».",
+    "own_product_evidence_url": "https://rwr.by/about",
+    "sales_channels": [
+      "site",
+      "instagram",
+      "showroom",
+      "concept-store",
+      "market"
+    ],
+    "scale_estimate": "medium",
+    "scale_basis": "Точки в Green City, Galleria Minsk, Dana Mall (We Are), Triniti Гродно; страница оптовых заказов; также продаётся на ramonki.by.",
+    "followers": {
+      "instagram": null,
+      "telegram": null,
+      "tiktok": null
+    },
+    "last_activity": null,
+    "last_activity_source": "https://rwr.by/",
+    "found_via": "belarusian menswear brand (galleria-minsk.by/en/shops/sport/rawr/)",
+    "found_via_url": "https://galleria-minsk.by/en/shops/sport/rawr/",
+    "notes": "Пересекается со streetwear-сегментом. sales@rawr.by — почта отдела продаж/опта. ООО «РАВР ФЭШН», УНП 391739404 (из сниппета Instagram). Даты последних постов не проверены.",
+    "unverified": [
+      "last_activity"
+    ]
+  },
+  {
+    "name": "UNO MÁS UNO",
+    "aliases": [
+      "UNO MAS UNO",
+      "1unomas1uno",
+      "unomasuno_by"
+    ],
+    "category": "унисекс casual",
+    "style": "оверсайз, яркие цвета, принты и надписи, family look",
+    "gender": "mixed",
+    "description": "Минский бренд яркой оверсайз-одежды для женщин, мужчин и детей (рубашки, свитеры, худи, джоггеры), которую можно сочетать в family-образы.",
+    "city": "Минск",
+    "website": "https://unomasuno.by/",
+    "instagram": "https://www.instagram.com/unomasuno_by/",
+    "tiktok": "https://www.tiktok.com/@1unomas1uno",
+    "telegram": "https://t.me/umupeople",
+    "other_socials": [
+      "https://www.facebook.com/1unomas1uno/"
+    ],
+    "email": "info@unomasuno.by",
+    "contact_form": null,
+    "phone": "+375 29 303-80-30",
+    "contact_sources": {
+      "website": "https://unomasuno.by/",
+      "instagram": "https://unomasuno.by/",
+      "tiktok": "https://unomasuno.by/",
+      "telegram": "https://unomasuno.by/",
+      "email": "https://unomasuno.by/",
+      "phone": "https://unomasuno.by/"
+    },
+    "own_product_status": "confirmed",
+    "own_product_evidence": "Коллекции под своим именем; история бренда о контроле пошива («Стояли над душой у швей, чтобы не было халтуры») на probusiness.io; основательницы Юлия Медник и Татьяна Лавренова (с 2019).",
+    "own_product_evidence_url": "https://probusiness.io/experience/7762-stoyali-nad-dushoy-u-shvey-chtoby-ne-bylo-khaltury-kak-vyrasti-fashion-biznesu-v-belarusi-istoriya-uno-mas-uno.html",
+    "sales_channels": [
+      "site",
+      "instagram",
+      "showroom",
+      "concept-store"
+    ],
+    "scale_estimate": "small",
+    "scale_basis": "3 магазина в Минске (Кальварийская 21/5, Dana Mall/We Are, пр-т Независимости 12) + Гродно по CityDog; вакансии на rabota.by.",
+    "followers": {
+      "instagram": null,
+      "telegram": null,
+      "tiktok": null
+    },
+    "last_activity": "2026",
+    "last_activity_source": "https://unomasuno.by/ (© 2026 в футере)",
+    "found_via": "CityDog: У каких беларуских дизайнеров можно купить мужскую одежду?",
+    "found_via_url": "https://citydog.io/post/beldizainery-muzhchiny/",
+    "notes": "ООО «Уно Мас Уно», УНП 193508962. Есть раздел «Мужское». На сайте нет прямой фразы «собственное производство» — подтверждение из статьи. Наша Ніва (2025) публиковала жалобу покупательницы на качество костюма.",
+    "unverified": [
+      "own_product_evidence"
+    ]
+  },
+  {
+    "name": "Z N W R",
+    "aliases": [
+      "ZNWR",
+      "ZEN WEAR",
+      "znwr.minsk",
+      "znwr.store"
+    ],
+    "category": "унисекс casual / трикотаж",
+    "style": "концептуальный минимализм, трикотаж, натуральные материалы",
+    "gender": "mixed",
+    "description": "Концептуальный премиум-бренд одежды из Минска (мужские и женские коллекции, трикотаж, базовые вещи) с собственным цехом; магазины в Минске и Москве.",
+    "city": "Минск",
+    "website": "https://znwr.ru/",
+    "instagram": "https://www.instagram.com/znwr.store/",
+    "tiktok": null,
+    "telegram": "https://t.me/znwr_home",
+    "other_socials": [
+      "https://www.instagram.com/znwr.minsk/"
+    ],
+    "email": "communication@znwr.ru",
+    "contact_form": null,
+    "phone": "+375 25 501-94-98",
+    "contact_sources": {
+      "website": "https://znwr.ru/page/contacts/",
+      "instagram": "https://znwr.ru/page/contacts/",
+      "telegram": "https://znwr.ru/page/contacts/",
+      "email": "https://znwr.ru/page/contacts/",
+      "phone": "https://znwr.ru/page/contacts/"
+    },
+    "own_product_status": "confirmed",
+    "own_product_evidence": "«Z N W R — это анаграмма ... ZEN WEAR... мы работаем с дизайном и с созданием одежды» (Instagram); история основателя об открытии собственного цеха (probusiness.io).",
+    "own_product_evidence_url": "https://probusiness.io/experience/11168-posle-pervogo-biznesa-byl-vdolgakh-norisknul-ivzyal-eshche-5-tysyach-chtoby-otkryt-cekh-kak-poyavilsya-premialnyy-belorusskiy-brend-odezhdy-znwr.html",
+    "sales_channels": [
+      "site",
+      "instagram",
+      "telegram",
+      "showroom"
+    ],
+    "scale_estimate": "medium",
+    "scale_basis": "3 магазина в Минске (Метрополь, Dana Mall, Немига 3) + 4 в Москве/СПб; probusiness называет «крупнейшим дизайнерским брендом одежды в Беларуси».",
+    "followers": {
+      "instagram": null,
+      "telegram": null,
+      "tiktok": null
+    },
+    "last_activity": null,
+    "last_activity_source": "https://znwr.ru/page/contacts/",
+    "found_via": "smartpress.by: 10 белорусских брендов с модным трикотажем",
+    "found_via_url": "https://smartpress.by/idea/fashion-club/58598/",
+    "notes": "Включён как средний/крупный дизайнерский бренд (не фабрика). Сайт и юрлицо (ООО ДЗЕН, ИНН 7708362346) — российские; бизнес работает в РФ и РБ. Для сотрудничества указана communication@znwr.ru, опт — wholesales@znwr.ru, телефон РБ (также Telegram).",
+    "unverified": [
+      "last_activity"
+    ]
+  },
+  {
+    "name": "PIZHON",
+    "aliases": [
+      "Пижон",
+      "Pizhon",
+      "pizhon_by"
+    ],
+    "category": "мужская одежда",
+    "style": "мужская классика / old money: костюмы, пальто, бомберы, вельветовые куртки",
+    "gender": "men",
+    "description": "Дизайнерский бренд мужской одежды и обуви, создан в 2010 году в Минске; часть изделий (например, пальто) шьётся на собственной швейной фабрике в Минске.",
+    "city": "Минск",
+    "website": "https://pizhon.by/",
+    "instagram": "https://www.instagram.com/pizhon_by/",
+    "tiktok": null,
+    "telegram": null,
+    "other_socials": [],
+    "email": "info@pizhon.by",
+    "contact_form": null,
+    "phone": null,
+    "contact_sources": {
+      "website": "https://pizhon.by/o-nas/",
+      "email": "https://pizhon.by/o-nas/",
+      "instagram": "https://citydog.io/post/beldizainery-muzhchiny/"
+    },
+    "own_product_status": "confirmed",
+    "own_product_evidence": "«Удлиненное мужское пальто изготовлено на собственной швейной фабрике PIZHON в Минске [PIZHON CLOTHING FABRIC]» (пост Instagram); на сайте — «швейное ателье».",
+    "own_product_evidence_url": "https://www.instagram.com/p/C2KKGe3OwTm/",
+    "sales_channels": [
+      "site",
+      "instagram",
+      "showroom"
+    ],
+    "scale_estimate": "medium",
+    "scale_basis": "6+ магазинов в Минске (пр-т Независимости 36, Aviamall, Galileo, Green City, Силуэт, Немига 3) + Москва; ~58K подписчиков Instagram (2024).",
+    "followers": {
+      "instagram": 58200,
+      "telegram": null,
+      "tiktok": null
+    },
+    "last_activity": null,
+    "last_activity_source": null,
+    "found_via": "CityDog: У каких беларуских дизайнеров можно купить мужскую одежду?",
+    "found_via_url": "https://citydog.io/post/beldizainery-muzhchiny/",
+    "notes": "Средний бренд, включён как ведущий мужской дизайнерский бренд. Часть ассортимента, по данным поиска, шьётся в Турции (не проверено). Телефон на странице «О нас» не найден. Число подписчиков — из встраивания Instagram в статье CityDog 2024 г.",
+    "unverified": [
+      "followers",
+      "last_activity",
+      "phone"
+    ]
+  },
+  {
+    "name": "FAINY.BY",
+    "aliases": [
+      "Fainy",
+      "Дизайн-центр вышивки"
+    ],
+    "category": "этно-современный",
+    "style": "одежда с машинной вышивкой и белорусским орнаментом: футболки, худи, бомберы, рубахи, вышиванки",
+    "gender": "mixed",
+    "description": "Минский дизайн-центр машинной вышивки с собственным брендом одежды: все изделия с вышивкой, в том числе мужские вышиванки, футболки, свитшоты и худи с орнаментом.",
+    "city": "Минск",
+    "website": "https://fainy.by/",
+    "instagram": "https://www.instagram.com/fainy.by/",
+    "tiktok": null,
+    "telegram": null,
+    "other_socials": [],
+    "email": "order@fainy.by",
+    "contact_form": null,
+    "phone": "+375 29 637-62-62",
+    "contact_sources": {
+      "website": "https://fainy.by/",
+      "instagram": "https://fainy.by/",
+      "email": "https://fainy.by/",
+      "phone": "https://fainy.by/"
+    },
+    "own_product_status": "confirmed",
+    "own_product_evidence": "«Мы создали свой бренд одежды», «Наша главная особенность - все изделия с вышивкой», блок «Собственное производство — В Минске».",
+    "own_product_evidence_url": "https://fainy.by/",
+    "sales_channels": [
+      "site",
+      "instagram",
+      "showroom"
+    ],
+    "scale_estimate": "small",
+    "scale_basis": "Интернет-магазин + точка на ул. Славинского 12; разделы для мужчин, женщин и детей.",
+    "followers": {
+      "instagram": null,
+      "telegram": null,
+      "tiktok": null
+    },
+    "last_activity": "2026",
+    "last_activity_source": "https://fainy.by/ (© 2026 в футере)",
+    "found_via": "современная вышиванка бренд Беларусь (firecrawl_search); CityDog: Где купить беларускую вышиванку",
+    "found_via_url": "https://citydog.io/post/veshchi-s-vyshivkoy/amp/",
+    "notes": "ООО «Дизайн-центр вышивки», УНП 192474543. Второй телефон +375 29 537-62-32. На сайте также VK, Facebook, Viber, WhatsApp.",
+    "unverified": []
+  },
+  {
+    "name": "Dimyanko",
+    "aliases": [
+      "dimyanko.by"
+    ],
+    "category": "этно-современный",
+    "style": "одежда с вышивкой и национальным орнаментом",
+    "gender": "mixed",
+    "description": "Белорусский бренд одежды с вышивкой и национальным орнаментом; есть мужской раздел вышиванок, магазин в ТЦ «Немига».",
+    "city": "Минск",
+    "website": "https://dimyanko.by/",
+    "instagram": "https://www.instagram.com/dimyanko.by",
+    "tiktok": null,
+    "telegram": null,
+    "other_socials": [],
+    "email": null,
+    "contact_form": null,
+    "phone": "+375 25 697-61-28",
+    "contact_sources": {
+      "website": "https://dimyanko.by/vyshivanki/",
+      "instagram": "https://dimyanko.by/vyshivanki/",
+      "phone": "https://dimyanko.by/vyshivanki/"
+    },
+    "own_product_status": "likely",
+    "own_product_evidence": "Футер сайта: «Белорусский бренд одежды с вышивкой и национальным орнаментом»; прямого упоминания пошива нет.",
+    "own_product_evidence_url": "https://dimyanko.by/vyshivanki/",
+    "sales_channels": [
+      "site",
+      "instagram",
+      "showroom"
+    ],
+    "scale_estimate": "micro",
+    "scale_basis": "ИП (рег. 2023), один павильон (Немига 3, 3 этаж, пав. 51).",
+    "followers": {
+      "instagram": null,
+      "telegram": null,
+      "tiktok": null
+    },
+    "last_activity": null,
+    "last_activity_source": null,
+    "found_via": "современная вышиванка бренд Беларусь (firecrawl_search)",
+    "found_via_url": "https://dimyanko.by/vyshivanki/",
+    "notes": "ИП, УНП 692228405. При проверке в мужском разделе вышиванок товаров по фильтру не было. Email не указан.",
+    "unverified": [
+      "own_product_status",
+      "last_activity"
+    ]
+  },
+  {
+    "name": "ZOLATO Vyshivanka",
+    "aliases": [
+      "Zolato",
+      "zolato.by"
+    ],
+    "category": "этно-современный",
+    "style": "льняные вышиванки с ручной вышивкой крестиком, современный крой",
+    "gender": "mixed",
+    "description": "Современные белорусские вышиванки из 100% льна с ручной вышивкой, готовые и под заказ; основной ассортимент женский, есть раздел мужских вышиванок.",
+    "city": "Минск",
+    "website": "https://zolato.by/",
+    "instagram": "https://instagram.com/zolato.by",
+    "tiktok": null,
+    "telegram": null,
+    "other_socials": [
+      "https://www.youtube.com/channel/UCeZFxIRhkUo80xWtzU2eJ6w"
+    ],
+    "email": "zolato.by@gmail.com",
+    "contact_form": null,
+    "phone": "+375 29 171-71-11",
+    "contact_sources": {
+      "website": "https://zolato.by/vyshivanki",
+      "instagram": "https://zolato.by/vyshivanki",
+      "email": "https://zolato.by/vyshivanki",
+      "phone": "https://zolato.by/vyshivanki"
+    },
+    "own_product_status": "confirmed",
+    "own_product_evidence": "«Вся вышивка выполнена вручную в технике \"крестик\"»; «ручная работа, эксклюзивный дизайн, 100 % лен» (сниппет сайта); CityDog: шьются до 30 дней.",
+    "own_product_evidence_url": "https://zolato.by/vyshivanki",
+    "sales_channels": [
+      "site",
+      "instagram"
+    ],
+    "scale_estimate": "micro",
+    "scale_basis": "Ручная работа, изготовление под заказ.",
+    "followers": {
+      "instagram": null,
+      "telegram": null,
+      "tiktok": null
+    },
+    "last_activity": null,
+    "last_activity_source": null,
+    "found_via": "современная вышиванка бренд Беларусь (firecrawl_search)",
+    "found_via_url": "https://zolato.by/vyshivanki",
+    "notes": "Мужские вышиванки на странице при проверке не отображались. На сайте также номер +375 29 780-52-22. Дата активности не подтверждена.",
+    "unverified": [
+      "gender",
+      "last_activity"
+    ]
+  },
+  {
+    "name": "ЭтноПипл",
+    "aliases": [
+      "EtnoPipl",
+      "etno.ppl"
+    ],
+    "category": "этно-современный / лён",
+    "style": "льняные вышиванки, национальная одежда, мужские рубахи до 62 размера",
+    "gender": "mixed",
+    "description": "Белорусские льняные вышиванки собственного производства из льна Оршанского льнокомбината, есть мужская линейка («Гаспадар», «Блакiт», «Гандляр»).",
+    "city": null,
+    "website": "https://etnopipl.by/",
+    "instagram": "https://www.instagram.com/etno.ppl/",
+    "tiktok": null,
+    "telegram": null,
+    "other_socials": [],
+    "email": "etnopipl@gmail.com",
+    "contact_form": null,
+    "phone": "+375 44 714-92-69",
+    "contact_sources": {
+      "website": "https://etnopipl.by/",
+      "instagram": "https://etnopipl.by/",
+      "email": "https://etnopipl.by/",
+      "phone": "https://etnopipl.by/"
+    },
+    "own_product_status": "confirmed",
+    "own_product_evidence": "«Собственное производство.» «Шьем из высококачественного льна Оршанского льнокомбината.»",
+    "own_product_evidence_url": "https://etnopipl.by/",
+    "sales_channels": [
+      "site",
+      "instagram"
+    ],
+    "scale_estimate": "micro",
+    "scale_basis": "Сайт на Tilda, небольшой ассортимент; делают корпоративные заказы.",
+    "followers": {
+      "instagram": null,
+      "telegram": null,
+      "tiktok": null
+    },
+    "last_activity": null,
+    "last_activity_source": null,
+    "found_via": "современная вышиванка бренд Беларусь (firecrawl_search)",
+    "found_via_url": "https://etnopipl.by/",
+    "notes": "Город и УНП на сайте не указаны (в title сайта — «в Минске»). Возможен корпоративный опт (изделия с символикой).",
+    "unverified": [
+      "city",
+      "last_activity"
+    ]
+  },
+  {
+    "name": "Vishivanka.by",
+    "aliases": [
+      "vishivanka"
+    ],
+    "category": "этно-современный",
+    "style": "вышиванки, майки и худи/свитшоты с белорусскими принтами",
+    "gender": "mixed",
+    "description": "Минский магазин-бренд современных вышиванок и одежды с белорусскими принтами («Беларусь край цудаў»), есть мужские вышиванки, майки, худи.",
+    "city": "Минск",
+    "website": "https://vishivanka.by/",
+    "instagram": "https://www.instagram.com/vishivanka.by_minsk/",
+    "tiktok": null,
+    "telegram": null,
+    "other_socials": [],
+    "email": "vishivanka.by@gmail.com",
+    "contact_form": null,
+    "phone": "+375 29 553-93-86",
+    "contact_sources": {
+      "website": "https://vishivanka.by/",
+      "instagram": "https://vishivanka.by/",
+      "email": "https://vishivanka.by/",
+      "phone": "https://vishivanka.by/"
+    },
+    "own_product_status": "likely",
+    "own_product_evidence": "В карточках товаров «Сделано в Беларуси», авторские принты; прямого заявления о собственном пошиве нет.",
+    "own_product_evidence_url": "https://vishivanka.by/magazin/",
+    "sales_channels": [
+      "site",
+      "instagram",
+      "showroom"
+    ],
+    "scale_estimate": "micro",
+    "scale_basis": "ИП, один павильон (Немига 3, цокольный этаж, пав. 57).",
+    "followers": {
+      "instagram": null,
+      "telegram": null,
+      "tiktok": null
+    },
+    "last_activity": "2026",
+    "last_activity_source": "https://vishivanka.by/ (© 2016-2026 в футере)",
+    "found_via": "современная вышиванка бренд Беларусь (firecrawl_search)",
+    "found_via_url": "https://vishivanka.by/magazin/",
+    "notes": "ИП Старжинский А.В., УНП 192650466. Второй телефон +375 44 772-80-14. Может частично перепродавать изделия других производителей — проверить.",
+    "unverified": [
+      "own_product_status"
+    ]
+  },
+  {
+    "name": "VEDZI",
+    "aliases": [
+      "vedzi.wear"
+    ],
+    "category": "мужская одежда",
+    "style": "расслабленная классика: костюмы из шерсти, оверсайз-брюки и пиджаки, рубашки, лонги",
+    "gender": "men",
+    "description": "Семейный белорусский бренд мужской одежды (с 2024): костюмы и пиджаки расслабленной посадки, рубашки, базовые лонги и футболки из натуральных тканей.",
+    "city": "Минск",
+    "website": null,
+    "instagram": "https://www.instagram.com/vedzi.wear/",
+    "tiktok": null,
+    "telegram": null,
+    "other_socials": [
+      "https://www.facebook.com/fashion.market.by/posts/956591953155873/"
+    ],
+    "email": null,
+    "contact_form": null,
+    "phone": null,
+    "contact_sources": {
+      "instagram": "https://citydog.io/post/beldizainery-muzhchiny/"
+    },
+    "own_product_status": "likely",
+    "own_product_evidence": "Профиль: «FAMILY BRAND from Belarus ONLINE STORE / MADE IN BELARUS ... Новый взгляд на мужской стиль»; собственные модели (костюм Grey из 100% тонкой шерсти и др.).",
+    "own_product_evidence_url": "https://www.instagram.com/vedzi.wear/",
+    "sales_channels": [
+      "instagram",
+      "market"
+    ],
+    "scale_estimate": "micro",
+    "scale_basis": "~3K подписчиков и ~100 постов (встраивание Instagram в CityDog, 2024); онлайн-магазин, участие в «Большом модном маркете».",
+    "followers": {
+      "instagram": 3000,
+      "telegram": null,
+      "tiktok": null
+    },
+    "last_activity": "2024-10",
+    "last_activity_source": "https://www.instagram.com/reel/DBTq_DOIx5p/",
+    "found_via": "CityDog: У каких беларуских дизайнеров можно купить мужскую одежду?",
+    "found_via_url": "https://citydog.io/post/beldizainery-muzhchiny/",
+    "notes": "Активность в 2025–2026 не подтверждена (Instagram без входа не открывается). Сайта, email и телефона не найдено — контакт через Direct.",
+    "unverified": [
+      "last_activity",
+      "followers",
+      "own_product_status"
+    ]
+  },
+  {
+    "name": "VIKUZZA WEAR",
+    "aliases": [
+      "Vikuzza",
+      "vikuzza_wear"
+    ],
+    "category": "унисекс casual",
+    "style": "базовый street style: худи, джоггеры, свитшоты, костюмы, куртки",
+    "gender": "unisex",
+    "description": "Маленький минский бренд базовой унисекс-одежды (худи, джоггеры, свитшоты, спортивные и хлопковые костюмы, лонги).",
+    "city": "Минск",
+    "website": null,
+    "instagram": "https://www.instagram.com/vikuzza_wear/",
+    "tiktok": null,
+    "telegram": null,
+    "other_socials": [
+      "https://taplink.cc/vikuzza_wear",
+      "https://www.threads.com/@vikuzza_wear"
+    ],
+    "email": null,
+    "contact_form": null,
+    "phone": null,
+    "contact_sources": {
+      "instagram": "https://citydog.io/post/beldizainery-muzhchiny/"
+    },
+    "own_product_status": "likely",
+    "own_product_evidence": "Профиль: «VIKUZZA базовая унисекс одежда»; в Threads: «мы маленький растущий локальный бренд»; собственные модели (костюм OLB).",
+    "own_product_evidence_url": "https://www.instagram.com/reel/DQJxoq2jCbE/",
+    "sales_channels": [
+      "instagram"
+    ],
+    "scale_estimate": "micro",
+    "scale_basis": "8 936 подписчиков Instagram (сниппет поиска).",
+    "followers": {
+      "instagram": 8936,
+      "telegram": null,
+      "tiktok": null
+    },
+    "last_activity": "2025",
+    "last_activity_source": "https://www.instagram.com/reel/DQJxoq2jCbE/",
+    "found_via": "CityDog: У каких беларуских дизайнеров можно купить мужскую одежду?",
+    "found_via_url": "https://citydog.io/post/beldizainery-muzhchiny/",
+    "notes": "Риск закрытия: в профиле «GOODBYE SALE до -50%», шоурум на пл. Свободы, 23 в Яндекс.Картах помечен «закрыт навсегда». Нужно уточнить статус перед контактом. Месяц последнего поста не установлен (ID поста указывает примерно на осень 2025).",
+    "unverified": [
+      "last_activity",
+      "own_product_status"
+    ]
+  },
+  {
+    "name": "Военград",
+    "aliases": [
+      "Voengrad"
+    ],
+    "category": "workwear / military",
+    "style": "военная и тактическая одежда: парки, бомберы, куртки; размеры 46–64",
+    "gender": "men",
+    "description": "Минский магазин военной одежды и снаряжения с собственной торговой маркой «Военград» (куртки, парки, бомберы), рядом продаются и другие марки.",
+    "city": "Минск",
+    "website": "https://voengrad.by/",
+    "instagram": "https://instagram.com/voengrad.by",
+    "tiktok": null,
+    "telegram": null,
+    "other_socials": [],
+    "email": "voengrad@gmail.com",
+    "contact_form": null,
+    "phone": "+375 29 678-32-38",
+    "contact_sources": {
+      "website": "https://voengrad.by/",
+      "instagram": "https://voengrad.by/",
+      "email": "https://voengrad.by/",
+      "phone": "https://voengrad.by/"
+    },
+    "own_product_status": "confirmed",
+    "own_product_evidence": "«производим одежду собственной торговой марки» («ВОЕНГРАД» в списке брендов).",
+    "own_product_evidence_url": "https://voengrad.by/",
+    "sales_channels": [
+      "site",
+      "instagram",
+      "showroom"
+    ],
+    "scale_estimate": "small",
+    "scale_basis": "Один магазин (ТЦ «Корона», Кальварийская 24, пав. 121), интернет-магазин с 2015 г.",
+    "followers": {
+      "instagram": null,
+      "telegram": null,
+      "tiktok": null
+    },
+    "last_activity": "2026",
+    "last_activity_source": "https://voengrad.by/ (© 2015–2026)",
+    "found_via": "белорусский бренд мужских курток парок собственный пошив (WebSearch)",
+    "found_via_url": "https://voengrad.by/voyennaya-odezhda-military/kurtki-muzhskiye",
+    "notes": "Смешанный ассортимент: кроме своей марки — Baasploa, Mr. Martin, Гарсинг, Следопыт, Сплав, Норфин, Витязь. Для ichiba интересна только своя линейка. ИП Вечер Д.А., УНП 691786748. Второй телефон +375 33 678-32-38.",
+    "unverified": [
+      "scale_estimate"
+    ]
+  },
+  {
+    "name": "Verushka",
+    "aliases": [
+      "Custom Casual",
+      "verushka_upcycle"
+    ],
+    "category": "upcycling",
+    "style": "апсайклинг: роспись и переделка пиджаков, джинсов, рабочих курток",
+    "gender": "unisex",
+    "description": "Минский апсайклинг-проект Веры Костик (раньше Custom Casual): переделывает и расписывает вещи, особенно популярны расписанные рабочие куртки.",
+    "city": "Минск",
+    "website": null,
+    "instagram": "https://www.instagram.com/verushka_upcycle/",
+    "tiktok": null,
+    "telegram": null,
+    "other_socials": [],
+    "email": null,
+    "contact_form": null,
+    "phone": null,
+    "contact_sources": {
+      "instagram": "https://gorodw.by/apsajkling-po-nashemu/"
+    },
+    "own_product_status": "confirmed",
+    "own_product_evidence": "Статьи: переделка старых вещей и пошив новых из старых (Onliner 2023), роспись рабочей одежды (bfbusiness.by).",
+    "own_product_evidence_url": "https://people.onliner.by/2023/04/09/apsajkl",
+    "sales_channels": [
+      "instagram",
+      "concept-store"
+    ],
+    "scale_estimate": "micro",
+    "scale_basis": "Единичные изделия, авторский проект.",
+    "followers": {
+      "instagram": null,
+      "telegram": null,
+      "tiktok": null
+    },
+    "last_activity": null,
+    "last_activity_source": null,
+    "found_via": "upcycling бренд одежды Беларусь Минск (firecrawl_search) → Onliner: в Минске открылся первый апсайкл-магазин",
+    "found_via_url": "https://people.onliner.by/2023/04/09/apsajkl",
+    "notes": "Активность 2025–2026 не подтверждена; последние подтверждения — статьи 2023 г. и gorodw.by (без даты). Kasulia (апсайкл-магазин, где продавалась) — в Instagram пометка «апсайклинг и кастомизация закрыты». Унисекс — по ассортименту (куртки, пиджаки, джинсы), не по заявлению бренда.",
+    "unverified": [
+      "gender",
+      "last_activity",
+      "city"
+    ]
+  },
+  {
+    "name": "Ovrsz",
+    "aliases": [
+      "ovrsz_oversize"
+    ],
+    "category": "трикотаж",
+    "style": "яркие «рваные» оверсайз-свитеры, один размер",
+    "gender": "unisex",
+    "description": "Бренд ярких рваных оверсайз-свитеров унисекс, один размер.",
+    "city": null,
+    "website": null,
+    "instagram": "https://www.instagram.com/ovrsz_oversize/",
+    "tiktok": null,
+    "telegram": null,
+    "other_socials": [],
+    "email": null,
+    "contact_form": null,
+    "phone": null,
+    "contact_sources": {
+      "instagram": "https://citydog.io/post/top-sweaters-by/"
+    },
+    "own_product_status": "likely",
+    "own_product_evidence": "CityDog: все свитеры бренда унисекс и одного размера, собственные модели (цена 450 руб.).",
+    "own_product_evidence_url": "https://citydog.io/post/top-sweaters-by/",
+    "sales_channels": [
+      "instagram"
+    ],
+    "scale_estimate": "micro",
+    "scale_basis": "Небольшой Instagram-бренд.",
+    "followers": {
+      "instagram": null,
+      "telegram": null,
+      "tiktok": null
+    },
+    "last_activity": "2023-02",
+    "last_activity_source": "https://citydog.io/post/top-sweaters-by/",
+    "found_via": "CityDog: Где купить необычный свитер? Подборка от 7 беларуских брендов",
+    "found_via_url": "https://citydog.io/post/top-sweaters-by/",
+    "notes": "Слабый лид: последнее подтверждение — статья 2023 г., город не указан, сайт/контакты не найдены. Проверить, жив ли бренд.",
+    "unverified": [
+      "last_activity",
+      "city",
+      "own_product_status"
+    ]
+  },
+  {
+    "name": "Selfmade Legacy",
+    "aliases": [
+      "selfmadelgcy"
+    ],
+    "category": "мужская одежда",
+    "style": null,
+    "gender": "men",
+    "description": "Instagram-бренд мужской одежды, упомянутый в подборке белорусских мужских брендов 2026 года.",
+    "city": null,
+    "website": null,
+    "instagram": "https://www.instagram.com/selfmadelgcy/",
+    "tiktok": null,
+    "telegram": null,
+    "other_socials": [],
+    "email": null,
+    "contact_form": null,
+    "phone": null,
+    "contact_sources": {
+      "instagram": "https://www.instagram.com/reel/DXRe5ETDO2n/"
+    },
+    "own_product_status": "unknown",
+    "own_product_evidence": "Заголовок профиля: «Selfmade Legacy | Мужская одежда»; в Reels-подборке «Стильные белорусские мужские бренды» вместе с @cartel.wr и @zvonkomadewithlove.",
+    "own_product_evidence_url": "https://www.instagram.com/reel/DXRe5ETDO2n/",
+    "sales_channels": [
+      "instagram"
+    ],
+    "scale_estimate": null,
+    "scale_basis": null,
+    "followers": {
+      "instagram": null,
+      "telegram": null,
+      "tiktok": null
+    },
+    "last_activity": null,
+    "last_activity_source": null,
+    "found_via": "белорусские бренды мужская одежда подборка (firecrawl_search)",
+    "found_via_url": "https://www.instagram.com/reel/DXRe5ETDO2n/",
+    "notes": "Лид для ручной проверки: белорусское происхождение, собственное производство, город и активность подтверждены только упоминанием в чужой подборке.",
+    "unverified": [
+      "gender",
+      "city",
+      "own_product_status",
+      "last_activity"
+    ]
+  },
+  {
+    "name": "Cartel",
+    "aliases": [
+      "cartel.wr",
+      "Cartel Apparel"
+    ],
+    "category": "мужская одежда / streetwear",
+    "style": null,
+    "gender": "men",
+    "description": "Белорусский мужской бренд, упомянутый в подборках мужских брендов (Onliner 2022, Reels 2026); по CityDog 2017 — ответвление Manchak Apparel.",
+    "city": null,
+    "website": null,
+    "instagram": "https://www.instagram.com/cartel.wr/",
+    "tiktok": null,
+    "telegram": null,
+    "other_socials": [],
+    "email": null,
+    "contact_form": null,
+    "phone": null,
+    "contact_sources": {
+      "instagram": "https://www.instagram.com/reel/DXRe5ETDO2n/"
+    },
+    "own_product_status": "unknown",
+    "own_product_evidence": "Упоминания в подборках: Onliner «Настоящим мужикам — не до моды?» (2022) советует Cartel как белорусский бренд мужской одежды; Reels-подборка «Стильные белорусские мужские бренды».",
+    "own_product_evidence_url": "https://people.onliner.by/2022/09/22/muzhikam-ne-do-mody",
+    "sales_channels": [
+      "instagram"
+    ],
+    "scale_estimate": null,
+    "scale_basis": null,
+    "followers": {
+      "instagram": null,
+      "telegram": null,
+      "tiktok": null
+    },
+    "last_activity": null,
+    "last_activity_source": null,
+    "found_via": "белорусские бренды мужская одежда подборка (firecrawl_search)",
+    "found_via_url": "https://www.instagram.com/reel/DXRe5ETDO2n/",
+    "notes": "Лид для ручной проверки. Связь @cartel.wr с «Cartel Apparel» из статей не подтверждена. Домен cartel.by принадлежит другому проекту (банковская карта), не бренду.",
+    "unverified": [
+      "aliases",
+      "city",
+      "own_product_status",
+      "last_activity",
+      "description"
+    ]
+  }
+]

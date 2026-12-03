@@ -16,7 +16,7 @@
 export const CSS = `
 :root{color-scheme:light;--p:#f4efe6;--s:#fbf8f2;--k:#ece5d8;--i:#1c1a17;--m:#6b6459;--l:#e2dacb;--r:#c8102e;--b:#23395b;--bs:#dfe5ee;--g:#3d6631;--gs:#e2ead6;--rs:#f7deda;--w:#855400;--ws:#f4e8cb}
 *{box-sizing:border-box;margin:0}
-body{font:14px/1.35 serif;color:var(--i);background:var(--p);padding:12px;position:relative}
+body{overflow-wrap:anywhere;font:14px/1.35 serif;color:var(--i);background:var(--p);padding:12px;position:relative}
 .el{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .h{display:flex;align-items:center;gap:10px;margin-bottom:12px}
@@ -27,7 +27,7 @@ button{font:inherit;color:var(--i);background:var(--k);border:0;border-radius:12
 button:active{transform:scale(.96)}
 .c{background:var(--s);border:1px solid var(--l);border-radius:14px;padding:12px;margin-bottom:10px;box-shadow:0 4px 14px rgba(28,26,23,.07)}
 button.c{display:block;text-align:left}
-.g{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:8px}
 .c>:last-child,#a>:last-child,.g>.c{margin-bottom:0}
 .mu{color:var(--m);font-size:12px}
 .row{width:100%;margin-bottom:6px;padding:7px 11px;background:var(--s);border:1px solid var(--l);text-align:left}
@@ -49,7 +49,7 @@ s{color:var(--m)}`;
  * ~50 px) and stay a sliver with only the seal showing.
  */
 export const CSS_MENU = `
-html,body{height:510px;overflow:hidden;background:var(--p)}
+html,body{height:510px;overflow-x:hidden;overflow-y:auto;background:var(--p)}
 .n{font-size:24px;font-weight:700}
 .tl{display:flex;align-items:center;gap:10px;padding:9px 12px;background:var(--s);border:1px solid var(--l);border-radius:14px;font-weight:600;text-align:left}
 .tl svg{width:22px;height:22px;color:var(--b)}
@@ -102,8 +102,8 @@ function q(d) {
 function seal(title, sub) { return '<div class="h"><div class="se">市</div><div class="u">' + title + (sub || '') + '</div></div>'; }
 function fit() {
   try {
-    var a = document.getElementById('a'), H = document.documentElement.clientHeight - 24, h = a.scrollHeight;
-    a.style.transform = ''; a.style.width = '';
+    var a = document.getElementById('a'), H = document.documentElement.clientHeight - 24;
+    a.style.transform = ''; a.style.width = ''; var h = a.scrollHeight;
     // Only a little, for big system fonts: Telegram Desktop reports a tiny height before it sizes the widget.
     if (H > 300 && h > H) { var k = Math.max(H / h, .8); a.style.transformOrigin = '0 0'; a.style.transform = 'scale(' + k + ')'; a.style.width = 100 / k + '%'; }
   } catch (x) {}
