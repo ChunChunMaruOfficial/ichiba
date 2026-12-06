@@ -303,6 +303,7 @@ function BuyRequest({ id, me }: { id: string; me: Me }) {
                   {busy ? "Отправляем…" : confirming ? "Подтвердить способ получения" : sewn ? "Заказать пошив" : "Отправить запрос"}
                 </Button>
               </div>
+              <Link href="/terms#returns" className="text-sm text-ink-2 underline underline-offset-4">Возврат, обмен и гарантии</Link>
               {confirming && <p className="text-xs text-muted">Выберите способ получения в течение 48 часов, иначе резерв снимется.</p>}
             </div>
           )}

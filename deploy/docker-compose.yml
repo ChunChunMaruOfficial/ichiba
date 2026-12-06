@@ -112,6 +112,7 @@ services:
       args:
         API_URL: http://server:4000
         NEXT_PUBLIC_SITE_URL: https://ichiba.by
+        NEXT_PUBLIC_CLARITY_ID: ${NEXT_PUBLIC_CLARITY_ID-znauco2k68}
         NEXT_PUBLIC_GA_ID: ${NEXT_PUBLIC_GA_ID:-}
         NEXT_PUBLIC_YM_ID: ${NEXT_PUBLIC_YM_ID:-}
     restart: unless-stopped

@@ -7,13 +7,14 @@
 export const YM_ID = process.env.NEXT_PUBLIC_YM_ID?.trim() || null;
 export const GA_ID = process.env.NEXT_PUBLIC_GA_ID?.trim() || null;
 /** Some analytics is configured, so the notice asks instead of informing. */
-export const ANALYTICS = !!(YM_ID || GA_ID);
+export const CLARITY_ID = process.env.NEXT_PUBLIC_CLARITY_ID?.trim() || null;
+export const ANALYTICS = !!(YM_ID || GA_ID || CLARITY_ID);
 
 export type Consent = "all" | "necessary";
 
 /** The choice is kept on this device; bump the version when the set of cookies changes, so everyone is asked again. */
 const KEY = "ichiba:consent";
-const VERSION = "1";
+const VERSION = "2";
 const listeners = new Set<() => void>();
 let reopened = false;
 
@@ -40,6 +41,7 @@ export function saveConsent(value: Consent) {
   // Withdrawn: the counters' cookies go, and a reload unloads the scripts already running (a script can't be
   // unloaded in place; without the reload Webvisor would keep recording this page).
   if (before === "all" && value !== "all") {
+    listeners.forEach((l) => l());
     clearAnalyticsCookies();
     location.reload();
     return;
@@ -53,7 +55,7 @@ function clearAnalyticsCookies() {
   const domains = ["", host, `.${host}`, `.${host.split(".").slice(-2).join(".")}`];
   for (const pair of document.cookie.split(";")) {
     const name = pair.split("=")[0].trim();
-    if (!/^(_ym|_ga|_gid|_gat)/.test(name)) continue;
+    if (!/^(_ym|_ga|_gid|_gat|_clck$|_clsk$)/.test(name)) continue;
     for (const d of domains) document.cookie = `${name}=; Max-Age=0; path=/${d ? `; domain=${d}` : ""}`;
   }
 }
@@ -83,6 +85,7 @@ const w = () => (typeof window === "undefined" ? null : (window as unknown as { 
 
 /** Goals counted in both systems; a no-op until the visitor allowed analytics (the scripts aren't there). */
 export type Goal =
+  | "phone_click"
   | "buy_request"
   | "ask_seller"
   | "offer"

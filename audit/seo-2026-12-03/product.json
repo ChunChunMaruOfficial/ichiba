@@ -1,0 +1,73 @@
+[
+  {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    "name": "Чёрные джинсы vandal.era «School pants»",
+    "url": "https://ichiba.by/item/b765bfa7-d1de-42e0-a4db-6834e6c5e4a9-chernye-dzhinsy-vandal-era-school-pants",
+    "sku": "b765bfa7-d1de-42e0-a4db-6834e6c5e4a9",
+    "image": [
+      "https://media.ichiba.by/media/3cbbfafb-64ba-4f7e-aed1-196ffdd466f9/81c6d9aa-6ddd-49a1-8a6c-333b37f37980_1280.webp",
+      "https://media.ichiba.by/media/3cbbfafb-64ba-4f7e-aed1-196ffdd466f9/2a64669e-8f73-4103-a852-70cd8766a52b_1280.webp"
+    ],
+    "description": "Чёрные широкие джинсы vandal.era «School pants» с вышивкой у кармана. Размеры M и L.",
+    "category": "Джинсы > Широкие",
+    "brand": {
+      "@type": "Brand",
+      "name": "vandal.era"
+    },
+    "size": "M, L",
+    "color": "Чёрный",
+    "material": "Деним",
+    "offers": {
+      "@type": "Offer",
+      "url": "https://ichiba.by/item/b765bfa7-d1de-42e0-a4db-6834e6c5e4a9-chernye-dzhinsy-vandal-era-school-pants",
+      "price": 86,
+      "priceCurrency": "BYN",
+      "availability": "https://schema.org/InStock",
+      "itemCondition": "https://schema.org/NewCondition",
+      "seller": {
+        "@type": "Organization",
+        "name": "vandal.era",
+        "url": "https://ichiba.by/u/vandal_era"
+      },
+      "availableAtOrFrom": {
+        "@type": "Place",
+        "address": {
+          "@type": "PostalAddress",
+          "addressLocality": "Минск",
+          "addressCountry": "BY"
+        }
+      }
+    }
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      {
+        "@type": "ListItem",
+        "position": 1,
+        "name": "ichiba",
+        "item": "https://ichiba.by"
+      },
+      {
+        "@type": "ListItem",
+        "position": 2,
+        "name": "Джинсы",
+        "item": "https://ichiba.by/c/jeans"
+      },
+      {
+        "@type": "ListItem",
+        "position": 3,
+        "name": "Широкие джинсы",
+        "item": "https://ichiba.by/c/jeans/wide"
+      },
+      {
+        "@type": "ListItem",
+        "position": 4,
+        "name": "Чёрные джинсы vandal.era «School pants»",
+        "item": "https://ichiba.by/item/b765bfa7-d1de-42e0-a4db-6834e6c5e4a9-chernye-dzhinsy-vandal-era-school-pants"
+      }
+    ]
+  }
+]

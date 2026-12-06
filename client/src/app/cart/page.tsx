@@ -278,6 +278,7 @@ function SellerGroup({ group: g, me, index, onRemove, onSent, onPriceChanged }: 
               {error}
             </p>
           )}
+          <Link href="/terms#returns" className="text-sm text-ink-2 underline underline-offset-4">Возврат, обмен и гарантии</Link>
           <Button type="submit" size="lg" block loading={busy}>
             {busy ? "Отправляем запрос…" : "Отправить запрос продавцу"}
           </Button>
