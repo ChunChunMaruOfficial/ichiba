@@ -1,5 +1,6 @@
 import { allArticles, articleHref, coverUrl } from "@/lib/journal";
 import { SITE_URL } from "@/lib/server";
+import { JOURNAL_DESCRIPTION } from "@/lib/site-copy";
 
 /** RSS of the journal for readers, Дзен and aggregators; linked from the journal's <head>. Built with the site. */
 export const dynamic = "force-static";
@@ -28,7 +29,7 @@ export async function GET() {
     <title>Журнал ichiba</title>
     <link>${SITE_URL}/journal</link>
     <atom:link href="${SITE_URL}/journal/feed.xml" rel="self" type="application/rss+xml"/>
-    <description>Как покупать и продавать вещи из гардеробов: гиды, белорусские бренды, винтаж, уход, цены по данным ichiba.</description>
+    <description>${esc(JOURNAL_DESCRIPTION)}</description>
     <language>ru</language>
     <lastBuildDate>${(all[0] ? new Date(`${all[0].updatedAt}T09:00:00+03:00`) : new Date()).toUTCString()}</lastBuildDate>
 ${items}

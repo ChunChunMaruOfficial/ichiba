@@ -6,7 +6,7 @@ import { LEGAL } from "@/lib/legal";
 import { og } from "@/lib/og";
 
 export const metadata: Metadata = {
-  title: "Открыть лавку на ichiba",
+  title: "Как продавать одежду и открыть свой магазин",
   description: "Как продавать на ichiba брендам, магазинам и частным продавцам: пошив по меркам, перенос ассортимента из Telegram или с сайта, статистика и условия.",
   alternates: { canonical: "/sellers" },
   openGraph: og("/sellers", { title: "Открыть лавку на ichiba", description: "Для брендов, магазинов и всех, кто продаёт одежду: что даёт площадка, как начать и на каких условиях." }),

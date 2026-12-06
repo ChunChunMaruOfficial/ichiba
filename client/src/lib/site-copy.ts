@@ -1,4 +1,5 @@
 export const SLOGAN = "всё, что тебе идёт";
+export const JOURNAL_DESCRIPTION = "Журнал ichiba о белорусских брендах, винтаже и уходе за одеждой. Поделитесь находкой, расскажите о любимой вещи или напишите о своём опыте покупки и продажи.";
 export const HOME_TITLE = `ichiba — ${SLOGAN}`;
 export const MARKETPLACE = "Маркетплейс одежды, обуви и аксессуаров в Беларуси";
 export const OG_IMAGE_ALT = `ichiba. ${MARKETPLACE}`;

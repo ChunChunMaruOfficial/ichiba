@@ -6,6 +6,7 @@ import { allArticles, articleHref, rubricHref } from "@/lib/journal";
 import { RUBRICS } from "@/lib/journal-rubrics";
 import { og } from "@/lib/og";
 import { jsonLd, SITE_URL } from "@/lib/server";
+import { JOURNAL_DESCRIPTION } from "@/lib/site-copy";
 
 /**
  * The journal's front page: the newest article on the whole width, the rest in a grid, the six sections as cards.
@@ -14,18 +15,18 @@ import { jsonLd, SITE_URL } from "@/lib/server";
  */
 export const revalidate = 600;
 
-const DESCRIPTION = "Как покупать и продавать вещи из гардеробов: гиды по продаже и покупке б/у одежды, белорусские бренды, винтаж, уход за вещами и цены по данным ichiba.";
+const TITLE = "Журнал о белорусских брендах, винтаже и уходе за одеждой";
 
 export async function generateMetadata(): Promise<Metadata> {
   const n = (await allArticles()).length;
   return {
     // « · ichiba» comes from the layout's template: the brand isn't repeated in the title itself.
-    title: "Журнал — как покупать и продавать вещи из гардеробов",
-    description: DESCRIPTION,
+    title: TITLE,
+    description: JOURNAL_DESCRIPTION,
     alternates: { canonical: `${SITE_URL}/journal`, types: { "application/rss+xml": `${SITE_URL}/journal/feed.xml` } },
     // An empty journal is not a search result yet.
     robots: n ? undefined : { index: false, follow: true },
-    openGraph: og("/journal", { title: "Журнал ichiba", description: DESCRIPTION }),
+    openGraph: og("/journal", { title: TITLE, description: JOURNAL_DESCRIPTION }),
   };
 }
 
@@ -39,7 +40,7 @@ export default async function JournalPage() {
       "@type": "CollectionPage",
       name: "Журнал ichiba",
       url: `${SITE_URL}/journal`,
-      description: DESCRIPTION,
+      description: JOURNAL_DESCRIPTION,
       inLanguage: "ru",
       isPartOf: { "@type": "WebSite", name: "ichiba", url: SITE_URL },
       hasPart: all.slice(0, 20).map((a) => ({ "@type": "Article", headline: a.title, url: `${SITE_URL}${articleHref(a.slug)}`, datePublished: a.publishedAt })),
