@@ -29,7 +29,7 @@ const requestInclude = {
   buyer: { select: { id: true, username: true, phone: true } },
   seller: { select: { id: true, username: true, phone: true, city: true } },
   threads: { select: { id: true }, take: 1 },
-  review: { select: { id: true, rating: true, text: true, tags: true, reply: true, createdAt: true, repliedAt: true, hidden: true } },
+  reviews: { select: { id: true, orderItemId: true, replyModeration: true, rating: true, text: true, tags: true, reply: true, createdAt: true, repliedAt: true, hidden: true } },
 } satisfies Prisma.BuyRequestInclude;
 type RequestRow = Prisma.BuyRequestGetPayload<{ include: typeof requestInclude }>;
 
@@ -117,10 +117,16 @@ export class RequestsService {
     const role = r.buyerId === viewerId ? 'buyer' : 'seller';
     const accepted = AFTER_ACCEPT.includes(r.status);
     const counterpart = role === 'buyer' ? r.seller : r.buyer;
+    const reviewFor = (id: string) => {
+      const row = r.reviews.find(v => v.orderItemId === id);
+      if (!row || (row.hidden && role !== 'buyer')) return null;
+      return { ...row, reply: row.replyModeration === 'clean' ? row.reply : null, canEdit: role === 'buyer' && Date.now()-row.createdAt.getTime()<14*86400000 };
+    };
     const items = r.items.map((i) => ({
       ...serializeCard(i.listing),
       // The size the buyer picked replaces the listing's «S · M · L»; sewn to measure, there is no size at all.
       ...(i.bodyMeasurements != null ? { size: null } : i.size ? { size: i.size } : {}),
+      orderItemId: i.id, review: reviewFor(i.id), canReview: role === 'buyer' && !!i.invitedAt && r.status === 'COMPLETED' && !r.reviews.some(v=>v.orderItemId===i.id),
       dealPrice: i.price,
       /** «Сшить по моим меркам»: the measurements the buyer sent (cm), for the brand to sew by. */
       sewnTo: i.bodyMeasurements ?? null,
@@ -157,12 +163,8 @@ export class RequestsService {
       sellerCity: r.seller.city,
       threadId: r.threads[0]?.id ?? null,
       needsMyAction: this.needsAction(r, role),
-      review:
-        r.review && (!r.review.hidden || role === 'buyer')
-          ? { ...r.review, canEdit: role === 'buyer' && Date.now() - r.review.createdAt.getTime() < 14 * 24 * 3600 * 1000 }
-          : null,
-      // The buyer reviews the seller once, within 30 days after completion.
-      canReview: role === 'buyer' && r.status === 'COMPLETED' && !r.review && !!r.completedAt && Date.now() - r.completedAt.getTime() < 30 * 24 * 3600 * 1000,
+      review: items.find(i=>i.review)?.review ?? null,
+      canReview: items.some(i=>i.canReview),
     };
   }
 
@@ -557,7 +559,7 @@ export class RequestsService {
     return true;
   }
 
-  /** Asks the buyer to rate the seller of a completed deal (reviews: buyer → seller only). */
+  /** Links the buyer to the eligible product lines in the completed deal. */
   private async askForReview(id: string) {
     const r = await this.prisma.buyRequest.findUnique({ where: { id }, select: { buyerId: true, seller: { select: { username: true } }, items: { take: 1, select: { listing: { select: { id: true, title: true } } } } } });
     if (r) await this.notifications.notify(r.buyerId, 'review_request', { requestId: id, listingId: r.items[0]?.listing.id, title: r.items[0]?.listing.title, seller: r.seller.username });

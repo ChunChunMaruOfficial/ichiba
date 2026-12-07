@@ -2,7 +2,7 @@
 
 import { Omamori } from "@/components/shop/omamori";
 import clsx from "clsx";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import { CollectionTile, NewCollectionModal } from "@/components/collections";
@@ -43,13 +43,22 @@ export default function FavoritesPage() {
 
 /** Favorites (frame 11): moodboard of saved items, private collections, and new items from wardrobes I follow. */
 function Favorites() {
-  const router = useRouter();
   const params = useSearchParams();
   const tab = (TABS.find(([k]) => k === params.get("tab"))?.[0] ?? "items") as Tab;
-  const setTab = (t: Tab) => router.replace(t === "items" ? "?" : `?tab=${t}`, { scroll: false });
+  const change = (key: string, value: string) => {
+    const next = new URLSearchParams(window.location.search);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    window.history.replaceState(null, "", next.size ? `/favorites?${next}` : "/favorites");
+  };
+  const setTab = (t: Tab) => change("tab", t === "items" ? "" : t);
   const { data } = useSWR<{ total: number; priceDropped?: number; reserved?: number }>("/favorites?sort=recent");
-  const [sort, setSort] = useState<Sort>("recent");
-  const [onlyAvailable, setOnlyAvailable] = useState(false);
+  const sort = SORTS.find(([key]) => key === params.get("sort"))?.[0] ?? "recent";
+  const onlyAvailable = params.get("available") === "1";
+  const options = new URLSearchParams();
+  if (sort !== "recent") options.set("sort", sort);
+  if (onlyAvailable) options.set("available", "1");
+  const query = options.toString();
 
   return (
     <div className="mx-auto max-w-[1280px] px-4 py-6 md:px-6 md:py-10">
@@ -60,28 +69,31 @@ function Favorites() {
       </TitleWithKanji>
       <div className="mt-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
         <div className="flex min-w-0 items-center gap-2">
-        {/* Saved items only: the filter and the sorting as two icons, at the head of the tabs row. */}
-        {tab === "items" && (
-          <>
-            <IconChip active={onlyAvailable} onClick={() => setOnlyAvailable((v) => !v)} label="Только доступные">
-              <IconCheckCircle className="size-5" />
-            </IconChip>
-            <SortMenu value={sort} onChange={setSort} />
-            <span aria-hidden className="mx-1 h-6 w-px shrink-0 bg-line" />
-          </>
-        )}
-        <div className="no-scrollbar flex min-w-0 gap-2 overflow-x-auto" role="tablist">
-          {TABS.map(([key, label]) => (
-            <Chip key={key} role="tab" aria-selected={tab === key} active={tab === key} onClick={() => setTab(key)}>
-              {label}
-            </Chip>
-          ))}
-        </div>
+          <IconChip active={onlyAvailable} onClick={() => change("available", onlyAvailable ? "" : "1")} label="Только доступные">
+            <IconCheckCircle className="size-5" />
+          </IconChip>
+          <SortMenu value={sort} onChange={(v) => change("sort", v === "recent" ? "" : v)} />
+          <span aria-hidden className="mx-1 h-6 w-px shrink-0 bg-line" />
+          <div className="no-scrollbar flex min-w-0 gap-2 overflow-x-auto p-2" role="tablist">
+            {TABS.map(([key, label]) => (
+              <Chip className="shrink-0 whitespace-nowrap" key={key} role="tab" aria-selected={tab === key} active={tab === key} onClick={() => setTab(key)}>
+                {label}
+              </Chip>
+            ))}
+          </div>
         </div>
         {/* What changed since the last visit, at the right end of the tabs row (under the title, not beside it). */}
         {data && ((data.priceDropped ?? 0) > 0 || (data.reserved ?? 0) > 0) && <ShopNews priceDropped={data.priceDropped ?? 0} reserved={data.reserved ?? 0} />}
       </div>
-      <div className="mt-6">{tab === "items" ? <SavedItems sort={sort} onlyAvailable={onlyAvailable} /> : tab === "collections" ? <Collections /> : <FollowingFeed />}</div>
+      <div className="mt-6">
+        {tab === "items" ? (
+          <SavedItems sort={sort} onlyAvailable={onlyAvailable} />
+        ) : tab === "collections" ? (
+          <Collections query={query} />
+        ) : (
+          <FollowingFeed query={query} />
+        )}
+      </div>
     </div>
   );
 }
@@ -220,7 +232,7 @@ function SavedItems({ sort, onlyAvailable }: { sort: Sort; onlyAvailable: boolea
         ) : !data ? (
           <MasonrySkeleton />
         ) : data.items.length === 0 ? (
-          <EmptyState art={<Omamori className="mb-2 h-44" />} title="Здесь появятся вещи, которые вы сохраните" hint="Нажмите ♡ или свайпните вправо — мы сообщим, если вещь подешевеет или её зарезервируют">
+          <EmptyState art={<Omamori className="mb-2 h-44" />} title={onlyAvailable ? "В избранном пока нет доступных вещей" : "Здесь появятся вещи, которые вы сохраните"} hint={onlyAvailable ? "Выключите фильтр, чтобы увидеть остальные вещи." : "Нажмите ♡ или свайпните вправо — мы сообщим, если вещь подешевеет или её зарезервируют"}>
             <ButtonLink href="/">Смотреть вещи</ButtonLink>
             <ButtonLink href="/?mode=swipe" variant="secondary">
               Режим «Свайп»
@@ -234,8 +246,8 @@ function SavedItems({ sort, onlyAvailable }: { sort: Sort; onlyAvailable: boolea
   );
 }
 
-function Collections() {
-  const { data, mutate } = useSWR<{ items: CollectionSummary[] }>("/collections");
+function Collections({query}:{query:string}) {
+  const { data, mutate } = useSWR<{ items: CollectionSummary[] }>(query ? `/collections?${query}` : "/collections");
   const [creating, setCreating] = useState(false);
   return (
     <>
@@ -244,16 +256,16 @@ function Collections() {
           <IconPlus className="size-6" />
           Новая коллекция
         </button>
-        {!data ? [0, 1, 2].map((i) => <Skeleton key={i} className="aspect-square rounded-2xl" />) : data.items.map((c) => <CollectionTile key={c.id} c={c} />)}
+        {!data ? [0, 1, 2].map((i) => <Skeleton key={i} className="aspect-square rounded-2xl" />) : data.items.map((c) => <CollectionTile key={c.id} c={c} query={query} />)}
       </div>
-      {data && data.items.length === 0 && <p className="mt-6 text-sm text-muted">Собирайте вещи из избранного в подборки: «Осень», «На работу», «Хочу».</p>}
+      {data && data.items.length === 0 && <p className="mt-6 text-sm text-muted">{new URLSearchParams(query).has("available") ? "Нет коллекций с доступными вещами." : "Собирайте вещи из избранного в подборки: «Осень», «На работу», «Хочу»."}</p>}
       <NewCollectionModal open={creating} onClose={() => setCreating(false)} onCreated={() => mutate()} />
     </>
   );
 }
 
-function FollowingFeed() {
-  const { data, error, mutate } = useSWR<{ items: Card[]; total: number; following: number }>("/following/feed?limit=48");
+function FollowingFeed({query}:{query:string}) {
+  const { data, error, mutate } = useSWR<{ items: Card[]; total: number; following: number }>(`/following/feed?limit=48&${query}`);
   const sellers = useSWR<{ items: Array<SellerSummary & { collage: (Cover | null)[] }> }>("/following");
   if (error) return <ErrorState message="Не удалось загрузить подписки" onRetry={() => mutate()} />;
   if (!data) return <MasonrySkeleton />;

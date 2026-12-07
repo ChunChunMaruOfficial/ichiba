@@ -529,7 +529,7 @@ model BuyRequest {
   offer   Offer?
   threads Thread[]
   auction Auction?
-  review  Review?
+  reviews Review[]
 
   @@index([buyerId, status])
   @@index([sellerId, status])
@@ -537,6 +537,12 @@ model BuyRequest {
 }
 
 model BuyRequestItem {
+  id String @unique @default(dbgenerated("(gen_random_uuid())::text"))
+  variantId String @default("")
+  review Review?
+  purchasedSize String?
+  purchasedColor String?
+  invitedAt DateTime?
   requestId String
   request   BuyRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
   listingId String
@@ -987,10 +993,23 @@ model AutoBid {
   @@index([auctionId, active])
 }
 
-/// Buyer's review of the seller after a completed deal (frame 30, V2 → MVP).
+/// Product review of one purchased variant. Unmatched historical rows retain a nullable orderItemId.
 model Review {
   id        String     @id @default(uuid())
-  requestId String     @unique
+  requestId String
+  orderItemId String? @unique
+  orderItem BuyRequestItem? @relation(fields:[orderItemId], references:[id], onDelete:SetNull)
+  thread ReviewThread?
+  variantId String?
+  size String?
+  color String?
+  fit String?
+  height Int?
+  weight Int?
+  photos String[] @default([])
+  hasPhotos Boolean @default(false)
+  moderation String @default("clean")
+  replyModeration String @default("clean")
   request   BuyRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
   listingId String?
   listing   Listing?   @relation(fields: [listingId], references: [id], onDelete: SetNull)
@@ -1011,6 +1030,8 @@ model Review {
 
   @@index([sellerId, createdAt])
   @@index([listingId])
+  @@index([variantId])
+  @@index([createdAt])
 }
 
 /// Daily per-listing counters for seller statistics.
@@ -1280,4 +1301,58 @@ model Suggestion {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+}
+
+model ReviewThread {
+  review Review @relation(fields:[reviewId],references:[id],onDelete:Cascade)
+  messages ReviewMessage[]
+  reviewId String @id
+  kind String @default("discussion")
+  status String @default("open")
+  resolutionType String?
+  resolutionText String?
+  closedAt DateTime?
+  closedBy String?
+  @@index([kind, status])
+}
+
+model ReviewMessage {
+  thread ReviewThread @relation(fields:[reviewId],references:[reviewId],onDelete:Cascade)
+  id String @id @default(uuid())
+  reviewId String
+  authorId String
+  text String
+  moderation String
+  createdAt DateTime @default(now())
+  @@index([reviewId, createdAt])
+}
+
+model SellerMetrics {
+  sellerId String @id @map("seller_id")
+  responseRate Float @map("response_rate_30d")
+  avgHours Float? @map("avg_response_time_hours")
+  updatedAt DateTime @map("updated_at")
+  @@map("seller_metrics")
+}
+
+model ReviewAudit {
+  id String @id @default(uuid())
+  actorId String
+  reviewId String
+  action String
+  reason String?
+  createdAt DateTime @default(now())
+  @@map("review_audit_log")
+}
+
+model ReviewDelivery {
+  id String @id @default(uuid())
+  recipientId String
+  event String
+  text String
+  attempts Int @default(0)
+  dueAt DateTime @default(now())
+  sentAt DateTime?
+  @@unique([recipientId,event])
+  @@index([sentAt,dueAt])
 }

@@ -3,6 +3,7 @@
  * by a browser or proxy cache and never indexed; next.config.ts and robots.ts both read this list.
  */
 export const PRIVATE_SECTIONS = [
+  "seller",
   "admin",
   "sell",
   "settings",

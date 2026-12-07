@@ -15,6 +15,13 @@ const MAX_ITEMS = 500;
 /** Items a buyer can still see: a deleted, moderator-blocked or draft item is gone from collections as from Favorites. */
 const SHOWN = { status: { notIn: ['DELETED', 'BLOCKED', 'DRAFT'] } } as const satisfies Prisma.ListingWhereInput;
 
+function itemOrder(sort: string): Prisma.CollectionItemOrderByWithRelationInput[] {
+  const order: Prisma.CollectionItemOrderByWithRelationInput[] = [];
+  if (sort === 'cheap' || sort === 'expensive') order.push({ listing: { price: { sort: sort === 'cheap' ? 'asc' : 'desc', nulls: 'last' } } });
+  if (sort === 'available') order.push({ listing: { status: 'asc' } });
+  return [...order, { addedAt: 'desc' }, { listingId: 'asc' }];
+}
+
 /** Private collections inside Favorites (frame 11). Adding to a collection also saves the item (♡). */
 @Controller('collections')
 export class CollectionsController {
@@ -31,15 +38,20 @@ export class CollectionsController {
 
   /** With `listingId`, each collection says whether it already contains that item (for the "В коллекцию" popover). */
   @Get()
-  async list(@CurrentUser() user: AuthUser, @Query('listingId') listingId?: string) {
+  async list(@CurrentUser() user: AuthUser, @Query('listingId') listingId?: string, @Query('sort') sort='recent', @Query('available') available?:string) {
+    const listing: Prisma.ListingWhereInput = available === '1' ? {status:'PUBLISHED'} : SHOWN;
     const rows = await this.prisma.collection.findMany({
-      where: { userId: user.id },
+      where: { userId: user.id, ...(available === '1' && {items:{some:{listing}}}) },
       orderBy: { createdAt: 'desc' },
       include: {
-        _count: { select: { items: { where: { listing: SHOWN } } } },
-        items: { where: { listing: SHOWN }, orderBy: { addedAt: 'desc' }, take: 4, include: { listing: { include: { photos: { where: { isCover: true }, take: 1 } } } } },
+        _count: { select: { items: { where: { listing } } } },
+        items: { where: { listing }, orderBy: itemOrder(sort), take: 4, include: { listing: { include: { photos: { where: { isCover: true }, take: 1 } } } } },
       },
     });
+    if (sort === 'cheap' || sort === 'expensive') {
+      const price = (row: typeof rows[number]) => row.items[0]?.listing.price ?? (sort === 'cheap' ? Infinity : -Infinity);
+      rows.sort((a,b) => sort === 'cheap' ? price(a)-price(b) : price(b)-price(a));
+    } else if (sort === 'available') rows.sort((a,b) => Number(b.items[0]?.listing.status === 'PUBLISHED') - Number(a.items[0]?.listing.status === 'PUBLISHED'));
     const containing = listingId
       ? new Set((await this.prisma.collectionItem.findMany({ where: { listingId, collection: { userId: user.id } }, select: { collectionId: true } })).map((c) => c.collectionId))
       : null;
@@ -64,9 +76,9 @@ export class CollectionsController {
   }
 
   @Get(':id')
-  async get(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+  async get(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Query('sort') sort='recent', @Query('available') available?:string) {
     const c = await this.own(user.id, id);
-    const items = await this.prisma.collectionItem.findMany({ where: { collectionId: id, listing: SHOWN }, include: { listing: { include: cardInclude } }, orderBy: { addedAt: 'desc' }, take: MAX_ITEMS });
+    const items = await this.prisma.collectionItem.findMany({ where: { collectionId: id, listing: available==='1' ? {status:'PUBLISHED'} : SHOWN }, include: { listing: { include: cardInclude } }, orderBy: itemOrder(sort), take: MAX_ITEMS });
     const favs = new Set((await this.prisma.favorite.findMany({ where: { userId: user.id, listingId: { in: items.map((i) => i.listingId) } }, select: { listingId: true } })).map((f) => f.listingId));
     return { id: c.id, name: c.name, items: items.map((i) => serializeCard(i.listing, favs)) };
   }

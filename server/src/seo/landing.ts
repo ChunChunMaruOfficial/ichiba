@@ -1,5 +1,5 @@
 import { brandKey, brandRussian } from '../catalog/brands.js';
-import { categoryBySlug } from '../catalog/catalog.js';
+import { CATEGORIES, categoryBySlug } from '../catalog/catalog.js';
 import type { Condition, DeliveryMethod, Gender, ListingMarket } from '../generated/prisma/client.js';
 import { cap, CITY_IN, DESCRIPTION_MAX, fit, slugify, TITLE_MAX } from './seo.js';
 
@@ -60,31 +60,9 @@ export interface Landing {
 }
 
 /** Category names in the plural, as people search for them; the catalogue labels are used where they already are. */
-const CATEGORY_NAMES: Record<string, string> = { swimwear: 'Купальники и домашняя одежда' };
+const CATEGORY_NAMES: Record<string, string> = { outerwear: 'Верхняя одежда', shoes: 'Обувь', swimwear: 'Купальники и домашняя одежда' };
 
-/** Subcategories in the plural («Джинсы клёш», not the catalogue's «Клёш»). */
-const SUBCATEGORY_NAMES: Record<string, string> = {
-  jacket: 'Куртки', 'leather-jacket': 'Кожаные куртки', 'denim-jacket': 'Джинсовые куртки', bomber: 'Бомберы', windbreaker: 'Ветровки',
-  parka: 'Парки', coat: 'Пальто', puffer: 'Пуховики', trench: 'Тренчи', raincoat: 'Плащи', fur: 'Шубы', sheepskin: 'Дублёнки', vest: 'Жилеты',
-  tshirt: 'Футболки', longsleeve: 'Лонгсливы', top: 'Топы', tank: 'Майки', polo: 'Поло',
-  shirt: 'Рубашки', blouse: 'Блузки', overshirt: 'Овершоты', tunic: 'Туники',
-  sweater: 'Свитера', turtleneck: 'Водолазки', hoodie: 'Худи', 'zip-hoodie': 'Зип-худи', sweatshirt: 'Свитшоты', cardigan: 'Кардиганы',
-  trousers: 'Брюки', chinos: 'Чиносы', cargo: 'Брюки карго', joggers: 'Джоггеры', sweatpants: 'Спортивные штаны', leggings: 'Леггинсы',
-  straight: 'Прямые джинсы', slim: 'Джинсы слим', skinny: 'Джинсы скинни', wide: 'Широкие джинсы', mom: 'Джинсы мом', baggy: 'Джинсы багги',
-  flare: 'Джинсы клёш',
-  shorts: 'Шорты', 'denim-shorts': 'Джинсовые шорты', 'sport-shorts': 'Спортивные шорты', bermuda: 'Бермуды',
-  mini: 'Юбки мини', midi: 'Юбки миди', maxi: 'Юбки макси', pleated: 'Юбки плиссе', pencil: 'Юбки-карандаш', 'denim-skirt': 'Джинсовые юбки',
-  dress: 'Платья', 'evening-dress': 'Вечерние платья', 'shirt-dress': 'Платья-рубашки', 'knit-dress': 'Трикотажные платья', sundress: 'Сарафаны',
-  jumpsuit: 'Комбинезоны',
-  suit: 'Костюмы', pantsuit: 'Брючные костюмы', blazer: 'Пиджаки', tracksuit: 'Спортивные костюмы',
-  swimsuit: 'Купальники', 'swim-trunks': 'Плавки', pajamas: 'Пижамы', robe: 'Халаты', homewear: 'Домашние костюмы',
-  sneakers: 'Кроссовки', keds: 'Кеды', boots: 'Ботинки', chelsea: 'Челси', 'high-boots': 'Сапоги', 'ankle-boots': 'Ботильоны', uggs: 'Угги',
-  shoes: 'Туфли', loafers: 'Лоферы', 'ballet-flats': 'Балетки', mules: 'Мюли', sandals: 'Сандалии', slides: 'Шлёпанцы',
-  handbag: 'Сумки', backpack: 'Рюкзаки', tote: 'Шопперы', crossbody: 'Сумки кросс-боди', clutch: 'Клатчи', 'belt-bag': 'Поясные сумки',
-  'travel-bag': 'Дорожные сумки', wallet: 'Кошельки',
-  hat: 'Головные уборы', cap: 'Кепки', beanie: 'Шапки', scarf: 'Шарфы', gloves: 'Перчатки', belt: 'Ремни', tie: 'Галстуки', jewelry: 'Украшения',
-  watch: 'Часы', glasses: 'Очки', hair: 'Аксессуары для волос', other: 'Другие аксессуары',
-};
+const SUBCATEGORY_NAMES = new Map(CATEGORIES.flatMap(c => c.subcategories.map(s => [s.slug, s.label] as const)));
 
 /**
  * Subcategories that are their category under another name (a «Футболка» among «Футболки»): their page would repeat
@@ -96,7 +74,7 @@ const SAME_AS_CATEGORY = new Set(['tshirts/tshirt', 'shirts/shirt', 'trousers/tr
 const NO_BRAND = /^(no ?name|noname|без бренда|без названия|нет|другое|other|unknown|-+)$/i;
 
 export const categoryName = (slug: string) => CATEGORY_NAMES[slug] ?? categoryBySlug(slug)?.label ?? slug;
-export const subcategoryName = (slug: string) => SUBCATEGORY_NAMES[slug] ?? slug;
+export const subcategoryName = (slug: string) => SUBCATEGORY_NAMES.get(slug) ?? slug;
 
 /** Address words for an audience, as Lamoda and Zara spell them. */
 export const AUDIENCE_SLUG: Record<Audience, string> = { FEMALE: 'women', MALE: 'men' };

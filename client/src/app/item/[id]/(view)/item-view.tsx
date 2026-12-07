@@ -1,5 +1,6 @@
 "use client";
 
+import { ProductReviews } from "@/components/product-reviews";
 import { guestCart, useGuestCart } from "@/lib/guest-cart";
 import clsx from "clsx";
 import Link from "next/link";
@@ -643,6 +644,7 @@ function Product({ listing: l, related, refresh, landings }: { listing: ListingD
         </div>
       </div>
 
+      <ProductReviews id={l.id}/>
       {/* The seller as a little profile card: photo, counts and their wardrobe in one piece, like opening their profile. */}
       <section className="mt-16 overflow-hidden rounded-[28px] bg-surface shadow-[var(--shadow-paper)] ring-1 ring-line md:mt-24">
         <div className="flex items-center gap-4 p-5 md:gap-6 md:p-7">

@@ -1,8 +1,27 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Injectable, Logger, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  ForbiddenException,
+  Get,
+  Injectable,
+  Logger,
+  NotFoundException,
+  UploadedFiles,
+  UseInterceptors,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
-import { findContacts, hasProfanity } from '../ai/text-rules.js';
+import { FilesInterceptor } from '@nestjs/platform-express';
+import { alertFlag, audit, enqueue, lockedReview, verdict } from './workflow.js';
+import { ReviewStorage } from './storage.js';
 import { AuthUser, CurrentUser, Public } from '../auth/auth.guard.js';
 import { withJobLock } from '../common/job-lock.js';
 import { ZodPipe } from '../common/zod.js';
@@ -12,12 +31,6 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { RedisService } from '../redis/redis.js';
 import { visibleProfile } from '../users/visibility.js';
 
-/**
- * Reviews (feature 3; decision: buyer → seller only). One review per completed deal within 30 days, editable
- * for 14 days; visible right away; the seller may answer publicly once (and edit the answer).
- */
-
-const REVIEW_WINDOW_MS = 30 * 24 * 3600 * 1000;
 const EDIT_WINDOW_MS = 14 * 24 * 3600 * 1000;
 const REMIND_AFTER_MS = 3 * 24 * 3600 * 1000;
 
@@ -34,22 +47,24 @@ type Tag = keyof typeof REVIEW_TAGS;
 const TAG_KEYS = Object.keys(REVIEW_TAGS) as [Tag, ...Tag[]];
 
 const ReviewDto = z.object({
-  rating: z.number().int().min(1, 'Поставьте оценку').max(5),
+  orderItemId: z.uuid().optional(),
+  fit: z.enum(['small', 'true', 'large']).optional(),
+  height: z.coerce.number().int().min(40).max(260).optional(),
+  weight: z.coerce.number().int().min(10).max(400).optional(),
+  rating: z.coerce.number().int().min(1, 'Поставьте оценку').max(5),
   tags: z.array(z.enum(TAG_KEYS)).max(4).default([]),
   text: z.string().trim().max(1000, 'До 1000 символов').nullish(),
 });
+const CreateReviewDto = ReviewDto.extend({
+  text: z.string().trim().min(1, 'Напишите отзыв').max(1000),
+  fit: z.enum(['small', 'true', 'large']),
+});
 const ReplyDto = z.object({ text: z.string().trim().min(2, 'Напишите ответ').max(1000, 'До 1000 символов') });
 
-/** Same text rules as listings: no profanity, no contacts or links. */
-function checkText(text: string | null | undefined, field = 'text') {
-  if (!text) return;
-  if (hasProfanity(text)) throw new BadRequestException({ message: 'Уберите нецензурные слова', fields: { [field]: 'Уберите нецензурные слова' } });
-  if (findContacts(text).length) throw new BadRequestException({ message: 'Контакты и ссылки в отзывах запрещены', fields: { [field]: 'Без контактов и ссылок' } });
-}
-
-const reviewInclude = {
+export const reviewInclude = {
+  thread: { select: { kind: true } },
   author: { select: { username: true } },
-  listing: { select: { id: true, title: true, photos: { where: { isCover: true }, take: 1, select: { key: true } } } },
+  listing: { select: { id: true, title: true } },
 } satisfies Prisma.ReviewInclude;
 type ReviewRow = Prisma.ReviewGetPayload<{ include: typeof reviewInclude }>;
 
@@ -61,69 +76,163 @@ export class ReviewsService {
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
     private readonly redis: RedisService,
+    private readonly storage: ReviewStorage,
   ) {}
 
   serialize(r: ReviewRow, viewerId?: string) {
     return {
       id: r.id,
+      dispute: r.thread?.kind === 'dispute',
       rating: r.rating,
-      tags: r.tags.filter((t): t is Tag => t in REVIEW_TAGS).map((t) => ({ key: t, label: REVIEW_TAGS[t].label, positive: REVIEW_TAGS[t].positive })),
-      text: r.text,
-      reply: r.reply,
+      tags: r.tags
+        .filter((t): t is Tag => t in REVIEW_TAGS)
+        .map((t) => ({ key: t, label: REVIEW_TAGS[t].label, positive: REVIEW_TAGS[t].positive })),
+      text: r.hidden && viewerId !== r.authorId ? null : r.text,
+      size: r.size,
+      color: r.color,
+      variantId: r.variantId,
+      fit: r.fit,
+      height: r.height,
+      weight: r.weight,
+      photos: r.hidden && viewerId !== r.authorId ? [] : r.photos,
+      moderation: r.moderation,
+      replyModeration: viewerId === r.sellerId ? r.replyModeration : undefined,
+      reply: r.replyModeration === 'clean' ? r.reply : null,
       repliedAt: r.repliedAt,
       createdAt: r.createdAt,
       // Changed after it was written. The seller's reply also bumps updatedAt, so an update within seconds of the
       // reply is the reply itself; an edit after the reply still shows (that is the one readers need to know about).
-      edited: r.updatedAt.getTime() - r.createdAt.getTime() > 60_000 && (!r.repliedAt || r.updatedAt.getTime() - r.repliedAt.getTime() > 5_000),
+      edited:
+        r.updatedAt.getTime() - r.createdAt.getTime() > 60_000 && (!r.repliedAt || r.updatedAt.getTime() - r.repliedAt.getTime() > 5_000),
       author: r.author.username,
       listing: r.listing ? { id: r.listing.id, title: r.listing.title } : null,
       mine: viewerId === r.authorId,
       canEdit: viewerId === r.authorId && Date.now() - r.createdAt.getTime() < EDIT_WINDOW_MS,
-      canReply: viewerId === r.sellerId,
+      canReply: viewerId === r.sellerId && !r.hidden,
+      isSeller: viewerId === r.sellerId,
     };
   }
 
-  async create(buyerId: string, requestId: string, dto: z.infer<typeof ReviewDto>) {
-    const r = await this.prisma.buyRequest.findUnique({ where: { id: requestId }, include: { items: { take: 1, include: { listing: { select: { id: true, title: true } } } }, buyer: { select: { username: true } } } });
-    if (!r) throw new NotFoundException({ message: 'Сделка не найдена' });
-    if (r.buyerId !== buyerId) throw new ForbiddenException({ message: 'Отзыв оставляет покупатель' });
-    if (r.status !== 'COMPLETED' || !r.completedAt) throw new ConflictException({ message: 'Отзыв можно оставить после завершения сделки' });
-    if (Date.now() - r.completedAt.getTime() > REVIEW_WINDOW_MS) throw new ConflictException({ message: 'Отзыв можно оставить в течение 30 дней после сделки' });
-    checkText(dto.text);
-    const listing = r.items[0]?.listing;
+  async create(buyerId: string, requestId: string, dto: z.infer<typeof CreateReviewDto>, files: Express.Multer.File[] = []) {
+    const request = await this.prisma.buyRequest.findUnique({
+      where: { id: requestId },
+      include: { items: true, buyer: { select: { username: true } } },
+    });
+    if (!request || request.buyerId !== buyerId) throw new ForbiddenException('Отзыв оставляет покупатель');
+    const item = dto.orderItemId
+      ? request.items.find((i) => i.id === dto.orderItemId)
+      : request.items.length === 1
+        ? request.items[0]
+        : null;
+    if (!item) throw new BadRequestException('Выберите позицию покупки');
+    if (!item.invitedAt || request.status !== 'COMPLETED') throw new ConflictException('Сначала подтвердите сделку');
+    const moderation = verdict(dto.text ?? '');
+    const photos: string[] = [];
+    let saved: ReviewRow;
     try {
-      const review = await this.prisma.review.create({
-        data: { requestId, listingId: listing?.id ?? null, authorId: buyerId, sellerId: r.sellerId, rating: dto.rating, tags: dto.tags, text: dto.text || null },
-        include: reviewInclude,
+      for (const file of files) photos.push(await this.storage.save(file.buffer));
+      saved = await this.prisma.$transaction(async (tx) => {
+        // Serialize duplicate submissions with completion and any concurrent deal transition.
+        const eligible = await tx.$queryRaw<{ id: string }[]>`SELECT i.id FROM "BuyRequestItem" i JOIN "BuyRequest" r ON r.id=i."requestId"
+          WHERE i.id=${item.id} AND r."buyerId"=${buyerId} AND r.status='COMPLETED' AND i."invitedAt" IS NOT NULL FOR UPDATE OF r,i`;
+        if (!eligible.length) throw new ConflictException('Покупка не подтверждена');
+        if (await tx.review.findUnique({ where: { orderItemId: item.id }, select: { id: true } }))
+          throw new ConflictException('Об этой позиции уже есть отзыв');
+        const row = await tx.review.create({
+          data: {
+            requestId,
+            orderItemId: item.id,
+            listingId: item.listingId,
+            variantId: item.variantId,
+            size: item.purchasedSize,
+            color: item.purchasedColor,
+            authorId: buyerId,
+            sellerId: request.sellerId,
+            rating: dto.rating,
+            tags: dto.tags,
+            text: dto.text,
+            fit: dto.fit,
+            height: dto.height,
+            weight: dto.weight,
+            photos,
+            hasPhotos: !!photos.length,
+            moderation,
+            hidden: moderation === 'flagged',
+          },
+          include: reviewInclude,
+        });
+        await audit(tx, buyerId, row.id, 'create');
+        if (moderation === 'flagged') await alertFlag(tx, row.id);
+        else
+          await enqueue(tx, 'review:' + row.id, 'Новый отзыв о товаре «' + row.listing?.title + '» · ' + row.rating + '/5', [row.sellerId]);
+        return row;
       });
-      await this.notifications.notify(r.sellerId, 'review_new', { reviewId: review.id, requestId, listingId: listing?.id, title: listing?.title, rating: dto.rating, buyer: r.buyer.username });
-      return this.serialize(review, buyerId);
     } catch (e) {
-      if ((e as { code?: string }).code === 'P2002') throw new ConflictException({ message: 'Вы уже оставили отзыв об этой сделке' });
+      await Promise.allSettled(photos.map((key) => this.storage.remove(key)));
+      if ((e as { code?: string }).code === 'P2002') throw new ConflictException('Об этой позиции уже есть отзыв');
       throw e;
     }
+    if (!saved.hidden)
+      await this.notifications
+        .notify(saved.sellerId, 'review_new', {
+          reviewId: saved.id,
+          requestId,
+          listingId: item.listingId,
+          title: saved.listing?.title,
+          rating: saved.rating,
+          buyer: request.buyer.username,
+        })
+        .catch((e) => this.logger.warn(String(e)));
+    return this.serialize(saved, buyerId);
   }
 
   async update(buyerId: string, id: string, dto: z.infer<typeof ReviewDto>) {
-    const review = await this.prisma.review.findUnique({ where: { id } });
-    if (!review || review.authorId !== buyerId) throw new NotFoundException({ message: 'Отзыв не найден' });
-    if (Date.now() - review.createdAt.getTime() > EDIT_WINDOW_MS) throw new ConflictException({ message: 'Отзыв можно изменить в течение 14 дней' });
-    checkText(dto.text);
-    const updated = await this.prisma.review.update({ where: { id }, data: { rating: dto.rating, tags: dto.tags, text: dto.text || null }, include: reviewInclude });
-    return this.serialize(updated, buyerId);
+    return this.prisma.$transaction(async (tx) => {
+      const r = await lockedReview(tx, id);
+      if (r.authorId !== buyerId) throw new ForbiddenException();
+      if (Date.now() - r.createdAt.getTime() > EDIT_WINDOW_MS) throw new ConflictException('Срок редактирования истёк');
+      const moderation = verdict(dto.text ?? '');
+      const updated = await tx.review.update({
+        where: { id },
+        data: {
+          rating: dto.rating,
+          text: dto.text,
+          tags: dto.tags,
+          height: dto.height,
+          weight: dto.weight,
+          fit: dto.fit,
+          hidden: r.hidden || moderation === 'flagged',
+          moderation: r.hidden ? r.moderation : moderation,
+        },
+        include: reviewInclude,
+      });
+      if (moderation === 'flagged') await alertFlag(tx, id);
+      await audit(tx, buyerId, id, 'edit');
+      return this.serialize(updated, buyerId);
+    });
   }
 
   async reply(sellerId: string, id: string, text: string) {
-    const review = await this.prisma.review.findUnique({ where: { id } });
-    if (!review || review.sellerId !== sellerId) throw new NotFoundException({ message: 'Отзыв не найден' });
-    checkText(text);
-    const first = !review.reply;
-    const updated = await this.prisma.review.update({ where: { id }, data: { reply: text, repliedAt: new Date() }, include: reviewInclude });
-    if (first) {
-      const seller = await this.prisma.user.findUniqueOrThrow({ where: { id: sellerId }, select: { username: true } });
-      await this.notifications.notify(review.authorId, 'review_reply', { reviewId: id, seller: seller.username, title: updated.listing?.title });
-    }
-    return this.serialize(updated, sellerId);
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const r = await lockedReview(tx, id);
+      if (r.sellerId !== sellerId || r.hidden) throw new ForbiddenException();
+      const moderation = verdict(text);
+      const updated = await tx.review.update({
+        where: { id },
+        data: { reply: text, repliedAt: r.repliedAt ?? new Date(), replyModeration: moderation },
+        include: reviewInclude,
+      });
+      if (moderation === 'flagged') await alertFlag(tx, id);
+      await audit(tx, sellerId, id, 'reply');
+      return { row: updated, notify: moderation==='clean' && (!r.reply || r.replyModeration!=='clean') };
+    });
+    if (updated.notify)
+      await this.notifications.notify(updated.row.authorId, 'review_reply', {
+        reviewId: id,
+        requestId: updated.row.requestId,
+        title: updated.row.listing?.title,
+      }).catch(e=>this.logger.warn(String(e)));
+    return this.serialize(updated.row, sellerId);
   }
 
   /** Public reviews of a seller with a rating summary; newest first, cursor by createdAt. */
@@ -165,15 +274,32 @@ export class ReviewsService {
   remind() {
     return withJobLock(this.redis, 'reviews.remind', 3600_000, async () => {
       const due = await this.prisma.buyRequest.findMany({
-        where: { status: 'COMPLETED', completedAt: { lt: new Date(Date.now() - REMIND_AFTER_MS), gt: new Date(Date.now() - REMIND_AFTER_MS - 24 * 3600 * 1000) }, review: null },
-        select: { id: true, buyerId: true, seller: { select: { username: true } }, items: { take: 1, select: { listing: { select: { id: true, title: true } } } } },
+        where: {
+          status: 'COMPLETED',
+          completedAt: { lt: new Date(Date.now() - REMIND_AFTER_MS), gt: new Date(Date.now() - REMIND_AFTER_MS - 24 * 3600 * 1000) },
+          items: { some: { invitedAt: { not: null }, review: null } },
+        },
+        select: {
+          id: true,
+          buyerId: true,
+          seller: { select: { username: true } },
+          items: { take: 1, select: { listing: { select: { id: true, title: true } } } },
+        },
         take: 200,
       });
       let sent = 0;
       for (const r of due) {
-        const already = await this.prisma.notification.count({ where: { userId: r.buyerId, type: 'review_request', payload: { path: ['requestId'], equals: r.id } } });
+        const already = await this.prisma.notification.count({
+          where: { userId: r.buyerId, type: 'review_request', payload: { path: ['requestId'], equals: r.id } },
+        });
         if (already >= 2) continue;
-        await this.notifications.notify(r.buyerId, 'review_request', { requestId: r.id, listingId: r.items[0]?.listing.id, title: r.items[0]?.listing.title, seller: r.seller.username, reminder: true });
+        await this.notifications.notify(r.buyerId, 'review_request', {
+          requestId: r.id,
+          listingId: r.items[0]?.listing.id,
+          title: r.items[0]?.listing.title,
+          seller: r.seller.username,
+          reminder: true,
+        });
         sent++;
       }
       if (sent) this.logger.log(`review reminders: ${sent}`);
@@ -193,7 +319,12 @@ export class ReviewsController {
 
   @Public()
   @Get('users/:username/reviews')
-  list(@CurrentUser() user: AuthUser | undefined, @Param('username') username: string, @Query('before') before?: string, @Query('rating') rating?: string) {
+  list(
+    @CurrentUser() user: AuthUser | undefined,
+    @Param('username') username: string,
+    @Query('before') before?: string,
+    @Query('rating') rating?: string,
+  ) {
     const r = Number(rating);
     const cursor = before ? new Date(before) : undefined;
     if (cursor && Number.isNaN(cursor.getTime())) throw new BadRequestException({ message: 'Некорректная дата' });
@@ -201,13 +332,23 @@ export class ReviewsController {
   }
 
   @Post('requests/:id/review')
+  @UseInterceptors(FilesInterceptor('photos', 5, { limits: { fileSize: 5 * 1024 * 1024, fields: 12, fieldSize: 8192, parts: 17 } }))
   @Throttle({ default: { limit: 30, ttl: 3600_000 } })
-  create(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(ReviewDto)) dto: z.infer<typeof ReviewDto>) {
-    return this.reviews.create(user.id, id, dto);
+  create(
+    @UploadedFiles() files: Express.Multer.File[],
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(CreateReviewDto)) dto: z.infer<typeof CreateReviewDto>,
+  ) {
+    return this.reviews.create(user.id, id, dto, files);
   }
 
   @Patch('reviews/:id')
-  update(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(ReviewDto)) dto: z.infer<typeof ReviewDto>) {
+  update(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(ReviewDto)) dto: z.infer<typeof ReviewDto>,
+  ) {
     return this.reviews.update(user.id, id, dto);
   }
 

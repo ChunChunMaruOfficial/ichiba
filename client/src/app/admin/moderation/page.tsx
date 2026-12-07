@@ -11,7 +11,8 @@ import type { Card } from "@/lib/types";
 
 interface ReportRow {
   id: string;
-  targetType: "LISTING" | "USER" | "APPEAL";
+  targetType: "LISTING" | "USER" | "APPEAL" | "REVIEW";
+  review: {text:string|null;rating:number;reply:string|null;author:string;hidden:boolean}|null;
   targetId: string;
   reason: string;
   comment: string | null;
@@ -27,7 +28,7 @@ interface ReportRow {
   user: { id: string; username: string; blockedAt: string | null } | null;
 }
 
-const TYPE_LABEL = { LISTING: "Вещь", USER: "Пользователь", APPEAL: "Обжалование" } as const;
+const TYPE_LABEL = { REVIEW:"Отзыв", LISTING: "Вещь", USER: "Пользователь", APPEAL: "Обжалование" } as const;
 
 /** Moderation queue (frame 20): post-moderation, reports and appeals, oldest first. */
 export default function ModerationPage() {
@@ -70,6 +71,7 @@ export default function ModerationPage() {
 }
 
 function ReportItem({ r, onDone }: { r: ReportRow; onDone: () => void }) {
+  const [ground,setGround]=useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const toast = useToast();
@@ -77,7 +79,7 @@ function ReportItem({ r, onDone }: { r: ReportRow; onDone: () => void }) {
     if ((action === "block" || action === "block_user") && !reason.trim()) return toast("Укажите причину — её увидит продавец", { tone: "error" });
     setBusy(action);
     try {
-      await api(`/admin/reports/${r.id}/resolve`, { body: { action, reason: reason || null } });
+      await api(`/admin/reports/${r.id}/resolve`, { body: { action, reason: reason || null, ground:ground||undefined } });
       toast("Готово");
       onDone();
     } catch (e) {
@@ -132,6 +134,7 @@ function ReportItem({ r, onDone }: { r: ReportRow; onDone: () => void }) {
             {l.blockedReason && <span className="text-danger"> · заблокировано: {l.blockedReason}</span>}
           </p>
         )}
+        {r.review && <p className="mt-2 whitespace-pre-wrap text-sm">@{r.review.author} · {r.review.rating}/5 · {r.review.text}{r.review.reply && <><br/>Ответ продавца · {r.review.reply}</>}</p>}
         {r.user && (
           <p className="mt-2 text-sm">
             <Link href={`/u/${r.user.username}`} target="_blank" className="hover:underline">
@@ -144,6 +147,7 @@ function ReportItem({ r, onDone }: { r: ReportRow; onDone: () => void }) {
       </div>
       {r.status === "OPEN" && (
         <div className="flex w-full flex-col gap-2 md:w-72">
+          {r.targetType==="REVIEW"&&<label>Основание для скрытия <select value={ground} onChange={e=>setGround(e.target.value)}><option value="">Выберите нарушение</option>{["Мат","Оскорбление","Спам"].map(g=><option key={g}>{g}</option>)}</select></label>}
           <Input aria-label="Причина решения" placeholder="Причина (увидит продавец)…" value={reason} onChange={(e) => setReason(e.target.value)} className="h-10" />
           <div className="flex flex-wrap gap-2">
             {r.targetType === "APPEAL" ? (
@@ -155,9 +159,10 @@ function ReportItem({ r, onDone }: { r: ReportRow; onDone: () => void }) {
                 Снять вещь
               </Button>
             ) : null}
+            {r.targetType==="REVIEW" && <Button size="sm" disabled={!!busy || !ground || !reason.trim()} onClick={()=>resolve("block")}>Скрыть отзыв</Button>}
             {r.targetType !== "APPEAL" && (
               <Button size="sm" variant="secondary" loading={busy === "block_user"} onClick={() => resolve("block_user")}>
-                Заблокировать продавца
+                {r.targetType==="REVIEW"?"Заблокировать автора":"Заблокировать продавца"}
               </Button>
             )}
             <Button size="sm" variant="ghost" loading={busy === "dismiss"} onClick={() => resolve("dismiss")}>

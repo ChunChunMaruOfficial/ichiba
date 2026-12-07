@@ -117,9 +117,9 @@ export function AddToCollection({ listingId, open, onClose }: { listingId: strin
 }
 
 /** Collection tile: 2×2 collage of the latest items + name + count. */
-export function CollectionTile({ c }: { c: CollectionSummary }) {
+export function CollectionTile({ c, query }: { c: CollectionSummary; query?:string }) {
   return (
-    <Link href={`/favorites/collections/${c.id}`} className="group block">
+    <Link href={`/favorites/collections/${c.id}${query ? "?" + query : ""}`} className="group block">
       <Collage
         className="aspect-square rounded-2xl bg-skeleton"
         cells={c.covers

@@ -81,7 +81,7 @@ export class NotificationsService {
     const n = await this.prisma.notification.create({ data: { userId, type, payload } });
     await this.events.emit(userId, { type: 'notification', data: n });
     this.email([userId], type, payload);
-    this.telegramCopy([userId], type, payload);
+    if (type !== 'review_new') this.telegramCopy([userId], type, payload);
     return n;
   }
 

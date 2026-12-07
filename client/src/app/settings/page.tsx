@@ -1,5 +1,6 @@
 "use client";
 
+import { PreferredSizeFields } from "@/components/preferred-size-fields";
 import { FloatingInput } from "@/components/floating-field";
 import { NotifyEmailSection } from "@/components/notify-email";
 import { TelegramSection } from "@/components/telegram-settings";
@@ -11,7 +12,7 @@ import { useEffect, useState } from "react";
 import { useMeta, useSession } from "@/components/session";
 import { useToast } from "@/components/toast";
 import { tiersText } from "@/components/trust";
-import { Button, Chip, Field, IconPhone, IconX, Input, Modal, Spinner } from "@/components/ui";
+import { Button, Field, IconPhone, IconX, Input, Modal, Spinner } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { plural } from "@/lib/labels";
 import { usePrefs } from "@/lib/prefs";
@@ -358,14 +359,6 @@ function SizesSection({ me }: { me: Me }) {
   const { saving, fields, save } = useSave();
   const [sizes, setSizes] = useState<PreferredSizes>(me.sizes ?? {});
   const [body, setBody] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(me.bodyMeasurements ?? {}).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)])));
-  const toggle = (group: keyof PreferredSizes, v: string) => setSizes((s) => ({ ...s, [group]: (s[group] ?? []).includes(v) ? (s[group] ?? []).filter((x) => x !== v) : [...(s[group] ?? []), v] }));
-  const groups: Array<[keyof PreferredSizes, string, string[]]> = meta
-    ? [
-        ["clothing", "Одежда", meta.sizes.ALPHA],
-        ["jeans", "Джинсы и брюки (талия, дюймы)", meta.sizes.JEANS_W],
-        ["shoes", "Обувь (EU)", meta.sizes.SHOE_EU],
-      ]
-    : [];
   const submit = () => {
     const bodyMeasurements: Record<string, number> = {};
     for (const b of BODY) {
@@ -377,18 +370,7 @@ function SizesSection({ me }: { me: Me }) {
   return (
     <Section id="sizes" title="Мои размеры" hint="По ним на каждой вещи мы подскажем, подойдёт ли она, и включим фильтр «Мой размер» в поиске. Видны только вам.">
       <div className="flex flex-col gap-5">
-        {groups.map(([key, label, options]) => (
-          <fieldset key={key}>
-            <legend className="mb-2 text-sm font-medium">{label}</legend>
-            <div className="flex flex-wrap gap-2">
-              {options.map((v) => (
-                <Chip key={v} active={(sizes[key] ?? []).includes(v)} onClick={() => toggle(key, v)}>
-                  {v}
-                </Chip>
-              ))}
-            </div>
-          </fieldset>
-        ))}
+        {meta && <PreferredSizeFields meta={meta} sizes={sizes} onChange={setSizes} />}
         <div>
           <p className="text-sm font-medium">Замеры тела, см</p>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

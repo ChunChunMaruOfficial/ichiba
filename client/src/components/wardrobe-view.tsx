@@ -495,6 +495,7 @@ export function WardrobeView({ username, initial }: { username: string; initial?
 
       <div className="mt-8">{owner && <ActionRequired onChange={() => mutate()} />}</div>
 
+      {owner && <Link href="/seller/reviews" className="text-sm underline">Кабинет отзывов</Link>}
       {tab === "reviews" ? (
         <div className="mt-8">
           <button onClick={() => setQuery({ tab: undefined })} className="mb-4 text-sm text-ink-2 hover:text-ink">

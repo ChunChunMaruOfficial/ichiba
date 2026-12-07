@@ -1,3 +1,4 @@
+import { ReviewJobs } from '../reviews/jobs.js';
 import { ActivityLogService } from '../activity/activity-log.service.js';
 import { AdminLogNotifier } from '../telegram/admin/log-notifier.js';
 import { timingSafeEqual } from 'node:crypto';
@@ -44,6 +45,7 @@ export class MaintenanceService {
     private readonly outbox: EmailOutbox,
     private readonly moderator: ListingModerator,
     private readonly reviews: ReviewsService,
+    private readonly reviewJobs: ReviewJobs,
     private readonly media: MediaService,
     private readonly privacy: PrivacyService,
     private readonly redis: RedisService,
@@ -62,6 +64,9 @@ export class MaintenanceService {
       ['email-outbox', 0, () => this.outbox.flush()],
       ['ai-recheck', 10 * MINUTE, () => this.moderator.recheckUnchecked()],
       ['seo', 0, () => this.seo.refresh()],
+      ['review-metrics', 24*60*MINUTE, ()=>this.reviewJobs.metrics()],
+      ['review-digest', 60*MINUTE, ()=>this.reviewJobs.digest()],
+      ['review-telegram', 0, ()=>this.reviewJobs.deliver()],
       ['review-reminders', 60 * MINUTE, () => this.reviews.remind()],
       ['photo-cleanup', 24 * 60 * MINUTE, () => this.media.purgeOrphans()],
       ['seller-activity', 0, () => this.activity.flush()],

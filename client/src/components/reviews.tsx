@@ -1,7 +1,9 @@
 "use client";
 
+import { ReviewThread } from "./review-thread";
 import { UmeBranch } from "./shop/ume-branch";
 import clsx from "clsx";
+import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import useSWR from "swr";
@@ -21,27 +23,55 @@ interface TagDef {
   positive: boolean;
 }
 
-/** Buyer's review form on the deal page (feature 3: buyer → seller). Also used to edit within 14 days. */
-function ReviewForm({ deal, initial, onDone }: { deal: Pick<Deal, "id" | "counterpart">; initial?: { id: string; rating: number; tags: string[]; text: string | null }; onDone: () => void }) {
+/** A purchased variant can be reviewed from its own deal line. */
+function ReviewForm({
+  deal,
+  item,
+  initial,
+  onDone,
+}: {
+  item: Deal["items"][number];
+  deal: Pick<Deal, "id" | "counterpart">;
+  initial?: { id: string; rating: number; tags: string[]; text: string | null };
+  onDone: () => void;
+}) {
   const toast = useToast();
   const { data: tags } = useSWR<TagDef[]>("/reviews/tags");
   const [rating, setRating] = useState(initial?.rating ?? 0);
+  const [files, setFiles] = useState<File[]>([]);
+  const [fit, setFit] = useState("");
+  const [height, setHeight] = useState("");
+  const [weight, setWeight] = useState("");
   const [picked, setPicked] = useState<string[]>(initial?.tags ?? []);
   const [text, setText] = useState(initial?.text ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Positive tags fit good ratings, negative ones low ratings; both are offered at 3★.
-  const shown = (tags ?? []).filter((t) => !rating || rating === 3 || (rating > 3 ? t.positive : !t.positive));
+  const shown = (tags ?? []).filter((t) => (initial || ["as_described","bad_description","packaging"].includes(t.key)) && (!rating || rating === 3 || (rating > 3 ? t.positive : !t.positive)));
 
   const submit = async () => {
     if (!rating) return setError("Поставьте оценку");
+    if (!initial && (!fit || !text.trim())) return setError("Опишите товар и выберите посадку");
     setBusy(true);
     setError(null);
     try {
       const body = { rating, tags: picked.filter((p) => shown.some((t) => t.key === p)), text: text.trim() || null };
       if (initial) await api(`/reviews/${initial.id}`, { method: "PATCH", body });
-      else await api(`/requests/${deal.id}/review`, { body });
-      toast(initial ? "Отзыв обновлён" : "Спасибо за отзыв!");
+      else {
+        const form = new FormData();
+        form.set("orderItemId", item.orderItemId);
+        form.set("rating", String(rating));
+        form.set("text", text.trim());
+        if (fit) form.set("fit", fit);
+        if (height) form.set("height", height);
+        if (weight) form.set("weight", weight);
+        for (const tag of body.tags) form.append("tags[]", tag);
+        if (files.length > 5 || files.some((f) => f.size > 5 * 1024 * 1024)) throw new ApiError(400, "До пяти фото по 5 МБ");
+        for (const file of files) form.append("photos", file);
+        const submitted=await api<{moderation:string}>(`/requests/${deal.id}/review`, { body: form });
+        if(submitted.moderation==="flagged"){ toast("Отзыв отправлен на проверку"); onDone(); return; }
+      }
+      toast(initial ? "Отзыв обновлён" : "Отзыв отправлен");
       onDone();
     } catch (e) {
       setError(e instanceof ApiError ? (e.fields.text ?? e.message) : "Не удалось отправить отзыв");
@@ -52,7 +82,6 @@ function ReviewForm({ deal, initial, onDone }: { deal: Pick<Deal, "id" | "counte
 
   return (
     <form
-      id="review"
       className="flex flex-col gap-4 rounded-2xl bg-surface p-5"
       onSubmit={(e) => {
         e.preventDefault();
@@ -60,21 +89,57 @@ function ReviewForm({ deal, initial, onDone }: { deal: Pick<Deal, "id" | "counte
       }}
     >
       <div>
-        <h2 className="text-lg font-semibold">{initial ? "Изменить отзыв" : `Как прошла сделка с @${deal.counterpart.username}?`}</h2>
-        <p className="text-sm text-ink-2">Отзыв увидят все покупатели в гардеробе продавца.</p>
+        <h2 className="text-lg font-semibold">{initial ? "Изменить отзыв" : `Как вам ${item.title}?`}</h2>
+        <p className="text-sm text-ink-2">Отзыв появится на странице товара.</p>
       </div>
       <StarInput value={rating} onChange={(v) => (setRating(v), setError(null))} />
       {rating > 0 && shown.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {shown.map((t) => (
-            <Chip key={t.key} active={picked.includes(t.key)} onClick={() => setPicked((p) => (p.includes(t.key) ? p.filter((x) => x !== t.key) : [...p, t.key]))}>
+            <Chip
+              key={t.key}
+              active={picked.includes(t.key)}
+              onClick={() => setPicked((p) => (p.includes(t.key) ? p.filter((x) => x !== t.key) : [...p, t.key]))}
+            >
               {t.label}
             </Chip>
           ))}
         </div>
       )}
+      {!initial && (
+        <>
+          <fieldset>
+            <legend>Посадка</legend>
+            <div className="flex gap-2">
+              {Object.entries({ small: "Маломерит", true: "По размеру", large: "Большемерит" }).map(([key, label]) => (
+                <Chip key={key} active={fit === key} onClick={() => setFit(fit === key ? "" : key)}>
+                  {label}
+                </Chip>
+              ))}
+            </div>
+          </fieldset>
+          <div className="flex flex-wrap gap-3">
+            <label>
+              Рост, см <input type="number" min={40} max={260} value={height} onChange={(e) => setHeight(e.target.value)} className="w-20 border" />
+            </label>
+            <label>
+              Вес, кг <input type="number" min={10} max={400} value={weight} onChange={(e) => setWeight(e.target.value)} className="w-20 border" />
+            </label>
+          </div>
+          <label>
+            До 5 фото по 5 МБ{" "}
+            <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
+          </label>
+        </>
+      )}
       <Field label="Комментарий" hint={`${text.length}/1000`}>
-        <Textarea value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} placeholder="Что понравилось, что можно улучшить" className="min-h-24" />
+        <Textarea
+          value={text}
+          maxLength={1000}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Что понравилось, что можно улучшить"
+          className="min-h-24"
+        />
       </Field>
       {error && <p className="text-sm text-danger">{error}</p>}
       <Button type="submit" loading={busy} className="self-start">
@@ -85,7 +150,7 @@ function ReviewForm({ deal, initial, onDone }: { deal: Pick<Deal, "id" | "counte
 }
 
 /** One review with the seller's public answer; the seller can answer, the author can edit, others can report. */
-function ReviewCard({ review: r, onChange, showListing = true }: { review: Review; onChange: () => void; showListing?: boolean }) {
+export function ReviewCard({ review: r, onChange, showListing = true }: { review: Review; onChange: () => void; showListing?: boolean }) {
   const toast = useToast();
   const { requireAuth } = useSession();
   const [replying, setReplying] = useState(false);
@@ -96,8 +161,8 @@ function ReviewCard({ review: r, onChange, showListing = true }: { review: Revie
   const sendReply = async () => {
     setBusy(true);
     try {
-      await api(`/reviews/${r.id}/reply`, { body: { text: reply } });
-      toast("Ответ опубликован");
+      const result = await api<{ replyModeration: string }>(`/reviews/${r.id}/reply`, { body: { text: reply } });
+      toast(result.replyModeration === "flagged" ? "Ответ отправлен на проверку" : "Ответ опубликован");
       setReplying(false);
       onChange();
     } catch (e) {
@@ -112,10 +177,30 @@ function ReviewCard({ review: r, onChange, showListing = true }: { review: Revie
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Stars value={r.rating} size="sm" />
         <span className="text-sm font-medium">@{r.author}</span>
+        {r.dispute && <b className="text-sm">Спор</b>}
         <span className="text-xs text-muted">
           {timeAgo(r.createdAt)}
           {r.edited && " · изменён"}
         </span>
+      </div>
+      <p className="text-xs text-ink-2">
+        Покупка подтверждена ·{" "}
+        {[
+          r.size,
+          r.color,
+          r.fit && { small: "Маломерит", true: "По размеру", large: "Большемерит" }[r.fit],
+          r.height && r.height + " см",
+          r.weight && r.weight + " кг",
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {r.photos?.map((p, i) => (
+          <a key={p} href={"/api/review-photos/" + p}>
+            <Image unoptimized src={"/api/review-photos/" + p} width={96} height={96} className="size-24 rounded-lg object-cover" alt={"Фото покупателя " + (i + 1)} />
+          </a>
+        ))}
       </div>
       {r.tags.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
@@ -140,7 +225,26 @@ function ReviewCard({ review: r, onChange, showListing = true }: { review: Revie
       )}
       {replying && (
         <div className="flex flex-col gap-2">
-          <Textarea caption="Ответ покупателю" value={reply} maxLength={1000} onChange={(e) => setReply(e.target.value)} placeholder="Ответьте покупателю — ответ увидят все" className="min-h-20" autoFocus />
+          {r.rating <= 2 && (
+            <>
+              <p>Предложите конкретное решение. Детали заказа уточните в переписке.</p>
+              <button onClick={() => setReply("Подскажите в переписке, что именно не подошло. Проверим вариант и предложим решение.")}>
+                Вставить шаблон для уточнения
+              </button>
+              <button onClick={() => setReply("Проверим замеры и обновим описание. Напишите в переписке, какой замер отличается.")}>
+                Вставить шаблон о замерах
+              </button>
+            </>
+          )}
+          <Textarea
+            caption="Ответ покупателю"
+            value={reply}
+            maxLength={1000}
+            onChange={(e) => setReply(e.target.value)}
+            placeholder="Ответьте покупателю — ответ увидят все"
+            className="min-h-20"
+            autoFocus
+          />
           <div className="flex gap-2">
             <Button size="sm" loading={busy} disabled={reply.trim().length < 2} onClick={sendReply}>
               Опубликовать
@@ -157,12 +261,13 @@ function ReviewCard({ review: r, onChange, showListing = true }: { review: Revie
             {r.reply ? "Изменить ответ" : "Ответить"}
           </button>
         )}
-        {!r.mine && !r.canReply && (
+        {!r.mine && (
           <button className="text-muted underline underline-offset-4 hover:text-ink" onClick={() => requireAuth(() => setReportOpen(true))}>
-            Пожаловаться
+            Пожаловаться на отзыв
           </button>
         )}
       </div>
+      {(r.mine || r.isSeller) && <ReviewThread id={r.id} buyer={r.mine} reply={!!r.reply} />}
       <ReportModal open={reportOpen} onClose={() => setReportOpen(false)} targetType="REVIEW" targetId={r.id} />
     </li>
   );
@@ -181,7 +286,10 @@ export function ReviewsSection({ username }: { username: string }) {
   if (isLoading && !first) return <Skeleton className="h-48 rounded-2xl" />;
   if (!first) return null;
   const s = first.summary;
-  if (!s.count) return <EmptyState art={<UmeBranch className="mb-2 w-56" />} title="Пока нет отзывов" hint="Отзывы оставляют покупатели после завершённой сделки" />;
+  if (!s.count)
+    return (
+      <EmptyState art={<UmeBranch className="mb-2 w-56" />} title="Пока нет отзывов" hint="Отзывы оставляют покупатели после завершённой сделки" />
+    );
   const items = data!.flatMap((p) => p.items);
 
   return (
@@ -196,7 +304,14 @@ export function ReviewsSection({ username }: { username: string }) {
           <ul className="mt-4 flex flex-col gap-1.5">
             {s.distribution.map((d) => (
               <li key={d.stars}>
-                <button className={clsx("grid w-full grid-cols-[1.5rem_minmax(0,1fr)_2rem] items-center gap-2 text-sm", rating === d.stars && "font-semibold")} onClick={() => setRating((r) => (r === d.stars ? null : d.stars))} aria-pressed={rating === d.stars}>
+                <button
+                  className={clsx(
+                    "grid w-full grid-cols-[1.5rem_minmax(0,1fr)_2rem] items-center gap-2 text-sm",
+                    rating === d.stars && "font-semibold",
+                  )}
+                  onClick={() => setRating((r) => (r === d.stars ? null : d.stars))}
+                  aria-pressed={rating === d.stars}
+                >
                   <span>{d.stars}★</span>
                   <span className="h-2 overflow-hidden rounded-full bg-ink/5">
                     <span className="block h-full rounded-full bg-amber" style={{ width: `${s.count ? (d.count / s.count) * 100 : 0}%` }} />
@@ -243,23 +358,36 @@ export function ReviewsSection({ username }: { username: string }) {
 
 /** Review block on the deal page: form for the buyer, the posted review (+ edit / answer) for both sides. */
 export function DealReview({ deal, onChange }: { deal: Deal; onChange: () => void }) {
+  return (
+    <div className="grid gap-3">
+      {deal.items
+        .filter((i) => i.canReview || i.review)
+        .map((item) => (
+          <ItemReview key={item.orderItemId} item={item} deal={deal} onChange={onChange} />
+        ))}
+    </div>
+  );
+}
+function ItemReview({ deal, item, onChange }: { deal: Deal; item: Deal["items"][number]; onChange: () => void }) {
   const toast = useToast();
   const [editing, setEditing] = useState(false);
-  const [reply, setReply] = useState(deal.review?.reply ?? "");
+  const [reply, setReply] = useState(item.review?.reply ?? "");
   const [replying, setReplying] = useState(false);
   const [busy, setBusy] = useState(false);
-  const r = deal.review;
-  if (deal.canReview || (r && editing)) {
-    return <ReviewForm deal={deal} initial={editing && r ? r : undefined} onDone={() => (setEditing(false), onChange())} />;
+  const r = item.review;
+  if (item.canReview || (r && editing)) {
+    return <ReviewForm item={item} deal={deal} initial={editing && r ? r : undefined} onDone={() => (setEditing(false), onChange())} />;
   }
   if (!r) return null;
   const canEdit = r.canEdit;
   return (
-    <section id="review" className="flex flex-col gap-2 rounded-2xl bg-surface p-5">
+    <section className="flex flex-col gap-2 rounded-2xl bg-surface p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">{deal.role === "buyer" ? "Ваш отзыв" : "Отзыв покупателя"}</h2>
         {r.hidden && <span className="text-xs text-danger">Скрыт модератором</span>}
       </div>
+      <p>{item.title} · Покупка подтверждена</p>
+      <ReviewThread id={r.id} buyer={deal.role === "buyer"} reply={!!r.reply} />
       <Stars value={r.rating} />
       {r.text && <p className="whitespace-pre-line text-[15px]">{r.text}</p>}
       {r.reply && !replying && (
@@ -270,7 +398,15 @@ export function DealReview({ deal, onChange }: { deal: Deal; onChange: () => voi
       )}
       {replying && (
         <div className="flex flex-col gap-2">
-          <Textarea caption="Ответ покупателям" value={reply} maxLength={1000} onChange={(e) => setReply(e.target.value)} placeholder="Ответ увидят все покупатели" className="min-h-20" autoFocus />
+          <Textarea
+            caption="Ответ покупателям"
+            value={reply}
+            maxLength={1000}
+            onChange={(e) => setReply(e.target.value)}
+            placeholder="Ответ увидят все покупатели"
+            className="min-h-20"
+            autoFocus
+          />
           <div className="flex gap-2">
             <Button
               size="sm"
@@ -279,8 +415,8 @@ export function DealReview({ deal, onChange }: { deal: Deal; onChange: () => voi
               onClick={async () => {
                 setBusy(true);
                 try {
-                  await api(`/reviews/${r.id}/reply`, { body: { text: reply } });
-                  toast("Ответ опубликован");
+                  const result=await api<{replyModeration:string}>(`/reviews/${r.id}/reply`, { body: { text: reply } });
+                  toast(result.replyModeration==="flagged"?"Ответ отправлен на проверку":"Ответ опубликован");
                   setReplying(false);
                   onChange();
                 } catch (e) {

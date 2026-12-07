@@ -13,6 +13,7 @@ import { api, ApiError } from "@/lib/api";
 const NAV = [
   ["/admin", "Обзор"],
   ["/admin/moderation", "Модерация"],
+  ["/admin/product-reviews", "Отзывы о товарах"],
   ["/admin/disputes", "Споры"],
   ["/admin/complaints", "Обращения"],
   ["/admin/listings", "Объявления"],

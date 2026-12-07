@@ -1,5 +1,6 @@
 "use client";
 
+import { PreferredSizeFields } from "./preferred-size-fields";
 import clsx from "clsx";
 import { SearchLoading } from "./search-loading";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -10,12 +11,12 @@ import { useBrandSuggestions } from "@/components/brand-picker";
 import { Masonry, MasonrySkeleton } from "@/components/masonry";
 import { CardRow, SectionHeader } from "@/components/sections";
 import { useMeta, useSession } from "@/components/session";
-import { Button, Chip, EmptyState, ErrorState, IconChevronLeft, IconFilter, IconHanger, IconX, Input, SheetHandle, Spinner, useSheetDrag } from "@/components/ui";
+import { Button, Chip, EmptyState, ErrorState, IconChevronLeft, IconFilter, IconHanger, IconX, Input, Modal, SheetHandle, Spinner, useSheetDrag } from "@/components/ui";
 import { api, qs } from "@/lib/api";
 import { useInfiniteCards, useSentinel } from "@/lib/hooks";
 import { CONDITION_LABEL, items as itemsLabel } from "@/lib/labels";
 import { usePresence } from "@/lib/presence";
-import type { Card, Meta, SearchInterpretation } from "@/lib/types";
+import type { Card, Meta, PreferredSizes, SearchInterpretation } from "@/lib/types";
 import { Select } from "@/components/select";
 import { IconCameraSearch, PhotoSearchButton } from "@/components/photo-search-button";
 import { DragRow } from "@/components/drag-row";
@@ -353,8 +354,11 @@ export function SearchChips() {
   const base = useBase();
   const meta = useMeta();
   const searching = useSearching();
-  const { me, requireAuth } = useSession();
-  const hasSizes = !!me?.sizes && Object.values(me.sizes).some((v) => v?.length);
+  const { requireAuth, refresh } = useSession();
+  const [sizeOpen, setSizeOpen] = useState(false);
+  const [draft, setDraft] = useState<PreferredSizes>({});
+  const [saving, setSaving] = useState(false);
+  const [sizeError, setSizeError] = useState("");
   const q = sp.get("q") ?? "";
   const sort = sp.get("sort") ?? "new";
   const filters = useFilters(sp, base);
@@ -371,9 +375,60 @@ export function SearchChips() {
       <Chip onClick={() => setDrawer(true)}>
         <IconFilter className="size-4" /> Фильтры{chips.length ? ` · ${chips.length}` : ""}
       </Chip>
-      <Chip active={!!filters.my_size} onClick={() => requireAuth(() => (hasSizes || filters.my_size ? navigate({ ...filters, my_size: filters.my_size ? undefined : "1" }) : router.push("/settings#sizes")))}>
+      <Chip
+        active={!!filters.my_size}
+        onClick={() =>
+          requireAuth((user) => {
+            if (filters.my_size || Object.values(user.sizes ?? {}).some((sizes) => sizes?.length)) {
+              navigate({ ...filters, my_size: filters.my_size ? undefined : "1" });
+              return;
+            }
+            setDraft({});
+            setSizeError("");
+            setSizeOpen(true);
+          })
+        }
+      >
         Мой размер
       </Chip>
+      <Modal
+        open={sizeOpen}
+        onClose={() => {
+          if (!saving) setSizeOpen(false);
+        }}
+        title="Ваши размеры"
+        width="md:max-w-md"
+      >
+        <p className="mb-4 text-sm text-ink-2">Выберите хотя бы один размер, чтобы показать подходящие вам вещи.</p>
+        <div className="grid gap-4">
+          {meta ? <PreferredSizeFields meta={meta} sizes={draft} onChange={setDraft} /> : <p>Загружаем размеры…</p>}
+          {sizeError && (
+            <p role="alert" className="text-sm text-danger">
+              {sizeError}
+            </p>
+          )}
+          <Button
+            loading={saving}
+            disabled={saving || !Object.values(draft).some((v) => v?.length)}
+            onClick={async () => {
+              setSaving(true);
+              setSizeError("");
+              try {
+                await api("/users/me", { method: "PATCH", body: { sizes: draft } });
+                await refresh();
+                setSizeOpen(false);
+                navigate({ ...filters, my_size: "1" });
+              } catch (e) {
+                setSizeError(e instanceof Error ? e.message : "Не удалось сохранить размеры");
+              } finally {
+                setSaving(false);
+              }
+            }}
+          >
+            Показать вещи моего размера
+          </Button>
+        </div>
+      </Modal>
       {meta?.categories.slice(0, 6).map((c) => (
         <Chip key={c.slug} active={filters.category.includes(c.slug)} onClick={() => navigate({ ...filters, category: toggle(filters.category, c.slug) })}>
           {c.label}

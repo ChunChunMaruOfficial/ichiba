@@ -3,8 +3,8 @@
 import { useDialog } from "@/components/dialog";
 import { Omamori } from "@/components/shop/omamori";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import useSWR from "swr";
 import { ItemCard } from "@/components/item-card";
 import { MasonrySkeleton } from "@/components/masonry";
@@ -16,12 +16,17 @@ import type { Card } from "@/lib/types";
 
 export default function CollectionPage() {
   const { id } = useParams<{ id: string }>();
-  return <RequireAuth reason="чтобы открыть коллекцию">{() => <Collection id={id} />}</RequireAuth>;
+  return <RequireAuth reason="чтобы открыть коллекцию">{() => <Suspense><Collection id={id} /></Suspense>}</RequireAuth>;
 }
 
 /** Collection page (frame 11 page 9): editable name, items, delete (items stay in Favorites). */
 function Collection({ id }: { id: string }) {
-  const { data, error, mutate } = useSWR<{ id: string; name: string; items: Card[] }>(`/collections/${encodeURIComponent(id)}`);
+  const params = useSearchParams();
+  const options = new URLSearchParams();
+  for (const key of ["sort","available"]) { const value=params.get(key); if(value) options.set(key,value); }
+  const query=options.toString();
+  const back="/favorites?tab=collections"+(query?"&"+query:"");
+  const { data, error, mutate } = useSWR<{ id: string; name: string; items: Card[] }>(`/collections/${encodeURIComponent(id)}${query?"?"+query:""}`);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState("");
   const router = useRouter();
@@ -42,7 +47,7 @@ function Collection({ id }: { id: string }) {
 
   return (
     <div className="mx-auto max-w-[1280px] px-4 py-6 md:px-6 md:py-10">
-      <Link href="/favorites?tab=collections" className="text-sm text-ink-2 hover:text-ink">
+      <Link href={back} className="text-sm text-ink-2 hover:text-ink">
         ← Коллекции
       </Link>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-4">
@@ -75,7 +80,7 @@ function Collection({ id }: { id: string }) {
             if (!(await confirm({ title: "Удалить коллекцию?", message: "Вещи останутся в избранном.", confirmLabel: "Удалить", danger: true }))) return;
             await api(`/collections/${encodeURIComponent(id)}`, { method: "DELETE" });
             toast("Коллекция удалена");
-            router.push("/favorites?tab=collections");
+            router.push(back);
           }}
         >
           Удалить коллекцию
@@ -86,7 +91,7 @@ function Collection({ id }: { id: string }) {
         {!data ? (
           <MasonrySkeleton />
         ) : data.items.length === 0 ? (
-          <EmptyState art={<Omamori className="mb-2 h-36" />} title="В коллекции пока пусто" hint="Откройте вещь из избранного и нажмите «Добавить в коллекцию»">
+          <EmptyState art={<Omamori className="mb-2 h-36" />} title={options.has("available") ? "В коллекции пока нет доступных вещей" : "В коллекции пока пусто"} hint={options.has("available") ? "Вернитесь в коллекции и выключите фильтр доступности." : "Откройте вещь из избранного и нажмите «Добавить в коллекцию»"}>
             <ButtonLink href="/favorites">Избранное</ButtonLink>
           </EmptyState>
         ) : (

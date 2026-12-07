@@ -386,7 +386,7 @@ export interface Deal {
   completedAt: string | null;
   createdAt: string;
   /** `sewnTo`: «Сшить по моим меркам» — the measurements the buyer sent, cm (null for a ready piece). */
-  items: Array<Card & { dealPrice: number; sewnTo?: TailorMeasurements | null }>;
+  items: Array<Card & { orderItemId: string; review: Deal['review']; canReview:boolean; dealPrice: number; sewnTo?: TailorMeasurements | null }>;
   counterpart: { id: string; username: string; phone: string | null };
   sellerCity: string | null;
   threadId: string | null;
@@ -397,6 +397,8 @@ export interface Deal {
 }
 
 export interface Review {
+  dispute:boolean; isSeller:boolean;
+  fit: 'small'|'large'|'true'|null; size:string|null; color:string|null; height:number|null; weight:number|null; photos:string[];
   id: string;
   rating: number;
   tags: Array<{ key: string; label: string; positive: boolean }>;

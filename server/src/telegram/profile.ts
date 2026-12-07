@@ -41,6 +41,8 @@ export const SHOP_COMMANDS: BotCommand[] = [{ command: 'menu', description: 'О�
 /** Admins' extra commands, first in their list. */
 export const ADMIN_COMMANDS: BotCommand[] = [
   { command: 'admin', description: 'Админка' },
+  { command: 'review_disputes', description: 'Открытые споры об отзывах' },
+  { command: 'review_close', description: 'Закрыть спор с итогом' },
   { command: 'lock', description: 'Закрыть админку' },
 ];
 

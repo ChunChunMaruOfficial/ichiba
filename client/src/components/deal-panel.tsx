@@ -122,7 +122,7 @@ export function DealPanel({ deal, onChange }: { deal: Deal; onChange: (d?: Deal)
   const next = whatNext(deal);
   const item = deal.items[0];
   const negotiated = deal.priceTotal < deal.listPriceTotal;
-  const wantsReview = deal.canReview && !deal.review;
+  const wantsReview = deal.canReview;
 
   return (
     <section aria-label="Сделка" className="border-b border-line bg-surface/70">

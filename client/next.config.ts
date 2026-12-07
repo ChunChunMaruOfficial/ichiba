@@ -46,6 +46,7 @@ const privateHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  experimental: { proxyClientMaxBodySize: '27mb' },
   // A self-contained server for the Docker image (deploy/client.Dockerfile sets NEXT_OUTPUT). Railway runs
   // `next start`, which doesn't work with a standalone build, so it stays off there.
   output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,

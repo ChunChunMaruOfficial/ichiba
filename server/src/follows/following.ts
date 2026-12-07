@@ -30,12 +30,25 @@ export class FollowingController {
   ) {}
 
   @Get('following/feed')
-  async feed(@CurrentUser() user: AuthUser, @Query('offset') offsetRaw = '0', @Query('limit') limitRaw = '24') {
+  async feed(
+    @CurrentUser() user: AuthUser,
+    @Query('offset') offsetRaw = '0',
+    @Query('limit') limitRaw = '24',
+    @Query('sort') sort = 'recent',
+    @Query('available') available?: string,
+  ) {
     const { offset, limit } = pageOf(offsetRaw, limitRaw, 24, 48);
     const follows = await this.prisma.follow.findMany({ where: { followerId: user.id }, select: { sellerId: true } });
-    const where = { sellerId: { in: follows.map((f) => f.sellerId) }, status: { in: ['PUBLISHED', 'RESERVED'] as ('PUBLISHED' | 'RESERVED')[] } };
+    const where: Prisma.ListingWhereInput = {
+      sellerId: { in: follows.map((f) => f.sellerId) },
+      status: available === '1' ? 'PUBLISHED' : { in: ['PUBLISHED', 'RESERVED'] },
+    };
+    const orderBy: Prisma.ListingOrderByWithRelationInput[] = [];
+    if (sort === 'cheap' || sort === 'expensive') orderBy.push({ price: { sort: sort === 'cheap' ? 'asc' : 'desc', nulls: 'last' } });
+    if (sort === 'available') orderBy.push({ status: 'asc' });
+    orderBy.push({ publishedAt: 'desc' }, { id: 'asc' });
     const [rows, total] = await Promise.all([
-      this.prisma.listing.findMany({ where, include: cardInclude, orderBy: { publishedAt: 'desc' }, skip: offset, take: limit }),
+      this.prisma.listing.findMany({ where, include: cardInclude, orderBy, skip: offset, take: limit }),
       this.prisma.listing.count({ where }),
     ]);
     return { items: await this.listings.cards(rows, user.id), total, following: follows.length };

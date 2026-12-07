@@ -1,3 +1,4 @@
+import { responseBonus } from '../reviews/metrics.js';
 import { Injectable } from '@nestjs/common';
 import { PhotoIndex } from '../ai/photo-index.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -113,7 +114,7 @@ export class RecommendationsService {
    * «Популярное»: how much people engage with each item. Lifetime counters (views, saves) plus deeper actions of the
    * last 30 days (carts, offers, requests), which fade like profile signals so a hot new item can overtake an old one.
    */
-  async popularity(candidates: Pick<Candidate, 'id' | 'viewsCount' | 'favoritesCount'>[]): Promise<Map<string, number>> {
+  async popularity(candidates: Pick<Candidate, 'id' | 'sellerId' | 'viewsCount' | 'favoritesCount'>[]): Promise<Map<string, number>> {
     const ids = candidates.map((c) => c.id);
     const recent = await this.prisma.signal.findMany({
       where: { listingId: { in: ids }, createdAt: { gt: new Date(Date.now() - 30 * DAY) }, type: { in: ['favorite', 'swipe_right', 'cart', 'offer', 'message', 'request'] } },
@@ -122,6 +123,9 @@ export class RecommendationsService {
     const now = Date.now();
     const score = new Map<string, number>(candidates.map((c) => [c.id, c.viewsCount + 4 * c.favoritesCount]));
     for (const s of recent) score.set(s.listingId!, (score.get(s.listingId!) ?? 0) + s.weight * 0.5 ** ((now - s.createdAt.getTime()) / HALF_LIFE_MS));
+    const metrics = await this.prisma.sellerMetrics.findMany({where:{sellerId:{in:[...new Set(candidates.map(c=>c.sellerId))]}}});
+    const rates=new Map(metrics.map(m=>[m.sellerId,m.responseRate]));
+    for(const c of candidates) score.set(c.id,(score.get(c.id) ?? 0)+responseBonus(rates.get(c.sellerId) ?? 0));
     return score;
   }
 

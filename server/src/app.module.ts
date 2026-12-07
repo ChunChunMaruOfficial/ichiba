@@ -17,6 +17,9 @@ import { PhotoIndex } from './ai/photo-index.js';
 import { PhotoSearch } from './ai/photo-search.js';
 import { PriceAdvisor } from './ai/price.js';
 import { SearchParser } from './ai/search-parse.js';
+import { ProductReviewsController, ReviewAdminController } from './reviews/product-reviews.js';
+import { ReviewJobs } from './reviews/jobs.js';
+import { LocalReviewStorage,ReviewStorage } from './reviews/storage.js';
 import { ReviewsController, ReviewsService } from './reviews/reviews.js';
 import { StatsController, StatsService } from './stats/stats.js';
 import { AuctionsController, AuctionsService } from './auctions/auctions.js';
@@ -134,6 +137,7 @@ const BEHIND_EDGE = !!(process.env.TRUST_PROXY || process.env.RAILWAY_ENVIRONMEN
     AdminImportsController,
     RatesController,
     LooksController,
+    ProductReviewsController, ReviewAdminController,
     ReviewsController,
     StatsController,
     PrivacyController,
@@ -168,6 +172,7 @@ const BEHIND_EDGE = !!(process.env.TRUST_PROXY || process.env.RAILWAY_ENVIRONMEN
     SearchParser,
     ChatGuard,
     StatsService,
+    {provide:ReviewStorage,useClass:LocalReviewStorage}, ReviewJobs,
     ReviewsService,
     ListingsService,
     TgPostParser,

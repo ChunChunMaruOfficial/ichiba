@@ -19,7 +19,8 @@ FROM node:22-bookworm-slim
 RUN apt-get update -qq \
   && apt-get install -y -qq --no-install-recommends openssl ca-certificates >/dev/null \
   && rm -rf /var/lib/apt/lists/* \
-  && mkdir -p /data/media /data/models && chown -R node:node /data
+  && mkdir -p /data/media /data/review-photos /data/models && chown -R node:node /data
+ENV REVIEW_PHOTO_DIR=/data/review-photos
 ENV NODE_ENV=production
 # The server must start from server/: hand-listings read seed-data/ and the bot its avatar from process.cwd().
 WORKDIR /app/server

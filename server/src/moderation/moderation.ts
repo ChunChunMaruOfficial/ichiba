@@ -32,7 +32,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 const REPORT_REASONS = {
   LISTING: ['Подделка или копия бренда', 'Запрещённый товар', 'Фото не соответствует вещи', 'Мошенничество', 'Оскорбительное содержание', 'Другое'],
   USER: ['Мошенничество', 'Уводит сделку с площадки', 'Оскорбления в чате', 'Не выходит на связь после сделки', 'Спам', 'Другое'],
-  REVIEW: ['Оскорбления', 'Ложная информация', 'Отзыв не о сделке', 'Спам', 'Другое'],
+  REVIEW: ['Оскорбление', 'Не о товаре', 'Спам'],
 };
 
 const ReportDto = z.object({
@@ -62,12 +62,16 @@ export class ReportsController {
     } else if (dto.targetType === 'REVIEW') {
       const r = await this.prisma.review.findUnique({ where: { id: dto.targetId }, select: { sellerId: true, authorId: true } });
       if (!r) throw new NotFoundException({ message: 'Отзыв не найден' });
+      if (!REPORT_REASONS.REVIEW.includes(dto.reason)) throw new BadRequestException('Выберите причину жалобы');
       if (r.authorId === user.id) throw new BadRequestException({ message: 'Это ваш отзыв' });
     } else if (!(await this.prisma.listing.findUnique({ where: { id: dto.targetId }, select: { id: true } }))) {
       throw new NotFoundException({ message: 'Такой вещи нет' });
     }
     const duplicate = await this.prisma.report.findFirst({ where: { reporterId: user.id, targetType: dto.targetType, targetId: dto.targetId, status: 'OPEN' } });
-    if (!duplicate) await this.prisma.report.create({ data: { reporterId: user.id, targetType: dto.targetType, targetId: dto.targetId, reason: dto.reason, comment: dto.comment ?? null } });
+    if (!duplicate) await this.prisma.$transaction(async tx=>{
+      await tx.report.create({data:{reporterId:user.id,targetType:dto.targetType,targetId:dto.targetId,reason:dto.reason,comment:dto.comment ?? null}});
+      if(dto.targetType==='REVIEW') await tx.reviewAudit.create({data:{actorId:user.id,reviewId:dto.targetId,action:'report',reason:dto.reason}});
+    });
     return { ok: true };
   }
 
@@ -112,6 +116,7 @@ export class AdminGuard implements CanActivate {
 
 const ResolveDto = z.object({
   action: z.enum(['block', 'unblock', 'dismiss', 'block_user']),
+  ground: z.enum(['Мат','Оскорбление','Спам']).optional(),
   reason: z.string().trim().max(300).nullish(),
 });
 const BlockDto = z.object({ reason: z.string().trim().min(3, 'Укажите причину').max(300) });
@@ -210,8 +215,15 @@ export class AdminController {
     if (r.targetType === 'REVIEW') {
       // Reviews are hidden, never deleted: the rating is recalculated without them.
       if (dto.action === 'block' || dto.action === 'unblock') {
-        await this.prisma.review.update({ where: { id: r.targetId }, data: { hidden: dto.action === 'block' } });
-        await this.prisma.moderationAction.create({ data: { moderatorId: admin.id, targetType: 'REVIEW', targetId: r.targetId, action: dto.action === 'block' ? 'hide' : 'unhide', reason: dto.reason ?? null } });
+        const hidden=dto.action==='block';
+        const ground=dto.ground ?? (['Оскорбление','Оскорбления','Спам','Мат'].includes(r.reason) ? r.reason : null);
+        if(hidden && !ground) throw new BadRequestException('Для скрытия укажите мат, оскорбление или спам');
+        const reason=[hidden ? ground : null,dto.reason || r.reason].filter(Boolean).join(' · ');
+        await this.prisma.$transaction([
+          this.prisma.review.update({where:{id:r.targetId},data:{hidden,moderation:hidden?'hidden':'clean'}}),
+          this.prisma.reviewAudit.create({data:{actorId:admin.id,reviewId:r.targetId,action:hidden?'hide':'publish',reason}}),
+          this.prisma.moderationAction.create({data:{moderatorId:admin.id,targetType:'REVIEW',targetId:r.targetId,action:hidden?'hide':'unhide',reason}}),
+        ]);
       }
     } else {
       if (dto.action === 'block' && r.targetType !== 'USER') await this.blockListing(admin.id, r.targetId, dto.reason || r.reason);
