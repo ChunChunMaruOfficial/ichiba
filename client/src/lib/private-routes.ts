@@ -4,6 +4,7 @@
  */
 export const PRIVATE_SECTIONS = [
   "seller",
+  "telegram",
   "admin",
   "sell",
   "settings",

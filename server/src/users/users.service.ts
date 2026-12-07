@@ -1,11 +1,12 @@
 import {
-  ConflictException, BadRequestException, Body, Controller, Injectable, Patch } from '@nestjs/common';
+  ConflictException, BadRequestException, Body, Controller, Injectable, Get, Query, Patch } from '@nestjs/common';
 import { z } from 'zod';
 import { findContacts } from '../ai/text-rules.js';
 import { AuthUser, CurrentUser } from '../auth/auth.guard.js';
 import { USERNAME_RE } from '../auth/auth.service.js';
 import { CITIES } from '../catalog/catalog.js';
 import { ZodPipe } from '../common/zod.js';
+import { OffersService } from '../offers/offers.js';
 import { ChatService } from '../chat/chat.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { BundleTiersDto } from '../listings/bundle.js';
@@ -167,7 +168,50 @@ export class UsersController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly users: UsersService,
+    private readonly offers: OffersService,
   ) {}
+
+  @Get('me/seller-dashboard')
+  async dashboard(@CurrentUser() user: AuthUser,
+    @Query('section', new ZodPipe(z.enum(['summary','chats','offers','requests','likes']).default('summary'))) section: string,
+    @Query('page', new ZodPipe(z.coerce.number().int().min(1).max(100000).default(1))) page: number,
+  ) {
+    const sellerId = user.id;
+    const skip = (page - 1) * 30;
+    const recent = new Date(Date.now() - 7 * 86400000);
+    const likes = { listing: { sellerId, status: { not: 'DELETED' as const } }, createdAt: { gte: recent } };
+    const requests = { sellerId, status: 'PENDING_SELLER' as const };
+    const chats = Prisma.sql`FROM "Thread" t
+      JOIN LATERAL (SELECT "senderId", "createdAt" FROM "Message"
+        WHERE "threadId"=t.id AND "deletedAt" IS NULL ORDER BY "createdAt" DESC, id DESC LIMIT 1) m ON true
+      JOIN "Listing" l ON l.id=t."listingId" JOIN "User" u ON u.id=t."buyerId"
+      WHERE t."sellerId"=${sellerId} AND m."senderId"<>${sellerId}
+        AND (t."sellerReadAt" IS NULL OR t."sellerReadAt"<m."createdAt")`;
+    if (section === 'summary') {
+      const [unread, offers, pending, favorites] = await Promise.all([
+        this.prisma.$queryRaw<{n:number}[]>`SELECT count(*)::int n ${chats}`,
+        this.prisma.offer.count({ where: { sellerId, status:'PENDING', from:'BUYER', expiresAt:{gt:new Date()} } }),
+        this.prisma.buyRequest.count({ where: requests }), this.prisma.favorite.count({where:likes}),
+      ]);
+      return { chats:unread[0].n, offers, requests:pending, likes:favorites };
+    }
+    if (section === 'offers') return this.offers.list(sellerId, 'seller', true, { skip, take:30 });
+    if (section === 'chats') {
+      const rows = await this.prisma.$queryRaw<{id:string; title:string; subtitle:string}[]>`
+        SELECT t.id,l.title,u.username AS subtitle ${chats} ORDER BY m."createdAt" DESC,t.id LIMIT 31 OFFSET ${skip}`;
+      return { items:rows.slice(0,30), hasMore:rows.length>30 };
+    }
+    if (section === 'requests') {
+      const rows = await this.prisma.buyRequest.findMany({ where:requests, skip, take:31,
+        orderBy:[{createdAt:'asc'},{id:'asc'}], select:{id:true,number:true,buyer:{select:{username:true}}} });
+      return { items:rows.slice(0,30).map(r=>({id:r.id,title:'Заявка № '+r.number,subtitle:r.buyer.username})), hasMore:rows.length>30 };
+    }
+    const rows = await this.prisma.$queryRaw<{id:string; title:string; count:number}[]>`
+      SELECT l.id,l.title,count(*)::int AS count FROM "Favorite" f JOIN "Listing" l ON l.id=f."listingId"
+      WHERE l."sellerId"=${sellerId} AND l.status<>'DELETED' AND f."createdAt">=${recent}
+      GROUP BY l.id ORDER BY count DESC,l.id LIMIT 31 OFFSET ${skip}`;
+    return { items:rows.slice(0,30), hasMore:rows.length>30 };
+  }
 
   @Patch('me')
   update(@CurrentUser() user: AuthUser, @Body(new ZodPipe(UpdateMeDto)) dto: UpdateMe) {

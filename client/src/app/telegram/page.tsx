@@ -5,35 +5,21 @@ import Script from "next/script";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { useSession } from "@/components/session";
+import useSWR from "swr";
+import { IconHeart, IconMessage, IconReceipt, IconTag } from "@/components/ui";
+import { sections, type Section } from "./sections";
 import styles from "./telegram.module.css";
 
 type Host = { initData: string; ready(): void; expand(): void };
 const host = () =>
   (window as Window & { Telegram?: { WebApp?: Host } }).Telegram?.WebApp;
-type Entry = [label: string, href: string, count?: number];
-
-function Links({ title, entries }: { title: string; entries: Entry[] }) {
-  return (
-    <section className={styles.group}>
-      <h2>{title}</h2>
-      <div>
-        {entries.map(([label, href, count]) => (
-          <Link href={href} key={href}>
-            <span>{label}</span>
-            {!!count && <b>{count}</b>}
-            <i aria-hidden="true">↗</i>
-          </Link>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 export default function MiniApp() {
   const { me, loading, refresh, openAuth } = useSession();
   const [ready, setReady] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [error, setError] = useState("");
+  const dashboard = useSWR<Record<Section,number>>(me ? "/users/me/seller-dashboard?account=" + encodeURIComponent(me.id) : null, { refreshInterval: 30000 });
+  const icons = { chats:IconMessage, offers:IconTag, requests:IconReceipt, likes:IconHeart };
   const attempted = useRef(false);
   useEffect(() => {
     const data = ready && host()?.initData;
@@ -66,7 +52,7 @@ export default function MiniApp() {
       />
       <header className={styles.hero}>
         <span aria-hidden="true">市場</span>
-        <h1>{me ? "Мой магазин" : "Ichiba"}</h1>
+        <h1>{me ? <Link className={styles.shopLink} href={`/u/${encodeURIComponent(me.username)}`}>Мой магазин ↗</Link> : "Ichiba"}</h1>
         {me ? (
           <p>@{me.username}</p>
         ) : (
@@ -76,46 +62,19 @@ export default function MiniApp() {
         )}
         {error && <p role="status">{error}</p>}
       </header>
-      <Links
-        title="Найти одежду"
-        entries={[
-          ["Каталог брендов", "/"],
-          ["Вторичный рынок", "/resale"],
-          ["Подбор свайпами", "/?mode=swipe"],
-          ["Избранное", "/favorites"],
-        ]}
-      />
-      <Links
-        title="Мои дела"
-        entries={[
-          ["Покупки", "/purchases"],
-          [
-            "Продажи и предложения",
-            "/sales",
-            (me?.pendingSales ?? 0) + (me?.pendingOffers ?? 0),
-          ],
-          ["Переписки", "/messages", me?.unreadMessages],
-          ["Уведомления", "/notifications", me?.unreadNotifications],
-        ]}
-      />
-      <Links
-        title="Мой гардероб"
-        entries={[
-          ["Мои вещи", "/wardrobe"],
-          ["Выставить вещь", "/sell"],
-          ["Статистика", "/sales/stats"],
-          ["Настройки Telegram", "/settings#telegram"],
-        ]}
-      />
-      {(!me || me.role === "ADMIN") && (
-        <Links
-          title="Управление Ichiba"
-          entries={[
-            ["Админ-панель", "/admin"],
-            ["Журнал событий", "/admin/log"],
-          ]}
-        />
-      )}
+      {me && <>
+        <nav className={styles.grid} aria-label="Дела магазина">
+          {(Object.keys(sections) as Section[]).map(key => {
+            const Icon = icons[key];
+            return <Link key={key} href={`/telegram/${key}`} className={styles.tile}>
+              <Icon className="size-5 text-muted" /><strong>{dashboard.data?.[key] ?? "—"}</strong>
+              <span>{sections[key]}</span>
+            </Link>;
+          })}
+        </nav>
+        {dashboard.error && <button onClick={() => dashboard.mutate()}>Обновить счётчики</button>}
+        <Link className={styles.sell} href="/sell">＋ Выставить вещь</Link>
+      </>}
     </div>
   );
 }

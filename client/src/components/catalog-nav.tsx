@@ -2,6 +2,7 @@
 
 import clsx from "clsx";
 import Link from "next/link";
+import { useTelegramShop } from "@/lib/telegram-shop";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -302,6 +303,7 @@ function Expand({ open, children }: { open: boolean; children: React.ReactNode }
 
 /** Mobile catalogue: a drawer with categories that expand into subcategories, and the brand directory. */
 export function MobileCatalog() {
+  const telegram = useTelegramShop();
   const zone = useMarketZone();
   const meta = useMeta();
   const [open, setOpen] = useState(false);
@@ -357,6 +359,14 @@ export function MobileCatalog() {
                   <IconX />
                 </button>
               </div>
+              {telegram && <nav aria-label="Меню магазина" className="grid shrink-0 grid-cols-2 gap-2 border-b border-line p-3">
+                {[
+                  ["/wardrobe","Мой гардероб"], ["/telegram","Сводка магазина"],
+                  ["/purchases","Покупки"], ["/favorites","Избранное"],
+                  ["/?mode=swipe","Подбор свайпами"], ["/sales/stats","Статистика"],
+                  ["/settings#telegram","Настройки Telegram"], ["/resale","Вторичный рынок"],
+                ].map(([href,label]) => <Link key={href} href={href} onClick={close} className="rounded-xl bg-surface px-3 py-2 text-sm">{label}</Link>)}
+              </nav>}
               <div className="shrink-0 px-3 pt-3">
                 <AudienceTabs meta={meta} value={audience} onChange={setAudience} />
               </div>

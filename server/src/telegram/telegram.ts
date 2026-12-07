@@ -332,7 +332,7 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
     const known = ['/help','/cancel','/status','/menu','/start','/app','/items','/deals','/purchases','/stats','/settings','/list'];
     botInput(this.prisma, accounts, command ? 'BOT_COMMAND' : 'BOT_MESSAGE_RECEIVED', known.includes(command) ? command : undefined);
     if (command === '/help') {
-      return this.notice(m.chat.id, HELP, accounts.length ? [[{ text: '✨ Мой магазин', style: 'primary', callback_data: signed(m.chat.id, 'W') }]] : this.settingsButton());
+      return this.notice(m.chat.id, HELP, accounts.length ? accounts.map(a => linkButton(accounts.length === 1 ? '✨ Мой магазин' : '@' + a.username, '/u/' + encodeURIComponent(a.username))) : this.settingsButton());
     }
     const url = siteUrl('/telegram');
     if (command === '/app' && url) return this.notice(m.chat.id, 'Откройте Ichiba в Telegram.', [[{text: 'Открыть Ichiba', web_app: {url}}]]);
@@ -340,7 +340,7 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
     const ctx: Ctx = { chatId: m.chat.id, accounts };
     if (command === '/cancel') {
       await this.shop.clearSlot(m.chat.id);
-      return this.notice(m.chat.id, 'Отменено.', [[{ text: '✨ Мой магазин', style: 'primary', callback_data: signed(m.chat.id, 'W') }]]);
+      return this.notice(m.chat.id, 'Отменено.', accounts.map(a => linkButton(accounts.length === 1 ? '✨ Мой магазин' : '@' + a.username, '/u/' + encodeURIComponent(a.username))));
     }
     if (command) await this.shop.clearSlot(m.chat.id);
     if (command === '/status') {
@@ -394,7 +394,7 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
     }
     return this.reply(m.chat.id, `🏮 <b>Готово! Аккаунт @${h(user.username)} подключён</b>\n\n${WELCOME}`, this.settingsButton()).then(async () => {
       // …and the shop itself, as the interactive card.
-      await this.reply(m.chat.id, 'Ваш магазин:', [[{ text: '☰ Открыть магазин', callback_data: signed(m.chat.id, `+m:${user.id}`) }]]);
+      await this.reply(m.chat.id, 'Ваш магазин:', [linkButton('Открыть магазин', '/u/' + encodeURIComponent(user.username))]);
     });
   }
 
@@ -429,7 +429,8 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
       // «✨ Мой магазин» anywhere: the interactive card (at an item for «Открыть вещь»), else the classic menu.
       else if (card) {
         await answer();
-        await this.shop.button(ctx, card[1] ? `+v:${card[1]}` : 'm');
+        if (card[1]) await this.shop.button(ctx, `+v:${card[1]}`);
+        else await this.reply(chatId, 'Ваш магазин:', accounts.map(a => linkButton('@' + a.username, '/u/' + encodeURIComponent(a.username))));
       }
       // A button of the retired classic menu (an old message): the card menu instead.
       else {

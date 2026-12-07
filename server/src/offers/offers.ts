@@ -367,26 +367,26 @@ export class OffersService {
   }
 
   /** Offers waiting for my answer (seller: incoming; buyer: counter-offers) or all my negotiations. */
-  async list(userId: string, role: 'seller' | 'buyer', onlyMyTurn: boolean) {
+  async list(userId: string, role: 'seller' | 'buyer', onlyMyTurn: boolean, page?: { skip: number; take: number }) {
     const rows = await this.prisma.offer.findMany({
       where: {
         ...(role === 'seller' ? { sellerId: userId } : { buyerId: userId }),
         ...(onlyMyTurn ? { status: 'PENDING', from: role === 'seller' ? 'BUYER' : 'SELLER', expiresAt: { gt: new Date() } } : { status: { in: ['PENDING', 'ACCEPTED', 'DECLINED', 'EXPIRED'] } }),
       },
       include: offerInclude,
-      orderBy: { createdAt: onlyMyTurn ? 'asc' : 'desc' },
-      take: 50,
+      orderBy: [{ createdAt: onlyMyTurn ? 'asc' : 'desc' }, { id: 'asc' }],
+      skip: page?.skip, take: page ? page.take + 1 : 50,
     });
     // Collapse rounds: only the latest round per negotiation.
     const seen = new Set<string>();
-    const latest = rows.filter((r) => {
+    const latest = (page ? rows.slice(0, page.take) : rows).filter((r) => {
       const key = `${r.listingId}:${r.buyerId}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
     });
     const histories = await this.histories(latest);
-    return { items: latest.map((o) => this.serialize(o, userId, histories.get(`${o.listingId}:${o.buyerId}`) ?? [])) };
+    return { hasMore: !!page && rows.length > page.take, items: latest.map((o) => this.serialize(o, userId, histories.get(`${o.listingId}:${o.buyerId}`) ?? [])) };
   }
 
   @Cron(CronExpression.EVERY_10_MINUTES)

@@ -75,9 +75,8 @@ export class TelegramInterest implements OnModuleInit {
     });
   }
 
-  private menuButton(chatId: string, sellerId: string, listingId?: string): Keyboard {
-    void sellerId;
-    return [[{ text: listingId ? '✨ Открыть вещь' : '✨ Мой магазин', style: 'primary', callback_data: signed(chatId, listingId ? `W:${listingId}` : 'W') }]];
+  private shopButton(username: string): Keyboard {
+    return [linkButton('✨ Мой магазин', '/u/' + encodeURIComponent(username))];
   }
 
   async item(listingId: string, kind: 'favorites' | 'carts') {
@@ -88,7 +87,7 @@ export class TelegramInterest implements OnModuleInit {
     // Cheap check first: no linked chat, nothing to throttle.
     if (!(await this.notifier.target(l.sellerId, 'interest'))) return;
     if (!(await this.notifier.once(`interest:${kind}:${listingId}`, HOUR_S))) return;
-    await this.notifier.direct(l.sellerId, 'interest', interestMessage(kind, l.title, l.favoritesCount), (chat) => this.menuButton(chat, l.sellerId, listingId), await this.notifier.coverOf(listingId));
+    await this.notifier.direct(l.sellerId, 'interest', interestMessage(kind, l.title, l.favoritesCount), (chat) => [[{text:'✨ Открыть вещь', style:'primary', callback_data:signed(chat, `W:${listingId}`)}]], await this.notifier.coverOf(listingId));
   }
 
   /** A new follower (follows.controller.ts). */
@@ -96,8 +95,8 @@ export class TelegramInterest implements OnModuleInit {
     if (!this.notifier.enabled) return;
     if (!(await this.notifier.target(sellerId, 'interest'))) return;
     if (!(await this.notifier.once(`interest:follow:${sellerId}`, HOUR_S))) return;
-    const total = await this.prisma.follow.count({ where: { sellerId } });
-    await this.notifier.direct(sellerId, 'interest', `👤 <b>Новый подписчик</b>\n\nНа магазин подписаны: <b>${total}</b>. Они увидят ваши новые вещи первыми.`, (chat) => this.menuButton(chat, sellerId));
+    const [total, seller] = await Promise.all([this.prisma.follow.count({ where: { sellerId } }), this.prisma.user.findUniqueOrThrow({ where:{id:sellerId}, select:{username:true} })]);
+    await this.notifier.direct(sellerId, 'interest', `👤 <b>Новый подписчик</b>\n\nНа магазин подписаны: <b>${total}</b>. Они увидят ваши новые вещи первыми.`, () => this.shopButton(seller.username));
   }
 
   /** Every evening at 21:00 Minsk: the day of each seller who gets the summary. */
@@ -128,7 +127,7 @@ export class TelegramInterest implements OnModuleInit {
       const html = digestMessage(s.username, t, top);
       if (!html) continue;
       const more = linkButton('Статистика на сайте', '/sales/stats');
-      const res = await this.notifier.direct(s.id, 'digest', html, (chat) => [...this.menuButton(chat, s.id), ...(more.length ? [more] : [])]);
+      const res = await this.notifier.direct(s.id, 'digest', html, () => [...this.shopButton(s.username), ...(more.length ? [more] : [])]);
       if (res) sent++;
       // Telegram allows ~30 messages a second across chats: stay well below.
       await new Promise((r) => setTimeout(r, 60));

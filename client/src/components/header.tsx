@@ -1,6 +1,7 @@
 "use client";
 
 import { useRememberedAccounts } from "@/lib/accounts";
+import { useTelegramShop } from "@/lib/telegram-shop";
 import { useGuestCart } from "@/lib/guest-cart";
 import { searchHref, useMarketZone } from "@/lib/market";
 import clsx from "clsx";
@@ -561,6 +562,7 @@ export function Main({ children }: { children: React.ReactNode }) {
 export function BottomNav() {
   const pathname = usePathname();
   const { me } = useSession();
+  const telegram = useTelegramShop();
   if (focusedFlow(pathname)) return null;
 
   // «Главная» tapped again on the feed itself (a chip may be on, a search may not): the feed glides to its top and
@@ -596,17 +598,27 @@ export function BottomNav() {
 
   return (
     <nav data-chrome="bottom-nav" aria-label="Основная навигация" className="fixed inset-x-0 bottom-0 z-40 flex h-[calc(var(--tabbar-h)+env(safe-area-inset-bottom))] border-t border-line bg-surface px-1 pb-[env(safe-area-inset-bottom)] transition-transform duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none md:hidden">
+      {telegram ? <>
+        {item("/telegram", "Сводка", IconChart)}
+        {item("/wardrobe", "Гардероб", IconHanger)}
+      </> : <>
       {item("/", "Главная", IconHome)}
       {/* The second-hand market has its own page; the home page is the brands' showcase. */}
       {item("/resale", "Вторичка", IconTag)}
+      </>}
       <Link href="/sell" rel="nofollow" aria-label="Продать вещь" className="flex min-w-0 flex-1 basis-0 items-center justify-center py-1.5 text-ink">
         <span className="grid h-11 w-14 place-items-center rounded-full bg-accent text-accent-ink shadow-[0_4px_12px_-4px_rgb(28_26_23/0.5)] transition-transform active:scale-95">
           <IconPlus className="size-6" />
         </span>
       </Link>
       {/* Open to guests too: the page itself says what signing in gives. */}
+      {telegram ? <>
+        {item("/messages", "Чаты", IconMessage)}
+        {item("/sales", "Продажи", IconReceipt)}
+      </> : <>
       {item("/favorites", "Избранное", IconHeart)}
       {item("/wardrobe", "Гардероб", IconHanger, { badge: me ? me.pendingSales + me.pendingOffers : 0 })}
+      </>}
     </nav>
   );
 }
