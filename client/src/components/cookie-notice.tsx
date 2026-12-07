@@ -6,15 +6,12 @@ import { ANALYTICS, consentReopened, readConsent, saveConsent, subscribeConsent,
 import { EXIT_MS } from "@/lib/presence";
 import { Button } from "./ui";
 
-/**
- * The cookie notice, bottom centre. With analytics configured (lib/analytics.ts) it asks: analytics cookies load only
- * after «Разрешить»; «Только необходимые» keeps the site as it is. Without analytics it only informs, and «Понятно» is
- * the same as «necessary only». «Настройки cookie» in the footer brings it back to change the choice.
- */
+/** First visit shows an acknowledgement. The footer opens the explicit analytics preferences. */
 export function CookieNotice() {
   // Server render and hydration: hidden; the real value is read on the client, so markup never mismatches.
   const shown = useSyncExternalStore(subscribeConsent, () => consentReopened() || readConsent() === null, () => false);
   const [leaving, setLeaving] = useState(false);
+  const preferences = useSyncExternalStore(subscribeConsent, consentReopened, () => false);
   if (!shown) return null;
 
   // Fade out first, then remember the choice (which unmounts the notice).
@@ -36,12 +33,12 @@ export function CookieNotice() {
     >
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-5">
         <p className="text-sm leading-relaxed text-ink-2">
-          {ANALYTICS
+          {preferences && ANALYTICS
             ? "Мы используем необходимые cookie, а с вашего разрешения — Яндекс Метрику, Google Analytics и Microsoft Clarity (запись взаимодействий с каталогом со скрытым содержимым), чтобы понимать, что на сайте удобно, а что нет. "
-            : "Мы используем файлы cookie, чтобы сайт был удобным. "}
-          <Link href="/privacy#cookies" className="font-medium text-ink underline underline-offset-4">
+            : "Мы используем куки для того, чтобы сайт был удобным."}
+          {preferences && <Link href="/privacy#cookies" className="font-medium text-ink underline underline-offset-4">
             Подробнее
-          </Link>
+          </Link>}
         </p>
         {ANALYTICS ? (
           <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
@@ -53,7 +50,7 @@ export function CookieNotice() {
             </Button>
           </div>
         ) : (
-          <Button size="sm" className="w-full shrink-0 md:w-auto md:px-6" onClick={() => choose("necessary")} autoFocus={false}>
+          <Button size="sm" className="w-full shrink-0 md:w-auto md:px-6" onClick={() => choose(readConsent() ?? "necessary")} autoFocus={false}>
             Понятно
           </Button>
         )}
