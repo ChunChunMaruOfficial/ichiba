@@ -48,7 +48,7 @@ export class ActivityLogService {
           entityId: entityId ?? listingId ?? seller,
           entityTitle: item?.title,
           market: item?.market,
-          pending: !!process.env.ADMIN_TELEGRAM_CHAT_ID,
+          pending: true,
           metadata: { ...ctx?.metadata, ...(event.command ? { command: event.command } : {}) },
         },
       });
@@ -61,7 +61,7 @@ export class ActivityLogService {
       await this.db.$executeRaw`WITH batch AS (SELECT id FROM activity_inbox ORDER BY created_at,id LIMIT 1000 FOR UPDATE SKIP LOCKED),
         moved AS (DELETE FROM activity_inbox USING batch WHERE activity_inbox.id=batch.id RETURNING activity_inbox.*)
         INSERT INTO seller_activity_log (id,seller_id,seller_display_name,legacy_code,action,source,entity_type,entity_id,entity_title,listing_id,market,changes,metadata,created_at,pending)
-        SELECT id,seller_id,seller_display_name,legacy_code,action,source,entity_type,entity_id,entity_title,listing_id,market,changes,metadata,created_at,${!!process.env.ADMIN_TELEGRAM_CHAT_ID} FROM moved ON CONFLICT (id) DO NOTHING`;
+        SELECT id,seller_id,seller_display_name,legacy_code,action,source,entity_type,entity_id,entity_title,listing_id,market,changes,metadata,created_at,true FROM moved ON CONFLICT (id) DO NOTHING`;
     } catch {
       logger.warn('Не удалось перенести события из очереди аудита');
     }

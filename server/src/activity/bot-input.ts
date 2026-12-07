@@ -16,5 +16,5 @@ export function botInput(
   const safe = operation && /^[a-zA-Z/+_]{1,28}$/.test(operation) ? operation : undefined;
   if (safe) ctx.metadata.command = safe;
   for (const a of accounts)
-    if (!ctx.actor || a.id === ctx.actor) ActivityLogService.log(db, { seller: a.id, kind, command: safe, sellerOnly: true });
+    if (!ctx.actor || a.id === ctx.actor) ActivityLogService.log(db, { seller: a.id, kind, command: safe });
 }

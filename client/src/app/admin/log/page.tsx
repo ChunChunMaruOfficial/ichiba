@@ -51,6 +51,7 @@ const ACTIONS: Record<string, string> = {
   stock_changed: 'Изменил наличие', image_added: 'Добавил фото', image_removed: 'Удалил фото',
   login: 'Вошёл', logout: 'Вышел', bot_connected: 'Подключил бота', bot_disconnected: 'Отключил бота',
   bot_message_received: 'Написал боту', bot_command: 'Команда бота', bot_callback: 'Нажал кнопку бота',
+  user_registered: 'Регистрация пользователя', brand_registered: 'Регистрация бренда',
   buyer_message_replied: 'Ответил покупателю', seller_action: 'Действие продавца',
   listing_created: "Создал вещь",
   listing_edited: "Изменил вещь",

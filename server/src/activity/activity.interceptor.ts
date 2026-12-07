@@ -22,9 +22,9 @@ export class ActivityInterceptor implements NestInterceptor {
             tap((result) => {
               if (host.getClass().name === 'AuthController') {
                 if (result?.user?.id && req.method === 'POST')
-                  ActivityLogService.log(this.db, { seller: result.user.id, kind: 'LOGIN', sellerOnly: true });
+                  ActivityLogService.log(this.db, { seller: result.user.id, kind: 'LOGIN' });
                 if (host.getHandler().name === 'logout' && ctx.actor)
-                  ActivityLogService.log(this.db, { seller: ctx.actor, kind: 'LOGOUT', sellerOnly: true });
+                  ActivityLogService.log(this.db, { seller: ctx.actor, kind: 'LOGOUT' });
               }
             }),
           )

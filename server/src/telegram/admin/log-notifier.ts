@@ -1,18 +1,15 @@
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { Queue, Worker } from 'bullmq';
-import { totals } from '../../activity/commands.js';
-import { adminChat, aggregate, minskDay } from '../../activity/messages.js';
+import { adminChat, formatEvent } from '../../activity/messages.js';
 import { withJobLock } from '../../common/job-lock.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.js';
 import { TelegramError } from '../bot-api.js';
 import { siteUrl } from '../cards.js';
-import { allowlisted, logPrefsOf, ownerUsername, patchTgAdmin, stateOf } from './access.js';
-import { groupOf } from './activity-labels.js';
+import { allowlisted, ownerUsername } from './access.js';
 import { AdminBotService } from './admin-bot.js';
 
-const WINDOW = 45000;
 const NAME = 'ichiba-seller-notices';
 @Injectable()
 export class AdminLogNotifier implements OnApplicationBootstrap, OnModuleDestroy {
@@ -83,68 +80,26 @@ export class AdminLogNotifier implements OnApplicationBootstrap, OnModuleDestroy
     });
     const admin = admins.find((a) => a.tgSessionVersion === a.sessionVersion && ownerUsername(a.tgUsername ?? undefined));
     if (!admin) return;
-    const prefs = logPrefsOf(stateOf(admin.tgAdmin));
-    const settings = await this.db.activitySettings.upsert({ where: { id: chat }, create: { id: chat }, update: {} });
-    const now = new Date();
-    const day = minskDay(now);
     const journal = siteUrl('/admin/log');
     const send = (text: string) => this.bot.call('sendMessage', {
       chat_id: chat, text,
       ...(journal ? { reply_markup: { inline_keyboard: [[{ text: 'Открыть журнал', url: journal }]] } } : {}),
     });
-    if (settings.digest || prefs.mode !== 'instant') {
-      await this.db.sellerActivity.updateMany({ where: { pending: true, at: { lte: now } }, data: { pending: false } });
-      if (prefs.mode === 'off') return;
-      if (settings.digest) {
-        const previous = minskDay(new Date(+now - 86400000));
-        if (now >= new Date(day + 'T09:00:00+03:00') && settings.digestDay !== previous) {
-          await send(await totals(this.db, previous, settings.muted));
-          await this.db.activitySettings.update({ where: { id: chat }, data: { digestDay: previous } });
-        }
-      } else {
-        const from = prefs.digestAt && new Date(prefs.digestAt);
-        if (from && +now - +from < 3600000) return;
-        if (from) {
-          const counts = await this.db.sellerActivity.groupBy({
-            by: ['action'],
-            where: { at: { gt: from, lte: now }, userId: { notIn: settings.muted } },
-            _count: true,
-          });
-          const n = counts.filter((g) => !prefs.off.includes(groupOf(g.action))).reduce((sum, g) => sum + g._count, 0);
-          if (n) await send('📜 Журнал за час · событий: ' + n);
-        }
-        await patchTgAdmin(this.db, admin.id, 'log', { digestAt: now.toISOString() }, true);
-      }
-      return;
-    }
-    const first = await this.db.sellerActivity.findFirst({
-      where: { pending: true, at: { lte: new Date(+now - WINDOW) } },
-      orderBy: [{ at: 'asc' }, { id: 'asc' }],
-    });
-    if (!first) return;
     const rows = await this.db.sellerActivity.findMany({
-      where: {
-        pending: true,
-        userId: first.userId,
-        kind: first.kind,
-        source: first.source,
-        at: { gte: first.at, lte: new Date(+first.at + WINDOW) },
-      },
+      where: { pending: true },
       orderBy: [{ at: 'asc' }, { id: 'asc' }],
+      take: 8,
     });
-    if (
-      rows.length &&
-      !settings.muted.includes(first.userId) &&
-      (!settings.filter.length || settings.filter.includes(first.kind)) &&
-      !prefs.off.includes(groupOf(first.action))
-    ) {
-      await send(aggregate(rows));
+    let text = '';
+    const ids: string[] = [];
+    for (const row of rows) {
+      const line = formatEvent(row);
+      if (text.length + line.length + 2 > 4000) break;
+      text += (text ? '\n\n' : '') + line;
+      ids.push(row.id);
     }
-    // A concurrent insert in the same window still has its own pending flag.
-    for (let i = 0; i < rows.length; i += 1000)
-      await this.db.sellerActivity.updateMany({
-        where: { id: { in: rows.slice(i, i + 1000).map((r) => r.id) } },
-        data: { pending: false },
-      });
+    if (!ids.length) return;
+    await send(text);
+    await this.db.sellerActivity.updateMany({ where: { id: { in: ids } }, data: { pending: false } });
   }
 }

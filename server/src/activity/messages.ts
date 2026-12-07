@@ -87,8 +87,8 @@ export function formatEvent(r: NoticeRow) {
   // Plain Telegram text: HTML and Markdown metacharacters are literal.
   const action =
     r.source === 'system'
-      ? 'Магазин ' + seller + ' · ' + (systemLabels[r.kind] ?? words.join(' '))
-      : 'Продавец ' + seller + ' ' + words.join(' ');
+      ? 'Аккаунт ' + seller + ' · ' + (systemLabels[r.kind] ?? words.join(' '))
+      : 'Пользователь ' + seller + ' ' + words.join(' ');
   return (
     icon +
     ' ' +
