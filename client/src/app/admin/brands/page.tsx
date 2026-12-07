@@ -61,6 +61,7 @@ export default function AdminBrandsPage() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Заявки брендов и продавцов</h1>
+        <Link className="rounded-xl border border-line px-4 py-2" href="/admin/brands/activity">Активность брендов →</Link>
         <div className="flex flex-wrap gap-2">
           {TABS.map(([k, l]) => (
             <Chip key={k} active={tab === k} onClick={() => setTab(k)}>

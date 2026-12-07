@@ -1,9 +1,13 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
-import type { Prisma } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { AdminGuard } from '../moderation/moderation.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 /** The admin «Журнал» (activity.ts writes it). A file of its own: services import activity.ts, and the guard's module imports them. */
+import { actionLabel } from '../telegram/admin/activity-labels.js';
+import { z } from 'zod';
+import { ZodPipe } from '../common/zod.js';
+
 const PAGE = 50;
 
 @Controller('admin')
@@ -15,6 +19,29 @@ export class AdminActivityController {
    * The log, newest first: by section (brands / resale), by kind of action, by seller nickname, by period (`from`,
    * `to` as YYYY-MM-DD, inclusive) and by one item. `summary` counts what the same filters select on every page.
    */
+  @Get('brand-activity')
+  async brands(
+    @Query('order', new ZodPipe(z.enum(['recent','quiet']).default('recent'))) order: string,
+    @Query('page', new ZodPipe(z.coerce.number().int().min(1).max(100000).default(1))) page: number,
+  ) {
+    const sort = order === 'quiet' ? Prisma.sql`ASC NULLS FIRST` : Prisma.sql`DESC NULLS LAST`;
+    const rows = await this.prisma.$queryRaw<{
+      id:string; username:string; name:string; at:Date|null; code:string|null; title:string|null;
+    }[]>`
+      SELECT u.id,u.username,coalesce(nullif(u."brandName",''),u.username) AS name,
+             e.created_at AS at,e.legacy_code AS code,e.entity_title AS title
+      FROM "User" u
+      LEFT JOIN LATERAL (
+        SELECT created_at,legacy_code,entity_title FROM seller_activity_log
+        WHERE seller_id=u.id AND source IN ('web','api','bot')
+        ORDER BY created_at DESC,id DESC LIMIT 1
+      ) e ON true
+      WHERE u."brandVerifiedAt" IS NOT NULL AND u."deletedAt" IS NULL
+      ORDER BY e.created_at ${sort},u.username,u.id LIMIT 11 OFFSET ${(page-1)*10}`;
+    return { hasMore: rows.length > 10, items: rows.slice(0,10).map(({code,...row}) =>
+      ({...row, action: code ? actionLabel(code) : null})) };
+  }
+
   @Get('activity')
   async list(
     @Query('page') page = '1',

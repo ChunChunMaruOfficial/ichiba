@@ -50,11 +50,28 @@ function card(x: Application) {
 }
 
 export const brandRoutes: Routes = {
+  async 'brands.activity'({ api, p }) {
+    const order = p.order === 'quiet' ? 'quiet' : 'recent';
+    const page = Math.max(1,int(p.page));
+    const { items, hasMore } = await api<{ items:{name:string;username:string;at:string|null;action:string|null}[]; hasMore:boolean }>(
+      'GET', `/admin/brand-activity?order=${order}&page=${page}`);
+    const lines = items.map(b => a(clip(b.name,55), '/u/'+encodeURIComponent(b.username)) + ' · ' +
+      (b.at ? dt(b.at) + ' · ' + h(b.action ?? '') : 'Нет действий в журнале'));
+    const route = 'brands.activity';
+    const nav: Btn[] = [];
+    if (page > 1) nav.push(btn('← Назад',route,{order,page:page-1}));
+    if (hasMore) nav.push(btn('Дальше →',route,{order,page:page+1}));
+    return screen(['<b>Активность брендов</b>',order === 'recent' ? 'Сначала недавно активные' : 'Сначала давно без действий',...lines].join('\n') +
+      (items.length ? '' : '\nБрендов на странице нет'), [
+      [btn('Недавно активные',route,{order:'recent'}),btn('Давно без действий',route,{order:'quiet'})],
+      ...(nav.length ? [nav] : []),[btn('Обновить',route,{order,page}),menu()],
+    ]);
+  },
   async brands({ api, p }) {
     const tab = TABS.some(([t]) => t === p.tab) ? str(p.tab) : 'PENDING';
     const { items } = await api<{ items: Application[] }>('GET', `/admin/brand-applications?status=${tab}`);
     const i = Math.min(int(p.i), Math.max(0, items.length - 1));
-    const rows: Btn[][] = [...tabs(TABS, tab, 'brands')];
+    const rows: Btn[][] = [[btn('Активность брендов','brands.activity')], ...tabs(TABS, tab, 'brands')];
     if (!items.length) return screen(`🏮 <b>Бренды</b>\n\n${tab === 'PENDING' ? 'Новых анкет нет ✨' : 'Пусто'}`, [...rows, [menu()]]);
     const x = items[i];
     const P = { id: x.id, tab, i, kind: x.kind, userId: x.user.id };
