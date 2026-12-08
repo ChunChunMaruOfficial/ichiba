@@ -8,7 +8,8 @@ import { useEffect, useRef, useState } from "react";
 import { reportZoom, useImpression } from "@/lib/engagement";
 import { useFavorite } from "@/lib/hooks";
 import { usePinchZoom } from "@/lib/pinch-zoom";
-import { conditionLabel, formatPrice, PRICE_ON_REQUEST, shownSize } from "@/lib/labels";
+import { conditionLabel, shownSize, PRICE_ON_REQUEST } from "@/lib/labels";
+import { useMoney } from "@/lib/money";
 import type { Card } from "@/lib/types";
 import { itemHref } from "@/lib/item-path";
 import { AuctionTimer, auctionPrice } from "./auction";
@@ -149,12 +150,12 @@ function CardSeal({ card, stuck }: { card: Card; stuck?: boolean }) {
 }
 
 /** Price on a paper tag tied on with a cinnabar thread (値札); a price cut shows the new price in cinnabar and the old one struck. */
-function PriceTag({ price, previous, className }: { price: string; previous?: number | null; className?: string }) {
+function PriceTag({ price, previous, className }: { price: string; previous?: string | null; className?: string }) {
   return (
     <span className={clsx("pl-1.5 drop-shadow-[0_2px_5px_rgb(0_0_0/0.28)]", className)}>
       <Nefuda className="tabular text-[15px] font-bold leading-6">
         <span className={previous ? "text-shu" : undefined}>{price}</span>
-        {/* 85 %, not lower: the struck price stays 5.3:1 on the kraft tag (70 % read 3.7:1, under WCAG AA). */}
+        {/* Старая цена — с валютой (как у новой): «1 200 BYN» или «$85»; struck keeps 5.3:1 on the kraft tag. */}
         {previous && <s className="ml-1.5 text-xs font-medium opacity-85">{previous}</s>}
       </Nefuda>
     </span>
@@ -190,6 +191,8 @@ function CardMarks({ card, discount, sealsBelow }: { card: Card; discount: numbe
  */
 export function ItemCard({ card, source = "search", eager, uniform }: { card: Card; source?: "feed" | "search" | "wardrobe"; eager?: boolean; uniform?: number }) {
   const minimal = usePrefs().prefs.cardStyle === "minimal";
+  // Цена в валюте посетителя (настройки); курс не пришёл — в BYN (lib/money.ts).
+  const money = useMoney();
   // One reference price per card: the higher of the shop's own price (originalPrice) and the price before a cut on
   // ichiba (previousPrice). The struck number and the «−N%» mark both come from it: a card used to strike 65 and say
   // −31%, counted from 84.
@@ -198,7 +201,8 @@ export function ItemCard({ card, source = "search", eager, uniform }: { card: Ca
   const discount = reference ? Math.round((1 - card.price! / reference) * 100) : 0;
   // A price left open is a quiet line, never the paper tag: «Цена по запросу» was the loudest thing on the card.
   const negotiable = !card.auction && !!card.priceNegotiable;
-  const price = card.auction ? auctionPrice(card.auction) : negotiable ? PRICE_ON_REQUEST : card.price == null ? "Без цены" : formatPrice(card.price);
+  const price = card.auction ? auctionPrice(card.auction, money) : negotiable ? PRICE_ON_REQUEST : card.price == null ? "Без цены" : money.format(card.price);
+  const referenceShown = reference != null ? money.format(reference) : null;
   const size = shownSize(card.size);
   const { me } = useSession();
   // One's own items (drafts included) can't be liked, and only live items have «Похожие».
@@ -215,7 +219,7 @@ export function ItemCard({ card, source = "search", eager, uniform }: { card: Ca
         {/* relative: the tag and marks sit on the photo, not on the photo + caption below it (phones). */}
         <Link href={itemHref(card)} className="relative block overflow-hidden rounded-[18px]">
           <ItemPhoto card={card} eager={eager} uniform={uniform} onZoom={onZoom} className="rounded-[18px] transition-transform duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:scale-[1.03]" />
-          {!negotiable && <PriceTag price={price} previous={reference} className="absolute bottom-2.5 left-0 transition-opacity md:group-hover:opacity-0 md:[@media(hover:none)]:opacity-0" />}
+          {!negotiable && <PriceTag price={price} previous={referenceShown} className="absolute bottom-2.5 left-0 transition-opacity md:group-hover:opacity-0 md:[@media(hover:none)]:opacity-0" />}
           <span className="transition-opacity md:group-hover:opacity-0 md:[@media(hover:none)]:opacity-0">
             <CardMarks card={card} discount={discount} />
           </span>
@@ -234,7 +238,7 @@ export function ItemCard({ card, source = "search", eager, uniform }: { card: Ca
           ) : (
             <p className="tabular mt-0.5 text-lg font-bold">
               <span className={reference ? "text-shu" : undefined}>{price}</span>
-              {reference && <s className="ml-2 text-sm font-normal text-muted">{reference}</s>}
+              {reference && <s className="ml-2 text-sm font-normal text-muted">{referenceShown}</s>}
             </p>
           )}
           <p className="truncate text-xs text-ink-2">
@@ -286,7 +290,7 @@ export function ItemCard({ card, source = "search", eager, uniform }: { card: Ca
           <div className={clsx("px-0.5", hasSeal(card) && "pr-10")}>
             <p className="tabular text-[15px] font-bold">
               {negotiable ? <span className="text-sm font-medium text-ink-2">{price}</span> : <span className={reference ? "text-shu" : undefined}>{price}</span>}
-              {reference && <s className="ml-1.5 text-sm font-normal text-muted">{reference}</s>}
+              {reference && <s className="ml-1.5 text-sm font-normal text-muted">{referenceShown}</s>}
               {size && <span className="ml-2 text-sm font-normal text-ink-2">{size}</span>}
             </p>
             <p className="truncate text-sm">{card.title}</p>

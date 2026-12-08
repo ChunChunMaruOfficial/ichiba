@@ -12,7 +12,8 @@ import { Button, ButtonLink, Chip, EmptyState, ErrorState, Skeleton } from "@/co
 import { AuctionTimer } from "@/components/auction";
 import { Badge } from "@/components/ui";
 import { useMorePages } from "@/lib/hooks";
-import { formatPrice } from "@/lib/labels";
+import { } from "@/lib/labels";
+import { useMoney } from "@/lib/money";
 import type { AuctionView, Card, Deal, Offer } from "@/lib/types";
 
 type Filter = "active" | "offers" | "bids" | "completed" | "cancelled";
@@ -38,6 +39,7 @@ export default function PurchasesPage() {
  * a tap narrows the list, a second tap on the same chip shows everything again.
  */
 function Purchases() {
+  const money = useMoney();
   const router = useRouter();
   const params = useSearchParams();
   const filter = (FILTERS.find(([k]) => k === params.get("tab"))?.[0] ?? null) as Filter | null;
@@ -110,6 +112,7 @@ function Purchases() {
 
 /** One auction I bid on: my position and what to do next. */
 function BidRow({ listing, auction: a }: { listing: Card; auction: AuctionView }) {
+  const money = useMoney();
   const router = useRouter();
   const state =
     a.status === "ACTIVE"
@@ -141,10 +144,10 @@ function BidRow({ listing, auction: a }: { listing: Card; auction: AuctionView }
         </div>
         <p className="truncate font-medium">{listing.title}</p>
         <p className="text-sm text-ink-2">
-          Текущая ставка <b className="tabular text-ink">{formatPrice(a.currentBid)}</b> · ваша {formatPrice(a.myMaxBid)}
+          Текущая ставка <b className="tabular text-ink">{money.format(a.currentBid)}</b> · ваша {money.format(a.myMaxBid)}
         </p>
         {a.winnerIsMe && a.requestId && <span className="text-sm font-semibold underline underline-offset-4">Выбрать способ получения</span>}
-        {a.status === "ACTIVE" && !a.leaderIsMe && <span className="text-sm font-semibold underline underline-offset-4">Перебить — от {formatPrice(a.minBid)}</span>}
+        {a.status === "ACTIVE" && !a.leaderIsMe && <span className="text-sm font-semibold underline underline-offset-4">Перебить — от {money.format(a.minBid)}</span>}
       </div>
     </article>
   );

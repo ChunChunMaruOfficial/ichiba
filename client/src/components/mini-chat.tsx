@@ -7,7 +7,8 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import { api, ApiError } from "@/lib/api";
-import { formatPrice } from "@/lib/labels";
+import { } from "@/lib/labels";
+import { useMoney } from "@/lib/money";
 import { usePresence } from "@/lib/presence";
 import type { ChatMessage, ThreadSummary } from "@/lib/types";
 import { previewOf } from "./chat/composer";
@@ -123,6 +124,7 @@ export function MiniChat() {
 }
 
 function MiniChatCard({ id, closing, onClose }: { id: string; closing: boolean; onClose: (lastStamp?: string) => void }) {
+  const money = useMoney();
   const toast = useToast();
   const { refresh } = useSession();
   const { data, mutate } = useSWR<{ thread: ThreadSummary; messages: ChatMessage[] }>(`/threads/${id}`);
@@ -276,7 +278,7 @@ function MiniChatCard({ id, closing, onClose }: { id: string; closing: boolean; 
             {t.listing.cover && <img src={t.listing.cover.urls.s} alt="" width={40} height={50} className="size-full object-contain" />}
           </span>
           <span className="min-w-0 flex-1 truncate text-sm">{t.listing.title}</span>
-          <span className="hang-tag shrink-0 text-xs">{formatPrice(t.listing.price)}</span>
+          <span className="hang-tag shrink-0 text-xs">{money.format(t.listing.price)}</span>
         </Link>
       )}
 

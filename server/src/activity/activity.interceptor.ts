@@ -12,7 +12,6 @@ export class ActivityInterceptor implements NestInterceptor {
     const ctx = httpContext(req);
     const route = String(req.route?.path ?? '');
     // Nest route template only. It never contains query strings or user input.
-    ctx.metadata.operation = host.getClass().name + '.' + host.getHandler().name;
     if (route.startsWith('/admin/') || host.getClass().name.startsWith('Admin')) ctx.source = 'system';
     return new Observable((observer) =>
       activityContext.run(ctx, () =>

@@ -4,7 +4,8 @@ import clsx from "clsx";
 import Link from "next/link";
 import { useState } from "react";
 import { api, ApiError } from "@/lib/api";
-import { formatPrice, timeAgo } from "@/lib/labels";
+import { timeAgo } from "@/lib/labels";
+import { useMoney } from "@/lib/money";
 import type { Deal } from "@/lib/types";
 import { useSession } from "./session";
 import { useToast } from "./toast";
@@ -166,6 +167,7 @@ export function DealActions({ deal, onChange, compact }: { deal: Deal; onChange:
  * The whole card opens the conversation, where the deal's status and actions live.
  */
 export function DealCard({ deal, onChange, plain }: { deal: Deal; onChange: (d: Deal) => void; plain?: boolean }) {
+  const money = useMoney();
   const item = deal.items[0];
   // A real link (the title) rather than a clickable <article role="link"> wrapping buttons: links and buttons can't
   // be nested for assistive tech. Its ::after covers the card, so a click anywhere still opens the conversation;
@@ -201,11 +203,11 @@ export function DealCard({ deal, onChange, plain }: { deal: Deal; onChange: (d: 
         <p className="text-sm text-ink-2">
           {deal.role === "seller" ? (
             <>
-              @{deal.counterpart.username} хочет купить за <b className="tabular text-ink">{formatPrice(deal.priceTotal)}</b>
+              @{deal.counterpart.username} хочет купить за <b className="tabular text-ink">{money.format(deal.priceTotal)}</b>
             </>
           ) : (
             <>
-              <b className="tabular text-ink">{formatPrice(deal.priceTotal)}</b> · @{deal.counterpart.username}
+              <b className="tabular text-ink">{money.format(deal.priceTotal)}</b> · @{deal.counterpart.username}
             </>
           )}
         </p>

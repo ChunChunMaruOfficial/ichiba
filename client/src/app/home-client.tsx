@@ -5,13 +5,13 @@ import { Suspense, useCallback, useEffect, useLayoutEffect, useState } from "rea
 import useSWR from "swr";
 import { FeedShell } from "@/components/feed-shell";
 import { Masonry, MasonrySkeleton } from "@/components/masonry";
-import { CategoryTiles, SectionHeader, WardrobeCards } from "@/components/sections";
+import { SectionHeader, WardrobeCards } from "@/components/sections";
 import { useSession } from "@/components/session";
 import { Noren } from "@/components/shop/noren";
 import { DragRow } from "@/components/drag-row";
 import { PhotoResults, SearchResults, SwipeDeck } from "@/components/search-results-lazy";
 import { SearchChips, SearchSort, useSearching } from "@/components/search-view";
-import { ButtonLink, Chip, EmptyState, ErrorState, Spinner } from "@/components/ui";
+import { ButtonLink, EmptyState, ErrorState, Spinner } from "@/components/ui";
 import { useInfiniteCards, useSentinel } from "@/lib/hooks";
 import { HOME_REFRESH } from "@/lib/glide";
 import { FIRST_SCREEN, homeChip, homeFeedKey } from "@/lib/home-feed";
@@ -26,7 +26,9 @@ interface HomeData {
   forYouAvailable: boolean;
 }
 
-// The home feed is the brands' showcase; auctions and «До 50 BYN» belong to the second-hand market (/resale).
+// The home feed is the brands' showcase; ordering lives in the search's sort menu («Для вас» first).
+// The old chips (Для вас / Новое / Популярное) are gone: the feed itself starts with «Для вас» for
+// whoever it can personalize (lib/home-feed.ts), and categories live in the catalog menu.
 const CHIPS = [
   ["for_you", "Для вас"],
   ["new", "Новое"],
@@ -40,7 +42,7 @@ function HomeFeed() {
   // The cookie goes with the request, so /home needn't wait for /auth/me: one round trip less before the first photo.
   const home = useSWR<HomeData>("/home");
   const forYou = !!home.data?.forYouAvailable;
-  // Default chip: «Для вас» for returning users, «Новое» for new ones (frame 06).
+  // Default order: «Для вас» for returning users, «Новое» for new ones (frame 06).
   const chip = homeChip(params.get("chip"), forYou);
   // A search in the address (components/search-view.tsx) takes the feed's place; a search by photo the whole page.
   const searching = useSearching();
@@ -62,12 +64,10 @@ function HomeFeed() {
     return () => window.removeEventListener(HOME_REFRESH, onRefresh);
   }, [reloadHome, setSize]);
 
-  const setChip = (c: string) => router.replace(c === (forYou ? "for_you" : "new") ? "/" : `/?chip=${c}`, { scroll: false });
   const isDefaultChip = !CHIPS.some(([key]) => key === params.get("chip"));
   const smallCatalog = (home.data?.totalVisible ?? 0) < 8;
   const [first, rest] = [feed.items.slice(0, FIRST_SCREEN), feed.items.slice(FIRST_SCREEN)];
 
-  const chips = CHIPS.filter(([key]) => key !== "for_you" || (me && forYou));
   // «Свайп» mode (decision D2): one item at a time, right = ♡, left = не моё.
   const setMode = (mode: "feed" | "swipe") => router.replace(mode === "swipe" ? "/?mode=swipe" : "/", { scroll: false });
   // Nothing left to swipe: the switch disappears and only the feed stays.
@@ -96,9 +96,10 @@ function HomeFeed() {
     <div className="mx-auto max-w-[1440px] px-4 md:px-6">
       {/* Discovery bar */}
       <div className="under-header z-30 -mx-4 px-4 pb-3 pt-4 md:-mx-6 md:px-6">
-        {/* One row that scrolls as a whole on phones: the mode switch travels with the chips. */}
+        {/* One row that scrolls as a whole on phones: filters at the very left, the mode switch travels with them. */}
         <div className="flex items-center gap-3">
         <DragRow viewportClassName="-my-2 -ml-4 min-w-0 flex-1 md:-ml-6" className="items-center gap-3 px-4 py-2 md:px-6">
+          {!swipeMode && <SearchChips />}
           {!noSwipe && !searching && (
           <div role="radiogroup" aria-label="Режим просмотра" className="flex shrink-0 rounded-full bg-surface p-0.5 text-sm shadow-[inset_0_0_0_1px_var(--line-strong)]">
             {(
@@ -118,16 +119,6 @@ function HomeFeed() {
               </button>
             ))}
           </div>
-          )}
-          {!swipeMode && (
-            <div className="flex shrink-0 gap-2">
-              {chips.map(([key, label]) => (
-                <Chip key={key} active={!searching && chip === key} onClick={() => setChip(key)}>
-                  {label}
-                </Chip>
-              ))}
-              <SearchChips />
-            </div>
           )}
         </DragRow>
         {/* The sorting of a search, pinned at the right end of the row. */}
@@ -161,14 +152,8 @@ function HomeFeed() {
             <ButtonLink href="/sell" variant="shu">Продать вещь</ButtonLink>
           </EmptyState>
         ) : (
-          <EmptyState title="В этой категории пока ничего нет" hint="Посмотрите другие разделы">
-            {CHIPS.filter(([k]) => k !== chip && k !== "for_you")
-              .slice(0, 3)
-              .map(([k, l]) => (
-                <Chip key={k} onClick={() => setChip(k)}>
-                  {l}
-                </Chip>
-              ))}
+          <EmptyState title="Здесь пока ничего нет" hint="Посмотрите каталог или уберите часть фильтров">
+            <ButtonLink href="/c" variant="secondary">Открыть каталог</ButtonLink>
           </EmptyState>
         )
       ) : (
@@ -191,12 +176,7 @@ function HomeFeed() {
                   />
                 </section>
               )}
-              {home.data.categories.length > 0 && (
-                <section className="reveal">
-                  <SectionHeader kanji="市場" title="Категории" />
-                  <CategoryTiles categories={home.data.categories} />
-                </section>
-              )}
+              {/* Плитки категорий убраны: краткие пути к категориям живут в «Каталоге» (шапка). */}
             </div>
           )}
 

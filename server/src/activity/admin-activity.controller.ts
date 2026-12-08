@@ -1,6 +1,7 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import { AdminGuard } from '../moderation/moderation.js';
+import { describeOperation } from './messages.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 /** The admin «Журнал» (activity.ts writes it). A file of its own: services import activity.ts, and the guard's module imports them. */
@@ -94,12 +95,21 @@ export class AdminActivityController {
         const u = user.get(r.userId);
         const diff = r.changes as Record<string,{old:unknown;new:unknown}>;
         const price = diff.price;
+        const meta = r.metadata as Record<string, unknown> | null;
+        // Старые строки без своего вида действия: показываем расшифрованную операцию вместо сырого кода.
+        const detail =
+          r.detail ??
+          (price
+            ? `${price.old ?? '—'} → ${price.new ?? '—'} BYN`
+            : r.kind === 'SELLER_ACTION' && typeof meta?.operation === 'string'
+              ? describeOperation(meta.operation)
+              : Object.keys(diff).join(', ') || null);
         const l = r.listingId ? listing.get(r.listingId) : undefined;
         return {
           id: r.id,
           at: r.at,
           action: r.action,
-          detail: r.detail ?? (price ? `${price.old ?? '—'} → ${price.new ?? '—'} BYN` : Object.keys(diff).join(', ') || null),
+          detail,
           changes: r.changes, source: r.source, entityType: r.entityType, entityId: r.entityId,
           market: r.market === 'CATALOG' ? 'brands' : r.market === 'RESALE' ? 'resale' : null,
           seller: r.sellerDisplayName || u ? { username: u?.username ?? r.userId, displayName: r.sellerDisplayName ?? undefined, brand: u?.brandVerifiedAt ? (u.brandName ?? true) : null } : null,

@@ -30,7 +30,8 @@ import {
 import { useToast } from "@/components/toast";
 import { Button, EmptyState, ErrorState, IconChevronLeft, IconX, Modal, Skeleton, Spinner } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { formatPrice } from "@/lib/labels";
+import { } from "@/lib/labels";
+import { useMoney } from "@/lib/money";
 import type { ChatLocation, ChatMedia, ChatMessage, ChatPin, ChatQuote, ChatReaction, Deal, ThreadSummary } from "@/lib/types";
 
 /** Deal states in which contacts in chat go through (the same list as the server's). */
@@ -132,6 +133,7 @@ interface Job {
 }
 
 function Thread({ id }: { id: string }) {
+  const money = useMoney();
   const { refresh, realtime } = useSession();
   // Without a live channel (e.g. no Pusher keys on Vercel) the open thread polls every 5 s.
   const { data, error, mutate } = useSWR<ThreadData>(`/threads/${encodeURIComponent(id)}`, { refreshInterval: realtime === "live" ? 0 : 5000 });
@@ -718,7 +720,7 @@ function Thread({ id }: { id: string }) {
                 <span className="text-shu">печатает…</span>
               ) : (
                 <>
-                  {t.listing.title} · <span className="tabular">{formatPrice(t.listing.price)}</span>
+                  {t.listing.title} · <span className="tabular">{money.format(t.listing.price)}</span>
                 </>
               )}
             </p>

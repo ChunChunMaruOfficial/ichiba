@@ -11,7 +11,8 @@ import { OfferCard } from "@/components/offer";
 import { RequireAuth } from "@/components/require-auth";
 import { Button, ButtonLink, Chip, EmptyState, ErrorState, Skeleton } from "@/components/ui";
 import { useMorePages } from "@/lib/hooks";
-import { formatPrice, plural } from "@/lib/labels";
+import { plural } from "@/lib/labels";
+import { useMoney } from "@/lib/money";
 import type { Deal, Offer } from "@/lib/types";
 
 type Tab = "action" | "deals" | "sold";
@@ -44,6 +45,7 @@ export default function SalesPage() {
 }
 
 function Sales() {
+  const money = useMoney();
   const router = useRouter();
   const params = useSearchParams();
   // Chips are filters: none on at first (every deal), a second tap on the same chip shows everything again.
@@ -93,7 +95,7 @@ function Sales() {
         </ButtonLink>
       </div>
 
-      {tab === "sold" && data?.soldTotal != null && data.items.length > 0 && <p className="mt-4 text-ink-2">Продано на <b className="tabular text-ink">{formatPrice(data.soldTotal)}</b></p>}
+      {tab === "sold" && data?.soldTotal != null && data.items.length > 0 && <p className="mt-4 text-ink-2">Продано на <b className="tabular text-ink">{money.format(data.soldTotal)}</b></p>}
 
       <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2 [&>*]:min-w-0 lg:[&>*:only-child]:col-span-2">
         {error ? (

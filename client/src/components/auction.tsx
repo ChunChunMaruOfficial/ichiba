@@ -7,7 +7,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useCountdown } from "@/lib/countdown";
-import { formatPrice, plural, timeAgo } from "@/lib/labels";
+import { plural, timeAgo } from "@/lib/labels";
+import { formatByn, useMoney, type Money } from "@/lib/money";
 import type { AuctionView, Card } from "@/lib/types";
 import { useSession } from "./session";
 import { useToast } from "./toast";
@@ -25,13 +26,17 @@ export function AuctionTimer({ endsAt, className }: { endsAt: string; className?
 }
 
 /** Price label for an auction card: current bid or the start price. */
-export const auctionPrice = (a: NonNullable<Card["auction"]>) => (a.currentBid != null ? `Ставка ${formatPrice(a.currentBid)}` : `Старт ${formatPrice(a.startPrice)}`);
+export const auctionPrice = (a: NonNullable<Card["auction"]>, money?: Money) => {
+  const f = money?.format ?? formatByn;
+  return a.currentBid != null ? `Ставка ${f(a.currentBid)}` : `Старт ${f(a.startPrice)}`;
+};
 
 /**
  * Bidding panel on the product page (decision D16): current bid, live countdown, min next bid,
  * quick steps, bid history. Bidding is personal, so guests are asked to sign in.
  */
 export function AuctionPanel({ auction: a, listingId, title, isOwner, onChange }: { auction: AuctionView; listingId: string; title: string; isOwner: boolean; onChange: (a: AuctionView) => void }) {
+  const money = useMoney();
   const { requireAuth, refresh } = useSession();
   const router = useRouter();
   const toast = useToast();
@@ -106,7 +111,7 @@ export function AuctionPanel({ auction: a, listingId, title, isOwner, onChange }
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-sm text-muted">{a.currentBid != null ? "Текущая ставка" : "Стартовая цена"}</p>
-          <p className="tabular text-3xl font-semibold">{formatPrice(a.currentBid ?? a.startPrice)}</p>
+          <p className="tabular text-3xl font-semibold">{money.format(a.currentBid ?? a.startPrice)}</p>
           <p className="text-sm text-ink-2">
             {a.bidsCount ? `${a.bidsCount} ${plural(a.bidsCount, "ставка", "ставки", "ставок")} · ${a.bidders} ${plural(a.bidders, "участник", "участника", "участников")}` : "Ставок пока нет"}
           </p>
@@ -123,7 +128,7 @@ export function AuctionPanel({ auction: a, listingId, title, isOwner, onChange }
           !isOwner ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-accent-soft px-4 py-3">
               <div>
-                <p className="font-semibold">Купить сейчас — {formatPrice(a.buyNowPrice)}</p>
+                <p className="font-semibold">Купить сейчас — {money.format(a.buyNowPrice)}</p>
                 <p className="text-xs text-ink-2">Без торга: аукцион закончится, вещь сразу ваша</p>
               </div>
               <Button loading={buying} onClick={buyNow}>
@@ -131,7 +136,7 @@ export function AuctionPanel({ auction: a, listingId, title, isOwner, onChange }
               </Button>
             </div>
           ) : (
-            <p className="text-sm text-ink-2">«Купить сейчас» за {formatPrice(a.buyNowPrice)} доступна, пока ставка ниже {Math.ceil(a.buyNowPrice * 0.75)} BYN</p>
+            <p className="text-sm text-ink-2">«Купить сейчас» за {money.format(a.buyNowPrice)} доступна, пока ставка ниже {money.format(Math.ceil(a.buyNowPrice * 0.75))}</p>
           )
         ) : (
           <p className="text-sm text-muted">«Купить сейчас» больше недоступна — торги подошли к цене выкупа</p>
@@ -141,7 +146,7 @@ export function AuctionPanel({ auction: a, listingId, title, isOwner, onChange }
       {a.reserveSet && (
         <p className="text-sm">
           {a.reserveMet ? <Badge tone="ok">Резерв достигнут</Badge> : <Badge tone="warn">Резервная цена не достигнута</Badge>}
-          {isOwner && a.reservePrice != null && <span className="ml-2 text-muted">ваш резерв — {formatPrice(a.reservePrice)}</span>}
+          {isOwner && a.reservePrice != null && <span className="ml-2 text-muted">ваш резерв — {money.format(a.reservePrice)}</span>}
         </p>
       )}
 
@@ -151,8 +156,8 @@ export function AuctionPanel({ auction: a, listingId, title, isOwner, onChange }
           {a.leaderIsMe ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-ok-soft px-4 py-2.5 text-sm text-ok">
               <span>
-                Вы лидируете со ставкой {formatPrice(a.currentBid)}
-                {a.myAutoMax != null && ` · автоставка до ${formatPrice(a.myAutoMax)}`}
+                Вы лидируете со ставкой {money.format(a.currentBid)}
+                {a.myAutoMax != null && ` · автоставка до ${money.format(a.myAutoMax)}`}
               </span>
               {a.myAutoMax != null && (
                 <button type="button" className="font-medium underline underline-offset-4" onClick={cancelAuto}>
@@ -161,7 +166,7 @@ export function AuctionPanel({ auction: a, listingId, title, isOwner, onChange }
               )}
             </div>
           ) : a.myMaxBid != null ? (
-            <p className="rounded-xl bg-warn-soft px-4 py-2.5 text-sm text-warn">Вашу ставку {formatPrice(a.myMaxBid)} перебили</p>
+            <p className="rounded-xl bg-warn-soft px-4 py-2.5 text-sm text-warn">Вашу ставку {money.format(a.myMaxBid)} перебили</p>
           ) : null}
 
           <form
@@ -187,7 +192,7 @@ export function AuctionPanel({ auction: a, listingId, title, isOwner, onChange }
               </div>
             )}
             <label htmlFor="bid-amount" className="text-sm font-medium">
-              {effectiveMode === "auto" ? (a.leaderIsMe ? `${a.myAutoMax != null ? "Новый лимит" : "Включить автоставку"} — от ${formatPrice(autoFloor)}` : `Максимум, который готовы заплатить — от ${formatPrice(autoFloor)}`) : `Ваша ставка — от ${formatPrice(a.minBid)}`}
+              {effectiveMode === "auto" ? (a.leaderIsMe ? `${a.myAutoMax != null ? "Новый лимит" : "Включить автоставку"} — от ${money.format(autoFloor)}` : `Максимум, который готовы заплатить — от ${money.format(autoFloor)}`) : `Ваша ставка — от ${money.format(a.minBid)}`}
             </label>
             <div className="flex gap-2">
               <Input caption={effectiveMode === "auto" ? "Лимит, BYN" : "Ставка, BYN"}
@@ -230,7 +235,7 @@ export function AuctionPanel({ auction: a, listingId, title, isOwner, onChange }
       {/* Ended states */}
       {!active && a.status === "SOLD" && (a.winnerIsMe ? (
         <div className="rounded-xl bg-ok-soft px-4 py-3 text-sm text-ok">
-          {a.boughtOut ? "Вы выкупили вещь" : "Вы выиграли"} за {formatPrice(a.currentBid)}.{" "}
+          {a.boughtOut ? "Вы выкупили вещь" : "Вы выиграли"} за {money.format(a.currentBid)}.{" "}
           {a.requestId && (
             <Link href={`/buy/${listingId}?request=${a.requestId}`} className="font-semibold underline">
               Выбрать способ получения
@@ -285,7 +290,7 @@ export function AuctionPanel({ auction: a, listingId, title, isOwner, onChange }
                   <span className="text-xs text-muted" suppressHydrationWarning>
                     {timeAgo(b.at)}
                   </span>
-                  <span className="tabular">{formatPrice(b.amount)}</span>
+                  <span className="tabular">{money.format(b.amount)}</span>
                 </span>
               </li>
             ))}

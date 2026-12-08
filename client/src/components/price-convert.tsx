@@ -2,28 +2,23 @@
 
 import clsx from "clsx";
 import { useEffect, useRef, useState } from "react";
-import useSWR from "swr";
-
-interface Rates {
-  perByn: { USD: number; EUR: number; RUB: number };
-}
-
-const fmt = (v: number, cur: "USD" | "EUR" | "RUB") => {
-  // Roubles in tens, the others whole above 10 and with one decimal below.
-  const n = cur === "RUB" ? Math.round(v / 10) * 10 : v >= 10 ? Math.round(v) : Math.round(v * 10) / 10;
-  const num = n.toLocaleString("ru-RU");
-  return cur === "USD" ? `$${num}` : cur === "EUR" ? `€${num}` : `${num} ₽`;
-};
+import { usePrefs } from "@/lib/prefs";
+import { CURRENCIES, isCurrency } from "@/lib/money-catalog";
+import { convertFormat, formatByn, useRates } from "@/lib/money";
+import type { CurrencyCode } from "@/lib/types";
 
 /**
  * The price tag with a currency peek: hover (desktop) or tap (phones) and the tag swings on its thread while
- * small tags with the price in dollars, euros and roubles fan out beside it. Rates come from /rates (NBRB).
+ * small tags with the price in other currencies fan out beside it. The main tag is already in the visitor's chosen
+ * currency (lib/money.ts); the fan shows the rest — базовая BYN всегда первая, курс — НБ РБ (/rates).
  */
 export function PriceConvert({ byn, children, className }: { byn: number | null; children: React.ReactNode; className?: string }) {
   const [open, setOpen] = useState(false);
   const [swing, setSwing] = useState(0);
   const box = useRef<HTMLSpanElement>(null);
-  const { data } = useSWR<Rates | null>(byn ? "/rates" : null, { revalidateOnFocus: false, dedupingInterval: 3_600_000 });
+  const { prefs } = usePrefs();
+  const rates = useRates();
+  const currency: CurrencyCode = isCurrency(prefs.currency) ? prefs.currency : "BYN";
   const show = (v: boolean) => {
     if (v && !open) setSwing((n) => n + 1);
     setOpen(v);
@@ -37,8 +32,21 @@ export function PriceConvert({ byn, children, className }: { byn: number | null;
     return () => document.removeEventListener("pointerdown", away);
   }, [open]);
 
-  if (!byn || !data) return <span className={className}>{children}</span>;
-  const rows = (["USD", "EUR", "RUB"] as const).map((c) => fmt(byn * data.perByn[c], c));
+  if (!byn) return <span className={className}>{children}</span>;
+  // Все валюты, кроме выбранной: BYN в начале (это цена продавца), остальные — по курсу.
+  const others: CurrencyCode[] = (["BYN", ...CURRENCIES.map((c) => c.code)] as CurrencyCode[]).filter((c) => c !== currency);
+  const rows = others
+    .map((code) =>
+      code === "BYN"
+        ? formatByn(byn)
+        : (() => {
+            const info = CURRENCIES.find((c) => c.code === code)!;
+            const rate = rates?.perByn[code];
+            return Number.isFinite(rate as number) ? convertFormat(byn, rate, info) : null;
+          })(),
+    )
+    .filter((v): v is string => v != null);
+  if (!rows.length) return <span className={className}>{children}</span>;
 
   return (
     <span ref={box} className={clsx("relative inline-flex items-center", className)} onMouseEnter={() => matchMedia("(hover: hover)").matches && show(true)} onMouseLeave={() => matchMedia("(hover: hover)").matches && setOpen(false)}>
@@ -60,8 +68,8 @@ export function PriceConvert({ byn, children, className }: { byn: number | null;
             key={r}
             className={clsx(
               "whitespace-nowrap rounded-md bg-kraft px-1.5 py-0.5 text-center text-[12px] font-semibold tabular text-kraft-ink shadow-[0_2px_6px_-2px_rgb(0_0_0/0.25)] transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] sm:px-2 sm:py-1 sm:text-[13px]",
-              // Roubles are the longest: stacked, they take the whole second row.
-              i === 2 && "col-span-2 lg:col-span-1",
+              // Rubles are the longest: stacked, they take the whole second row.
+              i === rows.length - 1 && rows.length === 3 && "col-span-2 lg:col-span-1",
               open ? "translate-x-0 rotate-0 opacity-100" : "-translate-x-3 -rotate-6 opacity-0",
             )}
             style={{ transitionDelay: open ? `${i * 60}ms` : "0ms" }}

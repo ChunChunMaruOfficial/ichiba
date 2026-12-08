@@ -137,13 +137,12 @@ const share = (m: Weights, k: string | null | undefined) => {
   return top ? Math.max(-1, (m.get(k) ?? 0) / top) : 0;
 };
 
-const HEADWEAR = new Set(['hat', 'cap', 'beanie']);
 /**
  * The kind of thing an item is, for «not two of a kind near each other»: the category, except that jeans and trousers
- * are one kind (on a card they look the same) and accessories split by what they are.
+ * are one kind (on a card they look the same).
  */
 export const kindOf = (c: Pick<Traits, 'category' | 'subcategory'>) =>
-  c.category === 'accessories' ? (HEADWEAR.has(c.subcategory ?? '') ? 'headwear' : (c.subcategory ?? 'accessories')) : c.category === 'trousers' ? 'jeans' : (c.category ?? '');
+  c.category === 'trousers' ? 'jeans' : (c.category ?? '');
 
 /**
  * Keeps a feed's order but keeps two items of one kind at least KIND_GAP others apart (three jackets, then four hats,

@@ -28,7 +28,8 @@ import { api } from "@/lib/api";
 import { ApiError } from "@/lib/api";
 import { reportZoom, useItemEngagement } from "@/lib/engagement";
 import { useFavorite } from "@/lib/hooks";
-import { conditionLabel, deliveryWays, formatPrice, listingPrice, plural, PRICE_ON_REQUEST, shownSize, timeAgo } from "@/lib/labels";
+import { conditionLabel, deliveryWays, listingPrice, plural, PRICE_ON_REQUEST, shownSize, timeAgo } from "@/lib/labels";
+import { useMoney } from "@/lib/money";
 import { useListingActions } from "@/lib/listing-actions";
 import { searchHref } from "@/lib/market";
 import { Breadcrumbs, itemCrumbs } from "@/components/breadcrumbs";
@@ -64,6 +65,7 @@ const TILE_SPAN_PHONE: Record<number, string> = { 1: "col-span-1", 2: "col-span-
 const TILE_SPAN_WIDE: Record<number, string> = { 1: "md:col-span-1", 2: "md:col-span-2", 3: "md:col-span-3", 4: "md:col-span-4", 5: "md:col-span-5" };
 
 export function ItemView({ id, initial, landings }: { id: string; initial?: ListingResponse | null; landings?: ItemLandings }) {
+  // Цены в валюте посетителя: и главная бирка, и зачёркнутая старая, и «от цены в магазине» (lib/money.ts).
   // The server copy is anonymous: it paints instantly, while this request (always sent, no fallbackData that
   // SWR might treat as fresh) brings the viewer's own copy — owner tools, ♡, fit hint.
   const live = useSWR<ListingResponse>(`/listings/${encodeURIComponent(id)}`);
@@ -102,6 +104,7 @@ export function ItemView({ id, initial, landings }: { id: string; initial?: List
 }
 
 function Product({ listing: l, related, refresh, landings }: { listing: ListingDetail; related?: { similar: Card[]; fromSeller: Card[]; forYou: Card[] }; refresh: () => void; landings?: ItemLandings }) {
+  const money = useMoney();
   const zone = l.market ?? (l.seller.brand ? "brands" : "resale");
   const router = useRouter();
   const meta = useMeta();
@@ -555,16 +558,16 @@ function Product({ listing: l, related, refresh, landings }: { listing: ListingD
           <p className={clsx("mt-4 flex items-center gap-3 pl-5", auctionRunning && "hidden")}>
             <PriceConvert byn={sold ? null : l.price}>
               <Nefuda className={clsx("tabular text-[28px] font-bold leading-tight", sold && "opacity-60")}>
-                <span className={clsx(l.previousPrice && l.price && l.previousPrice > l.price && "text-shu")}>{listingPrice(l)}</span>
+                <span className={clsx(l.previousPrice && l.price && l.previousPrice > l.price && "text-shu")}>{l.priceNegotiable ? listingPrice(l) : money.format(l.price)}</span>
               </Nefuda>
             </PriceConvert>
-            {l.previousPrice && l.price && l.previousPrice > l.price && <s className="text-lg text-muted">{formatPrice(l.previousPrice)}</s>}
+            {l.previousPrice && l.price && l.previousPrice > l.price && <s className="text-lg text-muted">{money.format(l.previousPrice)}</s>} /* старая цена — тоже с валютой */
           </p>
           )}
           {discount > 0 && !auctionRunning && (
             <p className="mt-1 text-sm text-ink-2">
               <span className="mr-1.5 rounded-md bg-ok-soft px-1.5 py-0.5 font-semibold text-ok">−{discount}%</span>
-              от цены в магазине · {formatPrice(l.originalPrice)}
+              от цены в магазине · {money.format(l.originalPrice)}
             </p>
           )}
 
@@ -702,7 +705,7 @@ function Product({ listing: l, related, refresh, landings }: { listing: ListingD
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   {c.cover && <img src={c.cover.urls.m} alt={c.title} loading="lazy" className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.04]" />}
                   {/* Only a real price gets a tag on these small photos; an open one is asked on the item's page. */}
-                  {!c.priceNegotiable && <span className="absolute bottom-1.5 left-1.5 rounded-md bg-kraft/95 px-1.5 py-0.5 text-[11px] font-bold tabular text-kraft-ink shadow-sm">{listingPrice(c)}</span>}
+                  {!c.priceNegotiable && <span className="absolute bottom-1.5 left-1.5 rounded-md bg-kraft/95 px-1.5 py-0.5 text-[11px] font-bold tabular text-kraft-ink shadow-sm">{money.format(c.price)}</span>}
                 </Link>
               </li>
             ))}

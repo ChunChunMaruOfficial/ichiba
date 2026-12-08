@@ -10,7 +10,7 @@
     "check:brush-font": "node scripts/check-brush-font.mjs"
   },
   "dependencies": {
-    "clarity-js": "^0.8.77",
+    "clarity-js": "^0.8.78",
     "clsx": "^2.1.1",
     "embla-carousel-react": "^8.6.0",
     "embla-carousel-wheel-gestures": "^8.1.0",

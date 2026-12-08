@@ -9,7 +9,8 @@ import { useToast } from "@/components/toast";
 import { DeliveryLabel } from "@/components/delivery-label";
 import { Button, ButtonLink, DealBadge, Field, IconCheck, IconChevronDown, Modal, Textarea } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { formatDateTime, formatPrice, tailorLines } from "@/lib/labels";
+import { formatDateTime, tailorLines } from "@/lib/labels";
+import { useMoney } from "@/lib/money";
 import type { Deal, RequestStatus } from "@/lib/types";
 
 /*
@@ -37,6 +38,7 @@ function steps(deal: Deal): Array<{ status: RequestStatus[]; label: string }> {
 }
 
 function Tracker({ deal }: { deal: Deal }) {
+  const money = useMoney();
   const events = deal.events ?? [];
   const all = steps(deal);
   const failed = ["DECLINED", "CANCELLED", "DISPUTED"].includes(deal.status);
@@ -115,6 +117,7 @@ function whatNext(deal: Deal): string | null {
 
 
 export function DealPanel({ deal, onChange }: { deal: Deal; onChange: (d?: Deal) => void }) {
+  const money = useMoney();
   // Links to a deal's review (notifications, emails) land here with #review. The panel renders only after the
   // deal has loaded in the browser, so reading the hash here is safe.
   const [open, setOpen] = useState(() => typeof window !== "undefined" && window.location.hash === "#review");
@@ -129,7 +132,7 @@ export function DealPanel({ deal, onChange }: { deal: Deal; onChange: (d?: Deal)
       <div className="flex items-center gap-3 px-4 py-2.5">
         <DealBadge status={deal.status} role={deal.role} />
         <p className="min-w-0 flex-1 truncate text-sm text-ink-2" title={next ?? undefined}>
-          <span className="tabular font-semibold text-ink">{formatPrice(deal.priceTotal)}</span>
+          <span className="tabular font-semibold text-ink">{money.format(deal.priceTotal)}</span>
           {next && !open && <span className="max-sm:hidden"> · {next}</span>}
         </p>
         <button
@@ -170,14 +173,14 @@ export function DealPanel({ deal, onChange }: { deal: Deal; onChange: (d?: Deal)
                     <Link href={`/item/${it.id}`} className="min-w-0 flex-1 truncate hover:underline">
                       {it.title}
                     </Link>
-                    <span className="tabular shrink-0">{formatPrice(it.dealPrice)}</span>
+                    <span className="tabular shrink-0">{money.format(it.dealPrice)}</span>
                   </li>
                 ))}
               </ul>
             ) : null}
             <p>
-              <span className="tabular font-semibold">{formatPrice(deal.priceTotal)}</span>
-              {negotiated && <s className="ml-2 text-muted">{formatPrice(deal.subtotal ?? deal.listPriceTotal)}</s>}
+              <span className="tabular font-semibold">{money.format(deal.priceTotal)}</span>
+              {negotiated && <s className="ml-2 text-muted">{money.format(deal.subtotal ?? deal.listPriceTotal)}</s>}
               {deal.discountPercent > 0 && <span className="ml-2 text-ok">скидка за комплект −{deal.discountPercent}%</span>}
               <span className="text-muted"> · оплата при получении</span>
             </p>

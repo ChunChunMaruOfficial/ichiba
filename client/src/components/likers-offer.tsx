@@ -3,7 +3,8 @@
 import { useState } from "react";
 import useSWR from "swr";
 import { api, ApiError } from "@/lib/api";
-import { formatPrice, plural } from "@/lib/labels";
+import { plural } from "@/lib/labels";
+import { useMoney } from "@/lib/money";
 import { useToast } from "./toast";
 import { Button, Field, Input, Modal } from "./ui";
 
@@ -14,6 +15,7 @@ const PRESETS = [10, 15, 20, 30];
  * personal price, valid 48 h. Buyers accept it in one tap; nobody else sees the lower price.
  */
 export function LikersOfferButton({ listingId, price }: { listingId: string; price: number }) {
+  const money = useMoney();
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const { data, mutate } = useSWR<{ count: number; nextAt: string | null }>(`/offers/likers/${listingId}`);
@@ -66,12 +68,12 @@ export function LikersOfferButton({ listingId, price }: { listingId: string; pri
           ))}
         </div>
         <div className="mt-4">
-          <Field label="Цена для лайкнувших, BYN" error={error ?? undefined} hint={`Сейчас ${formatPrice(price)}. Не ниже ${formatPrice(Math.ceil(price / 2))}`}>
+          <Field label="Цена для лайкнувших, BYN" error={error ?? undefined} hint={`Сейчас ${money.format(price)}. Не ниже ${money.format(Math.ceil(price / 2))}`}>
             <Input inputMode="numeric" value={custom || String(amount)} onChange={(e) => setCustom(e.target.value.replace(/\D/g, "").slice(0, 6))} error={error ?? undefined} className="max-w-40" />
           </Field>
         </div>
         <Button block size="lg" className="mt-5" loading={sending} disabled={!amount || amount >= price} onClick={send}>
-          Отправить {formatPrice(amount)}
+          Отправить {money.format(amount)}
         </Button>
         <p className="mt-2 text-center text-xs text-muted">Отправлять можно раз в 3 дня</p>
       </Modal>

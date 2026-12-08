@@ -12,7 +12,8 @@ import { ManekiNeko } from "@/components/shop/maneki-neko";
 import { Nefuda } from "@/components/shop/nefuda";
 import { Badge, Button, ButtonLink, EmptyState, ErrorState, Field, IconX, Input, OptionCard, Skeleton, StatusBadge, Textarea } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { conditionLabel, DELIVERY_WAY, type DeliveryWay, deliveryWays, formatPrice, items as itemsLabel, plural, PRICE_ON_REQUEST } from "@/lib/labels";
+import { conditionLabel, DELIVERY_WAY, type DeliveryWay, deliveryWays, items as itemsLabel, plural, PRICE_ON_REQUEST } from "@/lib/labels";
+import { useMoney } from "@/lib/money";
 import type { CartGroup, Deal, Me } from "@/lib/types";
 
 /** Guests have a cart too (kept in the browser); signing in is asked only at checkout. */
@@ -31,6 +32,7 @@ export default function CartPage() {
 
 /** Cart (frame 12): grouped by seller, one buy request per seller, no quantities or coupons. */
 function Cart({ me }: { me: Me | null }) {
+  const money = useMoney();
   const guestItems = useGuestCart();
   const server = useSWR<{ groups: CartGroup[]; count: number }>(me ? "/cart" : null);
   // A guest's cart: the browser keeps ids (and sizes), the API shows them grouped like a signed-in cart.
@@ -109,6 +111,7 @@ function Cart({ me }: { me: Me | null }) {
 }
 
 function SellerGroup({ group: g, me, index, onRemove, onSent, onPriceChanged }: { group: CartGroup; me: Me | null; index: number; onRemove: (id: string) => void; onSent: (d: Deal) => void; onPriceChanged?: () => void }) {
+  const money = useMoney();
   const { requireAuth } = useSession();
   const [method, setMethod] = useState<DeliveryWay | null>(null);
   const [point, setPoint] = useState("");
@@ -124,7 +127,7 @@ function SellerGroup({ group: g, me, index, onRemove, onSent, onPriceChanged }: 
   // Items «по договорённости» have no price: with some of them the total is a floor («от N BYN»), with only them
   // there is no number at all.
   const negotiable = available.filter((i) => i.price == null).length;
-  const totalLabel = !negotiable ? formatPrice(g.total) : negotiable === available.length ? PRICE_ON_REQUEST : `от ${formatPrice(g.total)}`;
+  const totalLabel = !negotiable ? money.format(g.total) : negotiable === available.length ? PRICE_ON_REQUEST : `от ${money.format(g.total)}`;
   // The shop heads its own checkout box, where the total and the button are.
   const seller = (
     <div className="min-w-0">
@@ -164,7 +167,7 @@ function SellerGroup({ group: g, me, index, onRemove, onSent, onPriceChanged }: 
         <p className={clsx("mb-3 rounded-xl px-4 py-2.5 text-sm", g.discountPercent > 0 ? "bg-ok-soft text-ok" : "bg-kraft/60")}>
           {g.discountPercent > 0 && (
             <b className="font-semibold">
-              Скидка за комплект −{g.discountPercent}%: −{formatPrice(g.discount)}.{" "}
+              Скидка за комплект −{g.discountPercent}%: −{money.format(g.discount)}.{" "}
             </b>
           )}
           {g.nextTier && (
@@ -190,7 +193,7 @@ function SellerGroup({ group: g, me, index, onRemove, onSent, onPriceChanged }: 
                 {i.title}
               </Link>
               <p className="text-sm text-ink-2">{[i.size, i.condition && conditionLabel(i.condition, i.hasTags)].filter(Boolean).join(" · ")}</p>
-              <p className="tabular mt-1 font-semibold">{formatPrice(i.price)}</p>
+              <p className="tabular mt-1 font-semibold">{money.format(i.price)}</p>
               {i.status !== "PUBLISHED" && <StatusBadge status={i.status} className="mt-1" />}
             </div>
             <button aria-label={`Убрать «${i.title}» из корзины`} onClick={() => onRemove(i.id)} className="grid size-9 shrink-0 place-items-center self-start rounded-full text-ink-2 hover:bg-ink/5">
@@ -263,7 +266,7 @@ function SellerGroup({ group: g, me, index, onRemove, onSent, onPriceChanged }: 
           {g.discountPercent > 0 && (
             <div className="flex items-baseline justify-between text-sm text-ok">
               <span>Скидка за комплект −{g.discountPercent}%</span>
-              <span className="tabular">−{formatPrice(g.discount)}</span>
+              <span className="tabular">−{money.format(g.discount)}</span>
             </div>
           )}
           <div className="flex flex-wrap items-center justify-between gap-3">

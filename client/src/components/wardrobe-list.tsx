@@ -3,7 +3,8 @@
 import clsx from "clsx";
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
-import { conditionLabel, formatPrice, PRICE_ON_REQUEST, shownSize } from "@/lib/labels";
+import { conditionLabel, PRICE_ON_REQUEST, shownSize } from "@/lib/labels";
+import { useMoney } from "@/lib/money";
 import { itemHref } from "@/lib/item-path";
 import type { Card } from "@/lib/types";
 import { auctionPrice } from "./auction";
@@ -80,10 +81,11 @@ export function ViewSwitch({ view, onChange }: { view: WardrobeView; onChange: (
 }
 
 function Row({ card, owner, menu }: { card: Card; owner: boolean; menu?: (c: Card) => React.ReactNode }) {
+  const money = useMoney();
   const higher = !card.auction && card.price ? Math.max(card.originalPrice ?? 0, card.previousPrice ?? 0) : 0;
   const reference = card.price && higher > card.price ? higher : null;
   const negotiable = !card.auction && !!card.priceNegotiable;
-  const price = card.auction ? auctionPrice(card.auction) : negotiable ? PRICE_ON_REQUEST : card.price == null ? "Без цены" : formatPrice(card.price);
+  const price = card.auction ? auctionPrice(card.auction) : negotiable ? PRICE_ON_REQUEST : card.price == null ? "Без цены" : money.format(card.price);
   const href = card.status === "DRAFT" ? editHref(card) : itemHref(card);
   const details = [shownSize(card.size), card.condition && conditionLabel(card.condition, card.hasTags), card.brand].filter(Boolean).join(" · ");
   const status = card.status === "PUBLISHED" ? null : card.status;
@@ -105,7 +107,7 @@ function Row({ card, owner, menu }: { card: Card; owner: boolean; menu?: (c: Car
           </Link>
           <p className="tabular mt-1 text-lg font-bold">
             {negotiable ? <span className="text-sm font-medium text-ink-2">{price}</span> : <span className={reference ? "text-shu" : undefined}>{price}</span>}
-            {reference && <s className="ml-2 text-sm font-normal text-muted">{formatPrice(reference)}</s>}
+            {reference && <s className="ml-2 text-sm font-normal text-muted">{money.format(reference)}</s>}
           </p>
           {details && <p className="mt-0.5 truncate text-sm text-ink-2">{details}</p>}
           {(status || card.scheduledAt) && (

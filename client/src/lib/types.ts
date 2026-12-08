@@ -9,6 +9,9 @@ export type SizeSystem = "ALPHA" | "RU" | "SHOE_EU" | "JEANS_W" | "OTHER";
 export type Gender = "FEMALE" | "MALE";
 export type MeasurementKey = "shoulders" | "chest" | "waist" | "hips" | "length" | "sleeve" | "inseam" | "foot_length";
 
+/** Коды валют отображения цен (lib/money.ts): BYN — базовая, остальные по курсу НБ РБ. */
+export type CurrencyCode = "BYN" | "USD" | "EUR" | "RUB" | "PLN" | "UAH" | "GBP" | "CNY" | "KZT";
+
 export interface VideoView {
   id: string;
   url: string;
@@ -39,6 +42,8 @@ export interface UiPrefs {
   theme?: "system" | "light" | "dark";
   /** The «Ichiba» assistant chat stays on top of the list of chats (the default) or takes its place by time. */
   assistantPinned?: boolean;
+  /** The currency prices are shown in; BYN (absent) means no conversion (lib/money.ts CURRENCIES). */
+  currency?: CurrencyCode;
 }
 
 /** A button under a message of the «Ichiba» assistant: `press` goes back to the server, `link` opens a page. */

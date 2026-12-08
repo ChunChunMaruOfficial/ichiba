@@ -71,8 +71,8 @@ const REDHEAD_KINDS: KindRule[] = [
   [/^jersey shorts\b/i, { category: 'shorts', subcategory: 'sport-shorts', noun: 'Шорты' }],
   [/^shorts\b/i, { category: 'shorts', subcategory: 'shorts', noun: 'Шорты', gender: 'FEMALE' }],
   [/^s[cс]arf\b/i, { category: 'accessories', subcategory: 'scarf', noun: 'Шарф' }],
-  [/^hat\b/i, { category: 'accessories', subcategory: 'beanie', noun: 'Шапка' }],
-  [/\bcap$/i, { category: 'accessories', subcategory: 'cap', noun: 'Кепка' }],
+  [/^hat\b/i, { category: 'headwear', subcategory: 'beanie', noun: 'Шапка' }],
+  [/\bcap$/i, { category: 'headwear', subcategory: 'cap', noun: 'Кепка' }],
   [/\btote bag$/i, { category: 'bags', subcategory: 'tote', noun: 'Шоппер' }],
   [/\bbag$/i, { category: 'bags', subcategory: 'backpack', noun: 'Рюкзак' }],
   [/^keychain\b/i, { category: 'accessories', subcategory: 'other', noun: 'Брелок' }],
@@ -150,9 +150,9 @@ const KLTR_KINDS: KindRule[] = [
   [ru('брюки'), { category: 'trousers', subcategory: 'trousers', noun: 'Брюки' }],
   [ru('джинсы'), { category: 'jeans', subcategory: 'straight', noun: 'Джинсы' }],
   [ru('шорты'), { category: 'shorts', subcategory: 'shorts', noun: 'Шорты' }],
-  [ru('кепка'), { category: 'accessories', subcategory: 'cap', noun: 'Кепка' }],
-  [ru('панама'), { category: 'accessories', subcategory: 'hat', noun: 'Панама' }],
-  [ru('шапка'), { category: 'accessories', subcategory: 'beanie', noun: 'Шапка' }],
+  [ru('кепка'), { category: 'headwear', subcategory: 'cap', noun: 'Кепка' }],
+  [ru('панама'), { category: 'headwear', subcategory: 'hat', noun: 'Панама' }],
+  [ru('шапка'), { category: 'headwear', subcategory: 'beanie', noun: 'Шапка' }],
   [ru('шарф'), { category: 'accessories', subcategory: 'scarf', noun: 'Шарф' }],
 ];
 

@@ -155,7 +155,16 @@ export const UpdateMeDto = z.object({
   bundleDiscounts: BundleTiersDto.optional(),
   emailPrefs: z.object({ deals: z.boolean().optional(), notifyOff: z.array(z.enum(NOTIFY_GROUPS)).max(NOTIFY_GROUPS.length).optional() }).strict().optional(),
   /** A part of the look settings (client lib/prefs.ts): merged into what is stored. */
-  uiPrefs: z.object({ cardStyle: z.enum(['minimal', 'detailed']).optional(), theme: z.enum(['system', 'light', 'dark']).optional(), assistantPinned: z.boolean().optional() }).strict().optional(),
+  uiPrefs: z
+    .object({
+      cardStyle: z.enum(['minimal', 'detailed']).optional(),
+      theme: z.enum(['system', 'light', 'dark']).optional(),
+      assistantPinned: z.boolean().optional(),
+      /** The currency prices are displayed in; BYN (omitted) means no conversion (rates/rates.ts RATE_CODES). */
+      currency: z.enum(['USD', 'EUR', 'RUB', 'PLN', 'UAH', 'GBP', 'CNY', 'KZT']).optional(),
+    })
+    .strict()
+    .optional(),
   onboarded: z.boolean().optional(),
   /** One of the user's own uploaded photos (?for=avatar), or null to remove it. */
   avatarId: z.uuid().nullish(),

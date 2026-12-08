@@ -34,13 +34,17 @@ type Market = "resale" | "all";
 type From = "resale";
 type Filters = Record<ListKey, string[]> & { city?: string; seller?: string; price_min?: string; price_max?: string; available: "0" | "1"; my_size?: "1"; market?: Market; from?: From };
 
+/** Порядок выдачи: «Для вас» — по умолчанию (персональный рейтинг; гости получают обычную свежесть на сервере). */
+export const DEFAULT_SORT = "for_you";
 const SORTS = [
+  [DEFAULT_SORT, "Для вас"],
   ["new", "Сначала новые"],
   ["cheap", "Дешевле"],
   ["expensive", "Дороже"],
   ["popular", "Популярные"],
-  ["for_you", "Для вас"],
 ] as const;
+/** В адресе сортировка по умолчанию не пишется. */
+const sortParam = (v: string) => (v === DEFAULT_SORT ? undefined : v);
 
 // Items without a chosen gender fit anyone and show up under both «Женское» and «Мужское».
 const GENDERS = [
@@ -334,9 +338,9 @@ export function SearchSort() {
   const sp = useSearchParams();
   const base = useBase();
   const q = sp.get("q") ?? "";
-  const sort = sp.get("sort") ?? "new";
+  const sort = sp.get("sort") ?? DEFAULT_SORT;
   const filters = useFilters(sp, base);
-  return <SortMenu value={sort} onChange={(v) => router.replace(searchUrl(base, filters, { nl: sp.get("nl") ?? undefined, raw: sp.get("raw") ?? undefined, q: q || undefined, sort: v !== "new" ? v : undefined }), { scroll: false })} />;
+  return <SortMenu value={sort} onChange={(v) => router.replace(searchUrl(base, filters, { nl: sp.get("nl") ?? undefined, raw: sp.get("raw") ?? undefined, q: q || undefined, sort: sortParam(v) }), { scroll: false })} />;
 }
 
 function SortMenu({ value, onChange }: { value: string; onChange: (v: string) => void }) {
@@ -360,13 +364,13 @@ export function SearchChips() {
   const [saving, setSaving] = useState(false);
   const [sizeError, setSizeError] = useState("");
   const q = sp.get("q") ?? "";
-  const sort = sp.get("sort") ?? "new";
+  const sort = sp.get("sort") ?? DEFAULT_SORT;
   const filters = useFilters(sp, base);
   const chips = activeChips(filters, meta);
   const [drawer, setDrawer] = useState(sp.get("filters") === "1");
   // Into a search from the feed: a new page, so Back returns to the feed; within a search: the same page.
   const navigate = (f: Filters) => {
-    const url = searchUrl(base, f, { nl: sp.get("nl") ?? undefined, raw: sp.get("raw") ?? undefined, q: q || undefined, sort: sort !== "new" ? sort : undefined });
+    const url = searchUrl(base, f, { nl: sp.get("nl") ?? undefined, raw: sp.get("raw") ?? undefined, q: q || undefined, sort: sortParam(sort) });
     if (searching) router.replace(url, { scroll: false });
     else router.push(url, { scroll: false });
   };
@@ -429,11 +433,6 @@ export function SearchChips() {
           </Button>
         </div>
       </Modal>
-      {meta?.categories.slice(0, 6).map((c) => (
-        <Chip key={c.slug} active={filters.category.includes(c.slug)} onClick={() => navigate({ ...filters, category: toggle(filters.category, c.slug) })}>
-          {c.label}
-        </Chip>
-      ))}
       {meta && <FilterDrawer open={drawer} onClose={() => setDrawer(false)} initial={filters} onApply={(f) => navigate(f)} q={q} meta={meta} />}
     </>
   );
@@ -446,13 +445,13 @@ export function SearchResults() {
   const page = useBase();
   const meta = useMeta();
   const q = sp.get("q") ?? "";
-  const sort = sp.get("sort") ?? "new";
+  const sort = sp.get("sort") ?? DEFAULT_SORT;
   const filters = useFilters(sp, page);
   const [drawer, setDrawer] = useState(false);
 
   const chips = activeChips(filters, meta);
   const hasQuery = sp.has("nl") || !!q || chips.length > 0 || sp.has("sort") || sp.has("market");
-  const base = filterQuery(filters, { q: q || undefined, sort: sort !== "new" ? sort : undefined });
+  const base = filterQuery(filters, { q: q || undefined, sort });
 
   // Natural-language search: a phrase is turned into filters first («платье на свадьбу до 50» → Платья · Classic · до 50 BYN).
   const nlFrom = sp.get("nl");
@@ -470,7 +469,7 @@ export function SearchResults() {
       price_min: p.price_min != null ? String(p.price_min) : filters.price_min,
       price_max: p.price_max != null ? String(p.price_max) : filters.price_max,
     } as Filters;
-    router.replace(searchUrl(page, merged, { q: p.q || undefined, nl: q, sort: sort !== "new" ? sort : undefined }), { scroll: false });
+    router.replace(searchUrl(page, merged, { q: p.q || undefined, nl: q, sort: sortParam(sort) }), { scroll: false });
   }, [interpreted, filters, q, sort, router, page]);
 
   const results = useInfiniteCards<{ items: Card[]; total: number; relax: { filter: string; label: string; count: number } | null }>((offset) =>
@@ -482,7 +481,7 @@ export function SearchResults() {
   const navigate = (f: Filters, extra: { q?: string; sort?: string } = {}) => {
     const nextQ = extra.q ?? q;
     const nextSort = extra.sort ?? sort;
-    router.replace(searchUrl(page, f, { nl: extra.q === undefined ? nlFrom ?? undefined : undefined, raw: sp.get("raw") ?? undefined, q: nextQ || undefined, sort: nextSort !== "new" ? nextSort : undefined }), { scroll: false });
+    router.replace(searchUrl(page, f, { nl: extra.q === undefined ? nlFrom ?? undefined : undefined, raw: sp.get("raw") ?? undefined, q: nextQ || undefined, sort: sortParam(nextSort) }), { scroll: false });
   };
 
   const relax = results.pages[0]?.relax;

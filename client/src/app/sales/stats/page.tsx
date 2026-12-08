@@ -9,7 +9,8 @@ import useSWR from "swr";
 import { RequireAuth } from "@/components/require-auth";
 import { Bars, BumpButton } from "@/components/trust";
 import { ButtonLink, Chip, EmptyState, ErrorState, Skeleton } from "@/components/ui";
-import { formatPrice, plural } from "@/lib/labels";
+import { plural } from "@/lib/labels";
+import { useMoney } from "@/lib/money";
 import type { StatsOverview } from "@/lib/types";
 
 export default function StatsPage() {
@@ -27,6 +28,7 @@ function Delta({ now, prev }: { now: number; prev: number }) {
 const dayLabel = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
 
 function Stats() {
+  const money = useMoney();
   const [days, setDays] = useState<7 | 30>(7);
   const { data, error, mutate } = useSWR<StatsOverview>(`/stats/overview?days=${days}`);
 
@@ -73,7 +75,7 @@ function Stats() {
               ] as const
             ).map(([label, now, prev]) => (
               <div key={label} className="rounded-2xl bg-surface p-4">
-                <dd className="tabular text-2xl font-semibold">{label === "Выручка" ? formatPrice(now) : now}</dd>
+                <dd className="tabular text-2xl font-semibold">{label === "Выручка" ? money.format(now) : now}</dd>
                 <dt className="mt-0.5 text-xs text-muted">{label}</dt>
                 <div className="mt-1">
                   <Delta now={now} prev={prev} />
@@ -153,7 +155,7 @@ function Stats() {
                       {r.listing.title}
                     </Link>
                     <p className="text-sm text-ink-2">
-                      {formatPrice(r.listing.price)}
+                      {money.format(r.listing.price)}
                       {r.listing.status !== "PUBLISHED" && <span className="ml-2 text-muted">{{ RESERVED: "в сделке", HIDDEN: "скрыта", SOLD: "продана" }[r.listing.status as "RESERVED"] ?? ""}</span>}
                     </p>
                     {r.tips[0] && <p className="mt-0.5 text-xs text-ink-2">💡 {r.tips[0]}</p>}

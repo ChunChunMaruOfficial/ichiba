@@ -15,9 +15,11 @@ import { tiersText } from "@/components/trust";
 import { Button, Field, IconPhone, IconX, Input, Modal, Spinner } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { plural } from "@/lib/labels";
+import { useMoney } from "@/lib/money";
+import { BYN_NAME, CURRENCIES } from "@/lib/money-catalog";
 import { usePrefs } from "@/lib/prefs";
 import { DARK_THEME_ENABLED, type ThemeChoice } from "@/lib/theme";
-import type { BodyMeasurements, BundleTier, Me, PreferredSizes } from "@/lib/types";
+import type { BodyMeasurements, BundleTier, Me, PreferredSizes, UiPrefs } from "@/lib/types";
 
 export default function SettingsPage() {
   const { me, loading } = useSession();
@@ -43,6 +45,7 @@ function GuestSettings() {
       </div>
       <div className="flex flex-col gap-10">
         <AppearanceSection me={null} />
+        <CurrencySection />
         <Section title="Аккаунт" hint="Телефон, размеры и уведомления — после входа. Выбранный здесь вид карточек перейдёт в аккаунт.">
           <Button onClick={openAuth}>Войти</Button>
         </Section>
@@ -175,6 +178,7 @@ function Settings({ me }: { me: Me }) {
       />
       <div className="flex min-w-0 max-w-3xl flex-col gap-10">
       <AppearanceSection me={me} />
+      <CurrencySection />
       <PhoneSection me={me} />
       <SizesSection me={me} />
       {me.isSeller && <BundleSection me={me} />}
@@ -286,6 +290,36 @@ function AppearanceSection({ me }: { me: Me | null }) {
         </Section>
       )}
     </>
+  );
+}
+
+/** Валюта, в которой показывать цены: свой выбор или базовые BYN (курс — НБ РБ, lib/money.ts). */
+function CurrencySection() {
+  const { prefs, set } = usePrefs();
+  const { currency, ratesNote, format } = useMoney();
+  const [native, setNative] = useState(false);
+  useEffect(() => setNative(true), []);
+  const example = format(1000);
+  return (
+    <Section id="currency" title="Валюта" hint={ratesNote ?? "Курс подтянется после открытия сайта"}>
+      <div className="flex flex-col gap-1">
+        {/* До гидрации — честный select: сервер не знает выбора устройства. */}
+        <select
+          className="w-full max-w-xs rounded-xl border border-line bg-surface px-3 py-2 text-[15px]"
+          value={currency}
+          onChange={(e) => void set({ currency: e.target.value as UiPrefs["currency"] })}
+          aria-label="Валюта цен"
+        >
+          <option value="BYN">{BYN_NAME}{native ? ` — ${format(1000)}` : ""}</option>
+          {CURRENCIES.map((c) => (
+            <option key={c.code} value={c.code}>
+              {`${c.name} (${c.symbol})`}
+            </option>
+          ))}
+        </select>
+        {native && currency !== "BYN" && <p className="text-sm text-ink-2">Так будет выглядеть цена 1 000 BYN: {example}</p>}
+      </div>
+    </Section>
   );
 }
 

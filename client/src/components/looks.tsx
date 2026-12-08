@@ -8,7 +8,8 @@ import { useState } from "react";
 import { useDebounced } from "@/lib/hooks";
 import useSWR from "swr";
 import { api, ApiError } from "@/lib/api";
-import { formatPrice, listingPrice } from "@/lib/labels";
+import { listingPrice } from "@/lib/labels";
+import { useMoney } from "@/lib/money";
 import type { Card, Cover, Look } from "@/lib/types";
 import { useSession } from "./session";
 import { useToast } from "./toast";
@@ -236,6 +237,7 @@ export function AddToLook({ card, open, onClose }: { card: Card; open: boolean; 
 
 /** Item page: the looks this item is part of, each as a small collage with the other pieces. */
 export function LooksWithItem({ listingId }: { listingId: string }) {
+  const money = useMoney();
   const { data } = useSWR<{ items: Look[] }>(`/listings/${listingId}/looks`);
   if (!data?.items.length) return null;
   return (
@@ -250,7 +252,7 @@ export function LooksWithItem({ listingId }: { listingId: string }) {
                 <span className="block truncate font-semibold">{l.title}</span>
                 <span className="block text-sm text-muted">
                   {l.items.length} {l.items.length < 5 ? "вещи" : "вещей"}
-                  {l.available > 0 && ` · ${formatPrice(l.total)}`}
+                  {l.available > 0 && ` · ${money.format(l.total)}`}
                 </span>
               </span>
               <span className="text-sm font-medium text-ink-2">Смотреть →</span>

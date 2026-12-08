@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, ApiError } from "@/lib/api";
-import { formatPrice, hoursLeft } from "@/lib/labels";
+import { hoursLeft } from "@/lib/labels";
+import { useMoney } from "@/lib/money";
 import { usePresence } from "@/lib/presence";
 import type { Offer } from "@/lib/types";
 import { track } from "@/lib/analytics";
@@ -31,6 +32,7 @@ export function OfferSheet({
   listing: { id: string; title: string; price: number | null; cover?: string };
   onSent: (o: Offer) => void;
 }) {
+  const money = useMoney();
   const router = useRouter();
   const toast = useToast();
   const [value, setValue] = useState("");
@@ -74,7 +76,7 @@ export function OfferSheet({
           <p className="text-sm text-ink-2">
             {listPrice != null ? (
               <>
-                Цена продавца: <b className="tabular text-ink">{formatPrice(listPrice)}</b>
+                Цена продавца: <b className="tabular text-ink">{money.format(listPrice)}</b>
               </>
             ) : (
               "Цена договорная — назовите свою"
@@ -140,6 +142,7 @@ function CounterDialogHost({ value, ...rest }: { offer: Offer; value: string | n
 
 /** Counter-offer dialog: price must sit strictly between the last two offers. */
 function CounterDialog({ offer, open, onClose, onDone, initial = "" }: { offer: Offer; open: boolean; onClose: () => void; onDone: (o: Offer) => void; initial?: string }) {
+  const money = useMoney();
   const [value, setValue] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -165,7 +168,7 @@ function CounterDialog({ offer, open, onClose, onDone, initial = "" }: { offer: 
   return (
     <Modal open={open} onClose={onClose} title={offer.role === "seller" ? "Своя цена" : "Новая цена"} width="max-w-[420px]">
       <p className="text-sm text-ink-2">
-        {offer.role === "seller" ? "Покупатель предложил" : "Продавец предлагает"} <b className="tabular text-ink">{formatPrice(offer.amount)}</b>
+        {offer.role === "seller" ? "Покупатель предложил" : "Продавец предлагает"} <b className="tabular text-ink">{money.format(offer.amount)}</b>
         {range && (
           <>
             . Ваша цена — от {range.min} до {range.max} BYN.
@@ -217,6 +220,7 @@ function useOfferActions(offer: Offer, onChange: (o: Offer | null, requestId?: s
 
 /** What the buyer sees on Product once a negotiation exists (frame 13 "ПОСЛЕ ОТПРАВКИ" / COUNTER OFFER). */
 export function OfferStatusPanel({ offer, listingId, onChange, onNewOffer }: { offer: Offer; listingId: string; onChange: (o: Offer | null) => void; onNewOffer: () => void }) {
+  const money = useMoney();
   const router = useRouter();
   const { busy, run } = useOfferActions(offer, (o, requestId) => {
     onChange(o);
@@ -229,7 +233,7 @@ export function OfferStatusPanel({ offer, listingId, onChange, onNewOffer }: { o
   if (offer.status === "ACCEPTED") {
     return (
       <div className="rounded-xl bg-ok-soft px-4 py-3 text-sm text-ok">
-        Цена {formatPrice(offer.amount)} согласована.{" "}
+        Цена {money.format(offer.amount)} согласована.{" "}
         {offer.requestId && (
           <Link href={`/deals/${offer.requestId}`} className="font-semibold underline">
             Открыть переписку
@@ -242,7 +246,7 @@ export function OfferStatusPanel({ offer, listingId, onChange, onNewOffer }: { o
     return (
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-accent-soft px-4 py-3 text-sm">
         <span>
-          Ваше предложение <b className="tabular">{formatPrice(offer.amount)}</b> · ожидает ответа{left != null && ` · ${left} ч`}
+          Ваше предложение <b className="tabular">{money.format(offer.amount)}</b> · ожидает ответа{left != null && ` · ${left} ч`}
         </span>
         <button className="font-medium text-ink-2 underline underline-offset-4" disabled={!!busy} onClick={() => run("cancel")}>
           Отменить
@@ -256,15 +260,15 @@ export function OfferStatusPanel({ offer, listingId, onChange, onNewOffer }: { o
         {offer.fromLikers ? (
           <>
             <p className="text-sm">
-              ♡ Скидка для вас: <b className="tabular text-lg">{formatPrice(offer.amount)}</b>
-              {offer.listPrice != null && <s className="ml-2 text-muted">{formatPrice(offer.listPrice)}</s>}
+              ♡ Скидка для вас: <b className="tabular text-lg">{money.format(offer.amount)}</b>
+              {offer.listPrice != null && <s className="ml-2 text-muted">{money.format(offer.listPrice)}</s>}
             </p>
             <p className="mt-0.5 text-xs text-muted">Вы сохранили вещь — @{offer.counterpart.username} снизил цену лично для вас{left != null && ` · осталось ${left} ч`}</p>
           </>
         ) : (
           <>
             <p className="text-sm">
-              @{offer.counterpart.username} предлагает <b className="tabular text-lg">{formatPrice(offer.amount)}</b>
+              @{offer.counterpart.username} предлагает <b className="tabular text-lg">{money.format(offer.amount)}</b>
             </p>
             <p className="mt-0.5 text-xs text-muted">
               Раунд {offer.round} из 3{left != null && ` · осталось ${left} ч`}
@@ -296,7 +300,7 @@ export function OfferStatusPanel({ offer, listingId, onChange, onNewOffer }: { o
   const text = offer.status === "DECLINED" ? "Продавец отклонил предложение" : offer.status === "EXPIRED" ? "Предложение истекло" : "Предложение отменено";
   return (
     <div className="flex items-center justify-between gap-2 rounded-xl bg-ink/5 px-4 py-3 text-sm text-ink-2">
-      {text} ({formatPrice(offer.amount)})
+      {text} ({money.format(offer.amount)})
       {offer.status !== "DECLINED" && (
         <button className="font-medium text-ink underline underline-offset-4" onClick={onNewOffer}>
           Новое предложение
@@ -308,6 +312,7 @@ export function OfferStatusPanel({ offer, listingId, onChange, onNewOffer }: { o
 
 /** Offer card for the seller's "Требует действия" and for lists (frame 13 SELLER OFFER SCREEN). */
 export function OfferCard({ offer, onChange, plain }: { offer: Offer; onChange: () => void; plain?: boolean }) {
+  const money = useMoney();
   const { busy, run } = useOfferActions(offer, () => onChange());
   const [counter, setCounter] = useState<string | null>(null);
   const left = hoursLeft(offer.expiresAt);
@@ -330,11 +335,11 @@ export function OfferCard({ offer, onChange, plain }: { offer: Offer; onChange: 
           {offer.listing.title}
         </Link>
         <p className="text-sm text-ink-2">
-          {(offer.from === "BUYER") === (offer.role === "buyer") ? "Вы предложили" : `@${offer.counterpart.username} предлагает`} <b className="tabular text-ink">{formatPrice(offer.amount)}</b>
+          {(offer.from === "BUYER") === (offer.role === "buyer") ? "Вы предложили" : `@${offer.counterpart.username} предлагает`} <b className="tabular text-ink">{money.format(offer.amount)}</b>
           {offer.listPrice && (
             <>
               {" "}
-              вместо {formatPrice(offer.listPrice)} <span className="text-muted">(−{discount}%)</span>
+              вместо {money.format(offer.listPrice)} <span className="text-muted">(−{discount}%)</span>
             </>
           )}
         </p>

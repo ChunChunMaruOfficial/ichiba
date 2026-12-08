@@ -2114,7 +2114,7 @@ export const BATCHES: Array<{ username: string; folder: string; account?: { bio:
         photos: ['3273-0.jpg'],
         input: {
           title: 'Кепка Diesel в милитари-стиле',
-          category: 'accessories', subcategory: 'cap', price: 66,
+          category: 'headwear', subcategory: 'cap', price: 66,
           condition: 'GOOD', defectsPresent: false,
           brand: 'Diesel', color: 'green', gender: null, styleTags: ['Streetwear'],
           description: 'Размер по бирке: one size.\nСостояние по оценке продавца: 9/10.',
@@ -3704,7 +3704,7 @@ export const BATCHES: Array<{ username: string; folder: string; account?: { bio:
         photos: ['1087-0.jpg'],
         input: {
           title: 'Снэпбэк Peak с шипами',
-          category: 'accessories', subcategory: 'cap', price: 75,
+          category: 'headwear', subcategory: 'cap', price: 75,
           condition: 'GOOD', defectsPresent: false,
           brand: null, color: 'black', gender: null, styleTags: ['Streetwear'],
           description: 'Размер по бирке: one size.\nСостояние по оценке продавца: 9/10.',

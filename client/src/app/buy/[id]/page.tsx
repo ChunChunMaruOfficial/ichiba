@@ -10,7 +10,8 @@ import { Furoshiki } from "@/components/shop/furoshiki";
 import { Nefuda } from "@/components/shop/nefuda";
 import { Badge, Button, ButtonLink, EmptyState, ErrorState, Field, Input, OptionCard, Skeleton, Textarea } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { canSewTo, conditionLabel, DELIVERY_WAY, type DeliveryWay, deliveryWays, formatPrice, plural, PRICE_ON_REQUEST, tailorLines } from "@/lib/labels";
+import { canSewTo, conditionLabel, DELIVERY_WAY, type DeliveryWay, deliveryWays, plural, PRICE_ON_REQUEST, tailorLines } from "@/lib/labels";
+import { useMoney } from "@/lib/money";
 import type { Deal, ListingDetail, ListingResponse, Me } from "@/lib/types";
 import { track } from "@/lib/analytics";
 
@@ -28,6 +29,7 @@ export default function BuyPage() {
 }
 
 function BuyRequest({ id, me }: { id: string; me: Me }) {
+  const money = useMoney();
   const router = useRouter();
   const { data, error: loadError, mutate } = useSWR<ListingResponse>(`/listings/${encodeURIComponent(id)}`);
   // After an accepted offer the deal already exists (ACCEPTED): the buyer only picks delivery (frame 13).
@@ -273,10 +275,10 @@ function BuyRequest({ id, me }: { id: string; me: Me }) {
                 <div className="mt-auto flex flex-wrap items-end justify-end gap-x-2 pt-3">
                   {confirming && price !== l.price && (
                     <span className="pb-1 text-xs">
-                      <span className="text-ok">согласовано</span> <s className="ml-1 text-muted">{formatPrice(l.price)}</s>
+                      <span className="text-ok">согласовано</span> <s className="ml-1 text-muted">{money.format(l.price)}</s>
                     </span>
                   )}
-                  <Nefuda className="tabular text-[22px] font-bold leading-tight">{formatPrice(price)}</Nefuda>
+                  <Nefuda className="tabular text-[22px] font-bold leading-tight">{money.format(price)}</Nefuda>
                 </div>
               )}
             </div>

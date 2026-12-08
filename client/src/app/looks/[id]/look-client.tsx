@@ -12,7 +12,8 @@ import { useSession } from "@/components/session";
 import { useToast } from "@/components/toast";
 import { Button, EmptyState, ErrorState, Skeleton } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { formatPrice, listingPrice } from "@/lib/labels";
+import { listingPrice } from "@/lib/labels";
+import { useMoney } from "@/lib/money";
 import type { Look } from "@/lib/types";
 import { itemHref } from "@/lib/item-path";
 
@@ -21,6 +22,7 @@ const TILT = [-3, 2.5, -1.5, 3, -2.5, 1.5, -2, 2];
 
 /** One look: the pieces laid out together, their prices, and «Всё в корзину». */
 export default function LookPage() {
+  const money = useMoney();
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const toast = useToast();
@@ -115,7 +117,7 @@ export default function LookPage() {
             <span className="block text-sm text-muted">
               {data.available === data.items.length ? "Весь образ" : `Доступно ${data.available} из ${data.items.length}`}
             </span>
-            <span className="block text-xl font-bold tabular">{formatPrice(data.total)}</span>
+            <span className="block text-xl font-bold tabular">{money.format(data.total)}</span>
           </span>
           <Button loading={adding} onClick={addAll}>
             Всё в корзину

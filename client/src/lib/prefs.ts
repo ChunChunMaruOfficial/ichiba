@@ -3,6 +3,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { useSession } from "@/components/session";
 import { api } from "@/lib/api";
+import { isCurrency } from "@/lib/money-catalog";
 import { setTheme } from "@/lib/theme";
 import type { UiPrefs } from "@/lib/types";
 
@@ -13,7 +14,7 @@ import type { UiPrefs } from "@/lib/types";
  * up (components/prefs-sync.tsx), and every change goes to both. The device copy always mirrors the account, so it
  * is what the pages read — no wait for the API, no flicker.
  */
-export const DEFAULT_PREFS: Required<UiPrefs> = { cardStyle: "minimal", theme: "system", assistantPinned: true };
+export const DEFAULT_PREFS: Required<UiPrefs> = { cardStyle: "minimal", theme: "system", assistantPinned: true, currency: "BYN" };
 
 const KEY = "ichiba:prefs";
 const EVENT = "ichiba:prefs-change";
@@ -25,6 +26,7 @@ export function sanitizePrefs(v: unknown): UiPrefs {
   if (o.cardStyle === "minimal" || o.cardStyle === "detailed") out.cardStyle = o.cardStyle;
   if (o.theme === "system" || o.theme === "light" || o.theme === "dark") out.theme = o.theme;
   if (typeof o.assistantPinned === "boolean") out.assistantPinned = o.assistantPinned;
+  if (isCurrency(o.currency)) out.currency = o.currency;
   return out;
 }
 
