@@ -48,7 +48,7 @@ export function render(c: EmailContent): { subject: string; html: string; text: 
     ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:10px 0 4px"><tr><td style="border-radius:999px;background:${INK}"><a href="${esc(c.cta.url)}" style="display:inline-block;padding:13px 26px;font-size:15px;font-weight:600;color:${SURFACE};text-decoration:none;border-radius:999px;font-family:${SERIF}">${esc(c.cta.label)}</a></td></tr></table>`
     : '';
   const footer = [
-    'Это автоматическое письмо от ichiba — маркетплейса вещей из открытых гардеробов. Отвечать на него не нужно.',
+    'Это автоматическое письмо от ichiba — маркетплейса одежды, обуви и аксессуаров в Беларуси. Отвечать на него не нужно.',
     c.unsubscribeUrl ? `<a href="${esc(c.unsubscribeUrl)}" style="color:${MUTED}">Отписаться от писем</a> · <a href="${esc(appUrl())}/settings#notify" style="color:${MUTED}">Настройки</a>` : '',
   ]
     .filter(Boolean)

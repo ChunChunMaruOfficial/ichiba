@@ -25,6 +25,7 @@ export function DragRow({
   return (
     <div
       ref={ref}
+      data-embla-drag=""
       className={clsx("overflow-hidden", viewportClassName)}
       onPointerDownCapture={(e) => (start.current = { x: e.clientX, y: e.clientY })}
       onPointerUpCapture={(e) => {

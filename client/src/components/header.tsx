@@ -18,7 +18,7 @@ import { getRecent, pushRecent, removeRecent } from "@/lib/recent-searches";
 import { Avatar } from "./avatar";
 import { CatalogButton, MobileCatalog } from "./catalog-nav";
 import { Wordmark } from "./logo";
-import { PhotoSearchButton } from "./photo-search-button";
+import { PhotoSearchButton, usePhotoSearch } from "./photo-search-button";
 import { useMeta, useSession } from "./session";
 import { IconBag, IconBell, IconChart, IconHanger, IconHeart, IconHome, IconMessage, IconPlus, IconReceipt, IconSearch, IconSettings, IconTag, IconUsers, IconX } from "./ui";
 
@@ -26,12 +26,30 @@ function Logo({ className }: { className?: string }) {
   // The wave (globals.css · .wm-wave) plays once per hover on desktop and per tap on phones.
   const [wave, setWave] = useState(0);
   const play = () => setWave((n) => n + 1);
+  const pathname = usePathname();
+  /**
+   * The logo is the way home, so it must work every time. Next's soft navigation very rarely stalls (the
+   * address changes, the old page stays on screen — a dropped or suspended router render), and a quiet
+   * no-op on the one control everyone trusts is the worst possible place for it. So: the usual fast soft
+   * navigation, watched over — when the router has not landed on the home page a second after the tap, the
+   * page is loaded fully instead. The check is a no-op once the navigation succeeded, and modifier clicks
+   * (a link into a new tab) are left to the browser entirely.
+   */
+  const goHome = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    window.scrollTo({ top: 0 });
+    if (pathname === "/" && !window.location.search) return;
+    const started = window.location.href;
+    setTimeout(() => {
+      if (window.location.href === started) window.location.assign("/");
+    }, 1000);
+  };
   return (
     <Link
       href="/"
       aria-label="ichiba — на главную"
       className={clsx("flex shrink-0 items-center text-ink", className)}
-      onClick={() => window.scrollTo({ top: 0 })}
+      onClick={goHome}
       onMouseEnter={() => matchMedia("(hover: hover)").matches && play()}
       onTouchStart={play}
     >
@@ -106,6 +124,8 @@ function SearchBox({ className, autoFocus }: { className?: string; autoFocus?: b
   const [focused, setFocused] = useState(false);
   const placeholder = useTypedPlaceholder(!focused && !q);
   const box = useRef<HTMLDivElement>(null);
+  // One photo-search instance for the field: its paste handler sits on the input, its spinner on the camera button.
+  const photo = usePhotoSearch();
 
   useEffect(() => {
     // pointerdown, not mousedown: iOS Safari fires no mousedown for a tap on a non-clickable area.
@@ -142,6 +162,7 @@ function SearchBox({ className, autoFocus }: { className?: string; autoFocus?: b
               setOpen(true);
             }}
             onBlur={() => setFocused(false)}
+            onPaste={photo.onPaste}
             placeholder={placeholder}
             className="h-full min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted pointer-coarse:text-base"
             enterKeyHint="search"
@@ -151,7 +172,7 @@ function SearchBox({ className, autoFocus }: { className?: string; autoFocus?: b
               <IconX className="size-4" />
             </button>
           )}
-          <PhotoSearchButton className="-mr-1.5 size-8 rounded-full hover:bg-ink/5" />
+          <PhotoSearchButton search={photo} className="-mr-1.5 size-8 rounded-full hover:bg-ink/5" />
         </label>
       </form>
 
@@ -522,7 +543,8 @@ export function Header() {
 const isThread = (pathname: string) => /^\/messages\/.+/.test(pathname);
 /** Focused flows pin their own bottom bar (or need the whole screen): no tab bar and no footer there. */
 export const focusedFlow = (pathname: string) =>
-  pathname.startsWith("/sell") || pathname.startsWith("/buy/") || pathname.startsWith("/welcome") || pathname.startsWith("/admin") || isThread(pathname) || pathname.endsWith("/edit");
+  // `===` rather than startsWith: "/sellers" begins with "/sell" too, and it is a normal page with the footer.
+  pathname === "/sell" || pathname.startsWith("/buy/") || pathname.startsWith("/welcome") || pathname.startsWith("/admin") || isThread(pathname) || pathname.endsWith("/edit");
 
 /** The page area; on phones the room for the tab bar is kept under the footer (footer.tsx), or here in focused flows for their own bar. */
 export function Main({ children }: { children: React.ReactNode }) {

@@ -18,7 +18,7 @@ import { CONDITION_LABEL, items as itemsLabel } from "@/lib/labels";
 import { usePresence } from "@/lib/presence";
 import type { Card, Meta, PreferredSizes, SearchInterpretation } from "@/lib/types";
 import { Select } from "@/components/select";
-import { IconCameraSearch, PhotoSearchButton } from "@/components/photo-search-button";
+import { IconCameraSearch, PhotoSearchButton, usePhotoSearch } from "@/components/photo-search-button";
 import { DragRow } from "@/components/drag-row";
 import { searchBase, type Zone } from "@/lib/market";
 import { photoSearchResult } from "@/lib/photo-search";
@@ -347,38 +347,40 @@ function SortMenu({ value, onChange }: { value: string; onChange: (v: string) =>
   return <Select variant="pill" aria-label="Сортировка" value={value} onChange={onChange} options={SORTS.map(([v, l]) => ({ value: v, label: l }))} />;
 }
 
-/**
- * The search controls of a feed page's chip row: «Фильтры» (the drawer), «Мой размер» and the top categories. A
- * choice turns the page into a search (the address gains the query, the results take the feed's place); the feed's
- * own chips bring it back.
- */
-export function SearchChips() {
+/** Into a search from the feed: a new page, so Back returns to the feed; within a search: the same page. */
+function useFeedNavigate() {
   const router = useRouter();
   const sp = useSearchParams();
   const base = useBase();
-  const meta = useMeta();
   const searching = useSearching();
+  const q = sp.get("q") ?? "";
+  const sort = sp.get("sort") ?? DEFAULT_SORT;
+  return (f: Filters) => {
+    const url = searchUrl(base, f, { nl: sp.get("nl") ?? undefined, raw: sp.get("raw") ?? undefined, q: q || undefined, sort: sortParam(sort) });
+    if (searching) router.replace(url, { scroll: false });
+    else router.push(url, { scroll: false });
+  };
+}
+
+/**
+ * The «Мой размер» chip of a feed page's control row: it toggles the my-size filter (opens the sizes modal when none
+ * are set yet). Sits in the scrolling row of chips; «Фильтры» (FiltersChip) is pinned at the row's right end.
+ * A choice turns the page into a search (the address gains the query, the results take the feed's place); the feed's
+ * own chips bring it back.
+ */
+export function MySizeChip() {
+  const navigate = useFeedNavigate();
+  const sp = useSearchParams();
+  const base = useBase();
+  const meta = useMeta();
+  const filters = useFilters(sp, base);
   const { requireAuth, refresh } = useSession();
   const [sizeOpen, setSizeOpen] = useState(false);
   const [draft, setDraft] = useState<PreferredSizes>({});
   const [saving, setSaving] = useState(false);
   const [sizeError, setSizeError] = useState("");
-  const q = sp.get("q") ?? "";
-  const sort = sp.get("sort") ?? DEFAULT_SORT;
-  const filters = useFilters(sp, base);
-  const chips = activeChips(filters, meta);
-  const [drawer, setDrawer] = useState(sp.get("filters") === "1");
-  // Into a search from the feed: a new page, so Back returns to the feed; within a search: the same page.
-  const navigate = (f: Filters) => {
-    const url = searchUrl(base, f, { nl: sp.get("nl") ?? undefined, raw: sp.get("raw") ?? undefined, q: q || undefined, sort: sortParam(sort) });
-    if (searching) router.replace(url, { scroll: false });
-    else router.push(url, { scroll: false });
-  };
   return (
     <>
-      <Chip onClick={() => setDrawer(true)}>
-        <IconFilter className="size-4" /> Фильтры{chips.length ? ` · ${chips.length}` : ""}
-      </Chip>
       <Chip
         active={!!filters.my_size}
         onClick={() =>
@@ -433,7 +435,41 @@ export function SearchChips() {
           </Button>
         </div>
       </Modal>
-      {meta && <FilterDrawer open={drawer} onClose={() => setDrawer(false)} initial={filters} onApply={(f) => navigate(f)} q={q} meta={meta} />}
+    </>
+  );
+}
+
+/** The «Фильтры» chip of a feed page's control row, pinned at its right end: it opens the filters drawer. */
+export function FiltersChip() {
+  const navigate = useFeedNavigate();
+  const sp = useSearchParams();
+  const base = useBase();
+  const meta = useMeta();
+  const filters = useFilters(sp, base);
+  const chips = activeChips(filters, meta);
+  const q = sp.get("q") ?? "";
+  const [drawer, setDrawer] = useState(sp.get("filters") === "1");
+  // The footer's «Поиск и фильтры» is a link to /?filters=1: whenever the flag appears in the address (fresh arrival
+  // or a click while already on this page), the drawer opens; closing takes the flag out again, so the link — its
+  // job done once — still works on the next click. The integrated history.replaceState keeps useSearchParams true.
+  const flagged = sp.get("filters") === "1";
+  useEffect(() => {
+    if (flagged) setDrawer(true);
+  }, [flagged]);
+  const close = () => {
+    setDrawer(false);
+    if (flagged) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("filters");
+      window.history.replaceState(null, "", url.pathname + url.search);
+    }
+  };
+  return (
+    <>
+      <Chip onClick={() => setDrawer(true)}>
+        <IconFilter className="size-4" /> Фильтры{chips.length ? ` · ${chips.length}` : ""}
+      </Chip>
+      {meta && <FilterDrawer open={drawer} onClose={close} initial={filters} onApply={(f) => navigate(f)} q={q} meta={meta} />}
     </>
   );
 }
@@ -450,6 +486,10 @@ export function SearchResults() {
   const [drawer, setDrawer] = useState(false);
 
   const chips = activeChips(filters, meta);
+  // «Мой размер» is not repeated as a removable chip: the pressed «Мой размер» button in the control row already
+  // switches it off, a second pill saying the same thing twice. When it is the only filter, the row (and
+  // «Сбросить всё», which would reset just that toggle) disappears altogether.
+  const shownChips = chips.filter((c) => c.key !== "my_size");
   const hasQuery = sp.has("nl") || !!q || chips.length > 0 || sp.has("sort") || sp.has("market");
   const base = filterQuery(filters, { q: q || undefined, sort });
 
@@ -490,11 +530,11 @@ export function SearchResults() {
   return (
     <>
       <h1 className="sr-only">{phrase ? `Поиск: ${phrase}` : "Поиск вещей"}</h1>
-      {chips.length > 0 && (
+      {shownChips.length > 0 && (
         <DragRow viewportClassName="-mx-4 md:-mx-6" className="items-center gap-2 px-4 pb-4 pt-1 md:px-6">
           {/* A chosen filter is a plain chip with a cross, not a pressed one: the pressed look (indigo, the cinnabar
               seal on the corner) is for a choice among chips, and its seal stuck out of the row. */}
-          {chips.map((c) => (
+          {shownChips.map((c) => (
             <Chip key={c.key} onClick={() => navigate(c.remove(filters))} aria-label={`Убрать фильтр ${c.label}`} className="pr-3">
               {c.label} <IconX className="size-3.5 text-ink-2" />
             </Chip>
@@ -596,6 +636,9 @@ export function PhotoResults({ id }: { id: string }) {
     setInput(q);
   }
   const inputRef = useRef<HTMLInputElement>(null);
+  // One photo-search instance for this view: paste into the refine field starts a fresh photo search, and the
+  // «Загрузить фото» empty state shares the spinner.
+  const photo = usePhotoSearch();
   // The market shown: the one searched, or the other one switched to (its ranking came with the same answer).
   const zone: Zone = filters.market === "resale" ? "resale" : "brands";
   const shown = result?.other && result.other.market === zone && filters.market !== "all" ? result.other.ids : result?.ids;
@@ -649,6 +692,7 @@ export function PhotoResults({ id }: { id: string }) {
               ref={inputRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
+              onPaste={photo.onPaste}
               placeholder="Уточните, что ищете"
               className="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted"
               enterKeyHint="search"
@@ -695,7 +739,7 @@ export function PhotoResults({ id }: { id: string }) {
           <MasonrySkeleton />
         ) : !result ? (
           <EmptyState title="Результаты устарели" hint="Загрузите фото ещё раз — найдём похожие вещи">
-            <PhotoSearchButton className="h-11 gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-accent-ink hover:text-accent-ink">
+            <PhotoSearchButton search={photo} className="h-11 gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-accent-ink hover:text-accent-ink">
               <IconCameraSearch className="size-5" /> Загрузить фото
             </PhotoSearchButton>
           </EmptyState>

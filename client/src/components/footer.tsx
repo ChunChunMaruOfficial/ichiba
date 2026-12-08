@@ -4,7 +4,7 @@ import { SakuraBranch } from "./shop/sakura-branch";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { reopenConsent } from "@/lib/analytics";
-import { glideToTop } from "@/lib/glide";
+import { glideToHash, glideToTop } from "@/lib/glide";
 import { ASSORTMENT, MARKETPLACE, SLOGAN } from "@/lib/site-copy";
 import { LEGAL } from "@/lib/legal";
 import { PRIVATE_SECTIONS } from "@/lib/private-routes";
@@ -26,11 +26,23 @@ const COOKIE_SETTINGS = "#cookie-settings";
  */
 function useGlideClick() {
   const router = useRouter();
+  const pathname = usePathname();
   return (e: React.MouseEvent<HTMLAnchorElement>) => {
     const href = e.currentTarget.getAttribute("href") ?? "";
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !href.startsWith("/")) return;
     e.preventDefault();
-    void glideToTop().then(() => router.push(href));
+    const [path, hash] = href.split("#");
+    // Same page, only the anchor differs: no navigation, the section glides into view right away.
+    if ((path === "/" ? pathname : path.replace(/\/$/, "")) === pathname && hash) {
+      history.pushState(null, "", href);
+      glideToHash(hash);
+      return;
+    }
+    // Another page with an anchor: navigate first, then glide to the section once it has rendered.
+    void glideToTop().then(() => {
+      router.push(href);
+      if (hash) glideToHash(`#${hash}`);
+    });
   };
 }
 
@@ -84,7 +96,6 @@ const COLUMNS: Array<[string, Array<[string, string]>]> = [
       ["/sell", "Продать вещь"],
       ["/wardrobe", "Мой гардероб"],
       ["/sales", "Продажи и статистика"],
-      ["/how-it-works", "Как работает сделка"],
     ],
   ],
   [

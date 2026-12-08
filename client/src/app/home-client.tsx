@@ -10,7 +10,7 @@ import { useSession } from "@/components/session";
 import { Noren } from "@/components/shop/noren";
 import { DragRow } from "@/components/drag-row";
 import { PhotoResults, SearchResults, SwipeDeck } from "@/components/search-results-lazy";
-import { SearchChips, SearchSort, useSearching } from "@/components/search-view";
+import { FiltersChip, MySizeChip, SearchSort, useSearching } from "@/components/search-view";
 import { ButtonLink, EmptyState, ErrorState, Spinner } from "@/components/ui";
 import { useInfiniteCards, useSentinel } from "@/lib/hooks";
 import { HOME_REFRESH } from "@/lib/glide";
@@ -96,10 +96,9 @@ function HomeFeed() {
     <div className="mx-auto max-w-[1440px] px-4 md:px-6">
       {/* Discovery bar */}
       <div className="under-header z-30 -mx-4 px-4 pb-3 pt-4 md:-mx-6 md:px-6">
-        {/* One row that scrolls as a whole on phones: filters at the very left, the mode switch travels with them. */}
+        {/* One row that scrolls as a whole on phones: the mode switch and «Мой размер» travel with it, «Фильтры» is pinned at the right end. */}
         <div className="flex items-center gap-3">
         <DragRow viewportClassName="-my-2 -ml-4 min-w-0 flex-1 md:-ml-6" className="items-center gap-3 px-4 py-2 md:px-6">
-          {!swipeMode && <SearchChips />}
           {!noSwipe && !searching && (
           <div role="radiogroup" aria-label="Режим просмотра" className="flex shrink-0 rounded-full bg-surface p-0.5 text-sm shadow-[inset_0_0_0_1px_var(--line-strong)]">
             {(
@@ -120,8 +119,14 @@ function HomeFeed() {
             ))}
           </div>
           )}
+          {!swipeMode && <MySizeChip />}
         </DragRow>
-        {/* The sorting of a search, pinned at the right end of the row. */}
+        {/* «Фильтры» at the right end of the row; the sorting of a search joins it. */}
+        {!swipeMode && (
+          <div className="shrink-0">
+            <FiltersChip />
+          </div>
+        )}
         {searching && (
           <div className="shrink-0">
             <SearchSort />

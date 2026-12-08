@@ -16,13 +16,21 @@ type ToastFn = (message: string, opts?: { action?: Toast["action"]; tone?: Toast
 const ToastContext = createContext<ToastFn>(() => {});
 export const useToast = () => useContext(ToastContext);
 
+/** How long the leave animation (css .toast-up) runs before the element is taken out of the DOM. */
+const LEAVE_MS = 240;
+
 /**
  * Toasts at the top, just under the header (it may be tucked away: --header-offset). At the bottom they covered the
  * price and the buttons of the card being looked at — on «Свайп» three of them stacked over it. The same message again
  * restarts its timer instead of stacking a copy; a tap or a flick up puts a toast away. 4 s by default.
+ *
+ * Enter and leave are both animated: a dismissed toast plays .toast-up first and only then unmounts (the exiting
+ * copies are kept aside so the live list rerenders freely underneath).
  */
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
+  /** Toasts playing their leave animation, on top of the list. */
+  const [leaving, setLeaving] = useState<Toast[]>([]);
   // What is on screen, readable from the callbacks without making them depend on it.
   const shown = useRef<Toast[]>([]);
   const seq = useRef(0);
@@ -38,7 +46,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     setToasts(next);
   }, []);
 
-  const dismiss = useCallback((id: number) => show(shown.current.filter((x) => x.id !== id)), [show]);
+  const dismiss = useCallback(
+    (id: number) => {
+      const gone = shown.current.find((x) => x.id === id);
+      if (!gone) return;
+      show(shown.current.filter((x) => x.id !== id));
+      // Play the leave animation, then drop the element. Repeat-shows of the same message reuse the id: if it is
+      // shown again while leaving, the stale copy is replaced by the fresh one without a doubled toast.
+      setLeaving((l) => [...l.filter((x) => x.id !== id && x.message !== gone.message), { ...gone }]);
+      setTimeout(() => setLeaving((l) => l.filter((x) => x.id !== id || shown.current.some((y) => y.id === id))), LEAVE_MS);
+    },
+    [show],
+  );
 
   const toast = useCallback<ToastFn>(
     (message, opts = {}) => {
@@ -67,15 +86,15 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         aria-live="polite"
         className="pointer-events-none fixed inset-x-0 top-[calc(var(--header-offset,0px)+0.5rem)] z-[70] flex flex-col items-center gap-1.5 px-4 transition-[top] duration-300"
       >
-        {toasts.map((t) => (
-          <ToastView key={t.id} toast={t} onDismiss={() => dismiss(t.id)} />
+        {[...leaving, ...toasts].map((t) => (
+          <ToastView key={t.id} toast={t} leaving={leaving.some((x) => x.id === t.id)} onDismiss={() => dismiss(t.id)} />
         ))}
       </div>
     </ToastContext.Provider>
   );
 }
 
-function ToastView({ toast: t, onDismiss }: { toast: Toast; onDismiss: () => void }) {
+function ToastView({ toast: t, leaving, onDismiss }: { toast: Toast; leaving: boolean; onDismiss: () => void }) {
   const [dy, setDy] = useState(0);
   const from = useRef<number | null>(null);
   return (
@@ -101,9 +120,9 @@ function ToastView({ toast: t, onDismiss }: { toast: Toast; onDismiss: () => voi
         setDy(0);
       }}
       style={{ transform: dy ? `translateY(${dy}px)` : undefined, opacity: dy ? Math.max(0, 1 + dy / 60) : undefined }}
-      className={`toast-down pointer-events-auto flex max-w-md touch-none select-none items-center gap-3 rounded-full py-2 pl-4 pr-4 text-[13px] leading-5 shadow-[0_8px_24px_-8px_rgb(0_0_0/0.45)] ${
+      className={`pointer-events-auto flex max-w-md touch-none select-none items-center gap-3 rounded-full py-2 pl-4 pr-4 text-[13px] leading-5 shadow-[0_8px_24px_-8px_rgb(0_0_0/0.45)] ${
         t.tone === "error" ? "bg-danger text-accent-ink" : "bg-ink text-accent-ink"
-      } ${t.action ? "pr-2" : ""}`}
+      } ${t.action ? "pr-2" : ""} ${leaving ? "toast-up" : "toast-down"}`}
     >
       <span>
         {t.message}

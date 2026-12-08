@@ -75,7 +75,8 @@ function AudienceTabs({ meta, value, onChange }: { meta: Meta; value: Audience; 
 
 /** Pages with their own focused layout: no catalogue bar there. */
 const hiddenOn = (p: string) =>
-  p.startsWith("/sell") || p.startsWith("/buy/") || p.startsWith("/welcome") || p.startsWith("/admin") || /^\/messages\/.+/.test(p) || p.endsWith("/edit");
+  // `===` rather than startsWith: "/sellers" begins with "/sell" too, and it is a normal page.
+  p === "/sell" || p.startsWith("/buy/") || p.startsWith("/welcome") || p.startsWith("/admin") || /^\/messages\/.+/.test(p) || p.endsWith("/edit");
 
 function IconGrid({ className }: { className?: string }) {
   return (
@@ -233,7 +234,8 @@ function MegaPanel({
       className="aizome fade-in absolute inset-x-4 top-[calc(100%+8px)] z-50 mx-auto max-w-[1440px] rounded-[28px] shadow-[var(--shadow-float)]"
     >
       <Kamon className="pointer-events-none absolute -bottom-16 -right-10 size-80 text-ink opacity-[0.07]" />
-      <div className="relative max-h-[min(72vh,600px)] overflow-y-auto px-6 py-6">
+      {/* Tall as the room under the header: the whole category list fits, the panel itself doesn't scroll. */}
+      <div className="relative max-h-[calc(100svh-var(--header-h,57px)-2.5rem)] overflow-y-auto px-6 py-6">
         <div className="mb-4 w-fit">
           <AudienceTabs meta={meta} value={audience} onChange={setAudience} />
         </div>

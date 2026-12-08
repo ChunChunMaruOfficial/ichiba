@@ -44,7 +44,6 @@ export default async function BrandsPage() {
   const brands = await load();
   // API trouble: the error boundary offers a retry, and nothing broken is cached.
   if (!brands) throw new Error("Страница временно недоступна");
-  const popular = [...brands].sort((a, b) => b.count - a.count).slice(0, 12);
   const letters = new Map<string, LandingEntry[]>();
   for (const b of brands) letters.set(letterOf(b.brand!), [...(letters.get(letterOf(b.brand!)) ?? []), b]);
 
@@ -74,36 +73,6 @@ export default async function BrandsPage() {
         <Link href="/" className="hover:text-ink">Главная</Link> / <span className="text-ink-2">Бренды</span>
       </nav>
       <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">Бренды</h1>
-      <p className="mt-3 max-w-3xl text-[15px] leading-relaxed text-ink-2">
-        {brands.length
-          ? `${brands.length} ${countWord(brands.length)}, у которых сейчас есть вещи в продаже на ichiba. На странице бренда — все его вещи, цены и разделы.`
-          : "Скоро здесь появятся бренды, у которых есть вещи в продаже."}
-      </p>
-
-      {popular.length > 0 && (
-        <section className="mt-6" aria-labelledby="popular">
-          <h2 id="popular" className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">Больше всего вещей</h2>
-          <ul className="flex flex-wrap gap-2">
-            {popular.map((b) => (
-              <li key={b.path}>
-                <Link href={landingHref(b.path)} className="chip inline-flex h-9 items-center gap-1.5 whitespace-nowrap px-4 text-sm font-medium">
-                  {b.brand} <span className="text-muted">{b.count}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {letters.size > 1 && (
-        <nav aria-label="Алфавит" className="mt-8 flex flex-wrap gap-1 text-sm">
-          {[...letters.keys()].map((l) => (
-            <a key={l} href={`#letter-${l}`} className="grid size-8 place-items-center rounded-lg font-medium text-ink-2 hover:bg-ink/5 hover:text-ink">
-              {l}
-            </a>
-          ))}
-        </nav>
-      )}
 
       <div className="mt-6 grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:grid-cols-5">
         {[...letters].map(([l, list]) => (

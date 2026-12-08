@@ -8,9 +8,11 @@ import { WipNote } from "@/components/wip-note";
 import { Footer } from "@/components/footer";
 import { BottomNav, Header, Main } from "@/components/header";
 import { PhotoFlight } from "@/components/photo-flight";
+import { EdgeBack } from "@/components/edge-back";
 import { Providers } from "@/components/providers";
 import { THEME_SCRIPT } from "@/lib/theme";
 import { SITE_DESCRIPTION } from "@/lib/site-copy";
+import { OG_IMAGE } from "@/lib/og";
 import "./globals.css";
 
 // Brand type (design/brand): Spectral serif for everything — titles, text, buttons, prices; Yuji Syuku brush for
@@ -30,9 +32,11 @@ export const metadata: Metadata = {
   description: SITE_DESCRIPTION,
   applicationName: "ichiba",
   // No og:url here: every page that sets nothing would inherit the home page's address. Public pages build their own
-  // block with lib/og.ts; this one only covers the rest (it never names an address).
-  openGraph: { type: "website", siteName: "ichiba", locale: "ru_RU", title: "ichiba", description: SITE_DESCRIPTION },
-  twitter: { card: "summary_large_image" },
+  // block with lib/og.ts; this one only covers the rest (it never names an address). The image is named explicitly
+  // (with its version query, lib/og.ts): the file route alone would serve it without ?v=, and messengers cache
+  // pictures by their URL — the version is how they ever learn the artwork changed.
+  openGraph: { type: "website", siteName: "ichiba", locale: "ru_RU", title: "ichiba", description: SITE_DESCRIPTION, images: [OG_IMAGE] },
+  twitter: { card: "summary_large_image", images: [OG_IMAGE.url] },
   formatDetection: { telephone: false },
 };
 
@@ -100,6 +104,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <WipNote />
           <Analytics />
           <PhotoFlight />
+          <EdgeBack />
         </Providers>
       </body>
     </html>

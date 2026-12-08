@@ -14,17 +14,21 @@ import { useSession } from "./session";
 import { useToast } from "./toast";
 import { Button, EmptyState, IconHeart, IconX, Spinner } from "./ui";
 
-/** Distance (px) or flick speed (px/ms) that commits a swipe. */
-const THRESHOLD = 110;
-const FLICK_SPEED = 0.5;
-/** Flight time off the screen (ms); the return settle is a spring of about the same length. */
-const FLY_MS = 380;
-/** The top card and the next one, which shows only while the top card is being moved away. */
-const STACK = 2;
+/** Distance (px; phones also scale with the card) or flick speed (px/ms) that commits a swipe. */
+const FLICK = 0.55;
+const INTENT_X = 24;
+/** The spring that settles the card back: stiffness/damping (semi-implicit Euler, slight overshoot). */
+const SPRING_K = 170;
+const SPRING_D = 20;
+/** Ballistics of the fly-out: thrust (px/ms²) and drag per ms. */
+const THRUST = 0.0075;
+const DRAG = 1.5;
+const MAX_V = 4.2;
+const MAX_TILT = 12;
 /** Height of the price/title strip under the photo. */
 const INFO_H = 96;
-/** Max tilt in degrees while dragging, and the stamp opacity ramp. */
-const MAX_TILT = 12;
+/** The top card and the next one, which fades in under it while the top is dragged away. */
+const STACK = 2;
 
 const GUEST_SKIPS = "ichiba:guest-skips";
 /** How many of a guest's skips are sent with the deck request (≈2.3 KB of ids). */
@@ -43,6 +47,17 @@ const writeSkips = (ids: string[]) => {
 };
 
 type Dir = "left" | "right";
+type Phase = "idle" | "drag" | "fly" | "spring";
+
+interface Pose {
+  x: number;
+  y: number;
+  rot: number;
+  vx: number;
+  vy: number;
+}
+
+const zero = (): Pose => ({ x: 0, y: 0, rot: 0, vx: 0, vy: 0 });
 
 /** Fits the deck between its top edge and the bottom of the viewport (minus the mobile bottom nav). */
 function useFitHeight() {
@@ -95,54 +110,16 @@ function cardBox(card: Card, boxW: number, boxH: number) {
   return { w, h: w / ratio + INFO_H };
 }
 
-/* ------------------------------------------------------------------ */
-/* Анимационное ядро: вся геометрия карты живёт в ref и CSS-переменных */
-/* контейнера — ни одного re-render на движение, только композитор.    */
-/* ------------------------------------------------------------------ */
-
-/** Скольжение с отпусканием: как далеко и быстро карта летит при флике. */
-interface Pose {
-  x: number;
-  y: number;
-  rot: number;
-}
-
-const setVars = (host: HTMLElement, p: Pose, progress: number, intent: Dir | null) => {
-  host.style.setProperty("--dx", `${p.x.toFixed(1)}px`);
-  host.style.setProperty("--dy", `${p.y.toFixed(1)}px`);
-  host.style.setProperty("--rot", `${p.rot.toFixed(2)}deg`);
-  host.style.setProperty("--p", progress.toFixed(3));
-  host.style.setProperty("--pr", intent === "right" ? progress.toFixed(3) : "0");
-  host.style.setProperty("--pl", intent === "left" ? progress.toFixed(3) : "0");
-  if (intent) host.dataset.intent = intent;
-  else delete host.dataset.intent;
-};
-
-/** Пружинный возврат к нулю ( Web Animations API ): лёгкий перелёт через центр, без дребезга. */
-const springBack = (el: HTMLElement, from: Pose) => {
-  const back: Pose = { x: -from.x * 0.09, y: -from.y * 0.09, rot: -from.rot * 0.28 };
-  el.animate(
-    [
-      { transform: `translate(${from.x}px, ${from.y}px) rotate(${from.rot}deg)` },
-      { transform: `translate(${back.x}px, ${back.y}px) rotate(${back.rot}deg)`, offset: 0.72 },
-      { transform: "translate(0px, 0px) rotate(0deg)" },
-    ],
-    { duration: FLY_MS, easing: "cubic-bezier(0.22, 0.61, 0.36, 1)", composite: "replace" },
-  ).finished.catch(() => {});
-};
-
 /**
  * Tinder-style deck (decision D2). Drag or flick the top card, or use the buttons / ← → / Backspace.
  * Right = ♡ (a guest's ♡ goes to the cart in their browser), left = "не моё", ↶ brings the last card back.
  *
- * Анимация: палец водит карту напрямую через transform (без re-render), отпускание улетает через
- * WAAPI — на телефоне карта сходит за край экрана (исчезает, только когда невидима), на десктопе
- * короткий вылет с плавным затуханием. Верние печати/тонировка и рост следующей карты идут от
- * CSS-переменных (`--pr/--pl/--p`), подсветка кнопок — от `data-intent`.
- */
-/**
- * `onEmpty`: called instead of showing the "nothing left" screen when the deck has no card to show.
- * `market`: brands (home) or the second-hand market («Вторичка»); the two are never shuffled into one deck.
+ * Motion: one rAF kernel owns the top card. While a finger drags, the card follows it 1:1 (direct transform
+ * writes, zero React renders); released past the threshold — or flicked — it flies on ballistically and only
+ * then the deck advances; released short, it settles back on a slightly underdamped spring (a gentle overshoot,
+ * no jerk). Phone: flies fully off-screen opaque; desktop: a shorter exit that fades. The stamps, the tint and
+ * the next card's rise are driven by CSS variables the kernel writes each frame (`--p/--pr/--pl`), and the
+ * buttons light up from `data-intent` on the group frame.
  */
 export function SwipeDeck({
   context,
@@ -164,62 +141,167 @@ export function SwipeDeck({
   const toast = useToast();
   const [skips] = useState(() => (typeof window === "undefined" ? [] : readSkips()));
   // Only the most recent skips go in the query: 300 ids made an ~11 KB URL, past what proxies and the API accept.
-  // The older ones are unlikely to come round again in a deck of `limit` cards.
   const recentSkips = skips.slice(-URL_SKIPS);
   const deckKey = `/swipe/deck?context=${context}${market ? `&market=${market}` : ""}&limit=${limit}${!me && recentSkips.length ? `&skip=${recentSkips.join(",")}` : ""}`;
   const { data, mutate, isLoading } = useSWR<{ items: Card[] }>(deckKey, { revalidateOnFocus: false });
 
   const [index, setIndex] = useState(0);
   const [history, setHistory] = useState<Array<{ card: Card; dir: Dir }>>([]);
-  /** В полёте ли верхняя карта (кнопки/клавиши/повторный жест ждать конца полёта). */
+  /** A fly-out or an undo is under way: inputs that would fight it wait. */
   const busy = useRef(false);
-  /** Хост с CSS-переменными и элемент верхней карты. */
+  const phase = useRef<Phase>("idle");
+  const raf = useRef(0);
+  const pose = useRef<Pose>(zero());
+  const gesture = useRef<{ id: number; x0: number; y0: number; moved: boolean } | null>(null);
+  const samples = useRef<Array<{ x: number; t: number }>>([]);
+  /** Хост с CSS-переменными, элемент верхней карты и рамка-группа (для data-intent). */
   const stage = useRef<HTMLDivElement | null>(null);
   const topEl = useRef<HTMLElement | null>(null);
-  /** Геометрия текущего жеста и последние отсчёты скорости. */
-  const gesture = useRef<{ id: number; x0: number; y0: number } | null>(null);
-  const samples = useRef<Array<{ x: number; t: number }>>([]);
-  const pose = useRef<Pose>({ x: 0, y: 0, rot: 0 });
-  /** Тап без движения открывает вещь. */
-  const movedFar = useRef(false);
+  const frameEl = useRef<HTMLDivElement | null>(null);
   const { ref: frame, height } = useFitHeight();
   const { ref: box, w: boxW, h: boxH } = useBoxSize();
 
   const cards = data?.items ?? [];
   const top = cards[index];
 
-  const commit = useCallback(
-    (dir: Dir, fromPose?: Pose, velocityX?: number) => {
-      if (!top || busy.current) return;
-      busy.current = true;
-      const card = top;
-      const host = stage.current;
-      const el = topEl.current;
-      const base = fromPose ?? pose.current;
-      if (host && el) {
-        // Палец тянул? Начинаем полёт с текущего положения (два нулевых кадра подряд дрожат).
-        const coarse = matchMedia("(pointer: coarse)").matches;
-        const w = host.clientWidth || boxW || 360;
-        const vx = velocityX ?? 0;
-        const dirSign = dir === "right" ? 1 : -1;
-        // Телефон: полный вылет за край (карточка исчезает, только оказавшись за экраном).
-        // Десктоп: короткий полуторный ширины вынос с затуханием — ловится взглядом, не убегает.
-        const travelX = coarse ? w * 0.75 + Math.abs(base.x) + 140 : w * 0.55 + 80;
-        const tilt = dirSign * Math.min(MAX_TILT + 6, 8 + Math.abs(vx) * 14);
-        const exit: Keyframe[] = [
-          { transform: `translate(${base.x}px, ${base.y}px) rotate(${base.rot}deg)`, opacity: 1 },
-          { transform: `translate(${dirSign * travelX}px, ${base.y * 0.6 - 30}px) rotate(${tilt}deg)`, opacity: coarse ? 1 : 0 },
-        ];
-        const anim = el.animate(exit, {
-          duration: FLY_MS,
-          easing: "cubic-bezier(0.25, 0.9, 0.35, 1)",
-          fill: "forwards",
-        });
-        void anim.finished.catch(() => {});
-        host.dataset.intent = dir;
-        host.style.setProperty("--pr", dir === "right" ? "1" : "0");
-        host.style.setProperty("--pl", dir === "left" ? "1" : "0");
+  const reduced = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const coarse = () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
+
+  /** Записывает текущую позу в DOM: верхняя карта — напрямую, сцена — переменными для печати/тонировки/следующей. */
+  const render = useCallback((intent: Dir | null) => {
+    const p = pose.current;
+    const el = topEl.current;
+    if (el) el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) rotate(${p.rot.toFixed(2)}deg)`;
+    const st = stage.current;
+    if (st) {
+      // Прогресс считается от порога комита: на телефоне он шире, карта успевает «доехать» до полного масштаба.
+      const dist = coarse() ? Math.max(90, boxW * 0.26) : 110;
+      const k = Math.min(1, Math.abs(p.x) / dist);
+      st.style.setProperty("--p", k.toFixed(3));
+      st.style.setProperty("--pr", intent === "right" ? k.toFixed(3) : "0");
+      st.style.setProperty("--pl", intent === "left" ? k.toFixed(3) : "0");
+    }
+    if (frameEl.current) {
+      if (intent) frameEl.current.dataset.intent = intent;
+      else delete frameEl.current.dataset.intent;
+    }
+  }, [boxW]);
+
+  const stopLoop = useCallback(() => {
+    if (raf.current) cancelAnimationFrame(raf.current);
+    raf.current = 0;
+  }, []);
+
+  const resetVisual = useCallback(() => {
+    pose.current = zero();
+    phase.current = "idle";
+    const st = stage.current;
+    if (st) {
+      st.style.setProperty("--p", "0");
+      st.style.setProperty("--pr", "0");
+      st.style.setProperty("--pl", "0");
+    }
+    if (frameEl.current) delete frameEl.current.dataset.intent;
+    const el = topEl.current;
+    if (el) el.style.transform = "";
+  }, []);
+
+  /** Плавное затухающее вращение к целевому наклону за время полёта. */
+  const fly = useCallback(
+    (dir: Dir, onFinish: () => void) => {
+      let start = 0;
+      let last = 0;
+      const p = pose.current;
+      const dirSign = dir === "right" ? 1 : -1;
+      p.vx = Math.abs(p.vx) < 0.25 ? dirSign * 0.45 : p.vx;
+      p.vy *= 0.4;
+      const exitTilt = dirSign * Math.min(MAX_TILT + 4, 9 + Math.abs(p.vx) * 5);
+      const fadeOut = !coarse() || reduced();
+      const st = stage.current;
+      if (st) {
+        st.style.setProperty("--pr", dir === "right" ? "1" : "0");
+        st.style.setProperty("--pl", dir === "left" ? "1" : "0");
       }
+      if (frameEl.current) frameEl.current.dataset.intent = dir;
+      const step = (now: number) => {
+        if (!start) start = now;
+        const dt = Math.min(34, last ? now - last : 16.7);
+        last = now;
+        // Ballistics: a push in the swipe's direction, mild air drag; the rotation eases to its exit tilt.
+        p.vx += dirSign * THRUST * dt;
+        p.vx *= Math.exp((-DRAG * dt) / 1000);
+        p.vx = Math.max(-MAX_V, Math.min(MAX_V, p.vx));
+        p.vy *= Math.exp((-2 * dt) / 1000);
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.rot += (exitTilt - p.rot) * Math.min(1, dt * 0.012);
+        const el = topEl.current;
+        if (el) {
+          const gone = Math.min(1, Math.abs(p.x) / (boxW * 0.55 + 90));
+          const op = fadeOut ? Math.max(0, 1 - Math.max(0, gone - 0.25) / 0.6) : 1;
+          el.style.opacity = op.toFixed(2);
+          el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) rotate(${p.rot.toFixed(2)}deg)`;
+        }
+        const st2 = stage.current;
+        if (st2) st2.style.setProperty("--p", Math.min(1, Math.abs(p.x) / 220).toFixed(3));
+        if (Math.abs(p.x) > (boxW || 360) * 0.8 + 160 || now - start > 800) {
+          onFinish();
+          return;
+        }
+        raf.current = requestAnimationFrame(step);
+      };
+      raf.current = requestAnimationFrame(step);
+    },
+    [boxW],
+  );
+
+  /** Пружинный возврат к нулю с лёгким перелётом через центр (или въезд после «вернуть»). */
+  const settle = useCallback(
+    (onDone?: () => void) => {
+      let last = 0;
+      const step = (now: number) => {
+        const dt = Math.min(34, last ? now - last : 16.7);
+        last = now;
+        const p = pose.current;
+        // Semi-implicit Euler: устойчиво при любом dt, слегка недодемпфировано — красивый микро-перелёт.
+        // Вращение не пружинит само, а следует за x, как при перетаскивании.
+        p.vx += (-SPRING_K * p.x - SPRING_D * p.vx) * dt * 0.001;
+        p.vy += (-SPRING_K * p.y - SPRING_D * p.vy) * dt * 0.001;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.rot = (p.x / 240) * MAX_TILT;
+        render(Math.abs(p.x) > INTENT_X ? (p.x > 0 ? "right" : "left") : null);
+        if (Math.hypot(p.x, p.y) < 0.6 && Math.hypot(p.vx, p.vy) < 0.02) {
+          resetVisual();
+          onDone?.();
+          return;
+        }
+        raf.current = requestAnimationFrame(step);
+      };
+      raf.current = requestAnimationFrame(step);
+    },
+    [render, resetVisual],
+  );
+
+  const commit = useCallback(
+    (dir: Dir) => {
+      if (!top || busy.current || phase.current === "fly") return;
+      const card = top;
+      busy.current = true;
+      phase.current = "fly";
+      stopLoop();
+      const finish = () => {
+        setHistory((h) => [...h, { card, dir }]);
+        setIndex((i) => i + 1);
+        busy.current = false;
+        resetVisual();
+        onSwipe?.(history.length + 1);
+      };
+      if (reduced()) {
+        finish();
+        return;
+      }
+      fly(dir, finish);
       if (me) api("/swipe", { body: { listingId: card.id, direction: dir, context } }).catch(() => toast("Не удалось сохранить", { tone: "error" }));
       else {
         // A guest has no profile to tune: ♡ puts the item in the cart kept in this browser, and nothing is sent.
@@ -229,25 +311,8 @@ export function SwipeDeck({
           toast("Добавлено в корзину");
         }
       }
-      window.setTimeout(() => {
-        setHistory((h) => [...h, { card, dir }]);
-        setIndex((i) => i + 1);
-        busy.current = false;
-        pose.current = { x: 0, y: 0, rot: 0 };
-        movedFar.current = false;
-        if (host) {
-          delete host.dataset.intent;
-          host.style.setProperty("--dx", "0px");
-          host.style.setProperty("--dy", "0px");
-          host.style.setProperty("--rot", "0deg");
-          host.style.setProperty("--p", "0");
-          host.style.setProperty("--pr", "0");
-          host.style.setProperty("--pl", "0");
-        }
-        onSwipe?.(history.length + 1);
-      }, FLY_MS);
     },
-    [top, me, context, toast, onSwipe, history.length, boxW],
+    [top, me, context, toast, onSwipe, history.length, fly, reduced, resetVisual, stopLoop],
   );
 
   const undo = useCallback(async () => {
@@ -255,29 +320,22 @@ export function SwipeDeck({
     if (!prev || busy.current) return;
     setHistory((h) => h.slice(0, -1));
     setIndex((i) => Math.max(0, i - 1));
-    // The card slides back in from the side it left (a short glide in, indexed after the state flips).
     busy.current = true;
+    // The card springs back in from the side it left — once React has mounted it as the top card.
     requestAnimationFrame(() => {
-      const el = topEl.current;
-      if (el) {
-        const inX = (prev.dir === "right" ? 1 : -1) * -(typeof window === "undefined" ? 400 : window.innerWidth) * 0.55 - 60;
-        const anim = el.animate(
-          [
-            { transform: `translate(${inX}px, -10px) rotate(${prev.dir === "right" ? -10 : 10}deg)`, opacity: 0 },
-            { transform: "translate(0px, 0px) rotate(0deg)", opacity: 1 },
-          ],
-          { duration: FLY_MS, easing: "cubic-bezier(0.22, 0.9, 0.3, 1)" },
-        );
-        void anim.finished.catch(() => {});
-      }
-      window.setTimeout(() => (busy.current = false), FLY_MS);
+      const off = (prev.dir === "right" ? -1 : 1) * Math.max(320, (boxW || 360) * 0.9);
+      pose.current = { x: off, y: -14, rot: prev.dir === "right" ? -12 : 12, vx: -off * 0.0016, vy: 0 };
+      settle(() => (busy.current = false));
     });
     if (me) await api("/swipe/last", { method: "DELETE" }).catch(() => {});
     else {
       writeSkips(readSkips().filter((id) => id !== prev.card.id));
       if (prev.dir === "right") guestCart.remove(prev.card.id);
     }
-  }, [history, me]);
+  }, [history, me, boxW, settle]);
+
+  // The rAF kernel dies with the component.
+  useEffect(() => stopLoop, [stopLoop]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -329,7 +387,14 @@ export function SwipeDeck({
   const visible = cards.slice(index, index + STACK);
 
   return (
-    <div ref={frame} className="group/stage mx-auto flex w-full max-w-[520px] flex-col items-center" style={{ height: height ?? undefined }}>
+    <div
+      ref={(el) => {
+        (frame as React.MutableRefObject<HTMLDivElement | null>).current = el;
+        frameEl.current = el;
+      }}
+      className="group/stage mx-auto flex w-full max-w-[520px] flex-col items-center"
+      style={{ height: height ?? undefined }}
+    >
       {/* Each card takes its photo's proportions, centred in the space between the header and the buttons. */}
       <div
         ref={(el) => {
@@ -337,7 +402,7 @@ export function SwipeDeck({
           stage.current = el;
         }}
         className="relative min-h-0 w-full flex-1 [--p:0] [--pr:0] [--pl:0]"
-        style={{ "--dx": "0px", "--dy": "0px", "--rot": "0deg" } as React.CSSProperties}
+        data-swipe-stage=""
       >
         {visible
           .map((card, depth) => {
@@ -350,36 +415,38 @@ export function SwipeDeck({
                 aria-hidden={!isTop}
                 aria-label={isTop ? `${card.title}, ${listingPrice(card)}` : undefined}
                 className={clsx(
-                  "absolute left-1/2 top-1/2 flex flex-col overflow-hidden rounded-[28px] bg-surface shadow-[0_18px_40px_-18px_rgb(28_26_23/0.45)] will-change-transform",
-                  isTop ? "z-20 cursor-grab touch-none select-none active:cursor-grabbing" : depth === 1 ? "z-10" : "z-0",
+                  "absolute left-1/2 top-1/2 flex flex-col overflow-hidden rounded-[28px] bg-surface shadow-[0_18px_40px_-18px_rgb(28_26_23/0.45)]",
+                  isTop ? "z-20 cursor-grab select-none active:cursor-grabbing" : depth === 1 ? "z-10" : "z-0",
                 )}
-                style={
-                  isTop
-                    ? {
-                        width: w,
-                        height: h,
-                        marginLeft: -w / 2,
-                        marginTop: -h / 2,
-                        transform: "translate(var(--dx), var(--dy)) rotate(var(--rot))",
-                      }
+                style={{
+                  width: w,
+                  height: h,
+                  marginLeft: -w / 2,
+                  marginTop: -h / 2,
+                  touchAction: isTop ? "none" : undefined,
+                  ...(isTop
+                    ? {}
                     : {
-                        width: w,
-                        height: h,
-                        marginLeft: -w / 2,
-                        marginTop: -h / 2,
                         transform: "scale(calc(0.92 + 0.08 * var(--p)))",
-                        transition: "transform 90ms linear, opacity 90ms linear",
                         opacity: "clamp(0, calc(var(--p) * 1.6), 1)",
-                      }
-                }
+                      }),
+                }}
                 onPointerDown={
                   isTop
                     ? (e) => {
-                        if (busy.current || (e.target as HTMLElement).closest("button, a")) return;
+                        if (e.target !== e.currentTarget && !!(e.target as HTMLElement).closest("button, a")) return;
+                        if (gesture.current) return;
+                        // Повторный захват в середине пружины: пружина отменяется, карта принимает позу пальца.
+                        if (phase.current === "spring" || phase.current === "fly") {
+                          stopLoop();
+                          phase.current = "idle";
+                        }
                         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-                        gesture.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY };
+                        // x0 хранит стартовое положение пальца с учётом уже имеющегося смещения карты:
+                        // захват в середине пружины продолжает движение с текущей позы, без рывка.
+                        gesture.current = { id: e.pointerId, x0: e.clientX - pose.current.x, y0: e.clientY - pose.current.y, moved: false };
                         samples.current = [{ x: e.clientX, t: performance.now() }];
-                        movedFar.current = false;
+                        phase.current = "drag";
                       }
                     : undefined
                 }
@@ -388,17 +455,33 @@ export function SwipeDeck({
                     ? (e) => {
                         const g = gesture.current;
                         if (!g || g.id !== e.pointerId) return;
-                        const x = e.clientX - g.x0;
-                        const y = (e.clientY - g.y0) * 0.35;
-                        if (Math.abs(x) > 6 || Math.abs(y) > 6) movedFar.current = true;
-                        const p = Math.min(1, Math.abs(x) / THRESHOLD);
-                        const next: Pose = { x, y, rot: (x / 260) * MAX_TILT };
-                        pose.current = next;
-                        if (stage.current) setVars(stage.current, next, p, x > 26 ? "right" : x < -26 ? "left" : null);
+                        const nx = e.clientX - g.x0;
+                        const ny = (e.clientY - g.y0) * 0.35;
+                        const p = pose.current;
+                        p.x = nx;
+                        p.y = ny;
+                        if (Math.abs(nx) > 6 || Math.abs(ny) > 6) gesture.current!.moved = true;
+                        p.rot = (nx / 240) * MAX_TILT;
+                        const intent = nx > INTENT_X ? "right" : nx < -INTENT_X ? "left" : null;
+                        // Прямая запись каждый pointermove: курсор/палец ведут карту без задержек кадра.
+                        const el = topEl.current;
+                        if (el) el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) rotate(${p.rot.toFixed(2)}deg)`;
+                        const st = stage.current;
+                        if (st) {
+                          const dist = coarse() ? Math.max(90, boxW * 0.26) : 110;
+                          const k = Math.min(1, Math.abs(nx) / dist);
+                          st.style.setProperty("--p", k.toFixed(3));
+                          st.style.setProperty("--pr", intent === "right" ? k.toFixed(3) : "0");
+                          st.style.setProperty("--pl", intent === "left" ? k.toFixed(3) : "0");
+                        }
+                        if (frameEl.current) {
+                          if (intent) frameEl.current.dataset.intent = intent;
+                          else delete frameEl.current.dataset.intent;
+                        }
                         const now = performance.now();
                         const arr = samples.current;
                         arr.push({ x: e.clientX, t: now });
-                        while (arr.length > 2 && now - arr[0].t > 90) arr.shift();
+                        while (arr.length > 2 && now - arr[0].t > 100) arr.shift();
                       }
                     : undefined
                 }
@@ -412,27 +495,34 @@ export function SwipeDeck({
                         const a = arr[0];
                         const b = arr[arr.length - 1];
                         const vx = a && b && b.t > a.t ? (b.x - a.x) / (b.t - a.t) : 0;
-                        const px = pose.current;
-                        if (px.x > THRESHOLD || (px.x > 34 && vx > FLICK_SPEED)) commit("right", px, vx);
-                        else if (px.x < -THRESHOLD || (px.x < -34 && vx < -FLICK_SPEED)) commit("left", px, vx);
-                        else {
-                          const el = e.currentTarget as HTMLElement;
-                          if (px.x || px.y || px.rot) springBack(el, px);
-                          pose.current = { x: 0, y: 0, rot: 0 };
-                          if (stage.current) {
-                            setVars(stage.current, { x: 0, y: 0, rot: 0 }, 0, null);
-                          }
-                          if (!movedFar.current) router.push(itemHref(card));
+                        const p = pose.current;
+                        const dist = coarse() ? Math.max(90, boxW * 0.26) : 110;
+                        const pastRight = p.x > dist || (p.x > 36 && vx > FLICK);
+                        const pastLeft = p.x < -dist || (p.x < -36 && vx < -FLICK);
+                        if (pastRight || pastLeft) {
+                          // Баллистика берёт скорость жеста как есть: полёт продолжает движение пальца.
+                          p.vx = Number.isFinite(vx) ? vx : 0;
+                          commit(pastRight ? "right" : "left");
+                          return;
                         }
+                        if (!g.moved) {
+                          resetVisual();
+                          router.push(itemHref(card));
+                          return;
+                        }
+                        // Недотянул — пружина возвращает: скорость пальца передаётся карте, возврат «живой».
+                        phase.current = "spring";
+                        p.vx = Number.isFinite(vx) ? Math.max(-2, Math.min(2, vx)) : 0;
+                        settle();
                       }
                     : undefined
                 }
                 onPointerCancel={() => {
+                  const g = gesture.current;
+                  if (!g) return;
                   gesture.current = null;
-                  const el = topEl.current;
-                  if (el && (pose.current.x || pose.current.y)) springBack(el, pose.current);
-                  pose.current = { x: 0, y: 0, rot: 0 };
-                  if (stage.current) setVars(stage.current, { x: 0, y: 0, rot: 0 }, 0, null);
+                  phase.current = "spring";
+                  settle();
                 }}
               >
                 <div className="relative min-h-0 flex-1 bg-skeleton">
@@ -447,13 +537,13 @@ export function SwipeDeck({
                       <div className="pointer-events-none absolute inset-0 bg-ink" style={{ opacity: "calc(var(--pl) * 0.16)" }} />
                       <span
                         className="pointer-events-none absolute left-5 top-5 -rotate-12 rounded-xl border-[3px] border-heart bg-surface/85 px-3 py-1 text-lg font-bold text-heart"
-                        style={{ opacity: "var(--pr)", transition: "opacity 60ms linear" }}
+                        style={{ opacity: "var(--pr)" }}
                       >
                         ♡ Нравится
                       </span>
                       <span
                         className="pointer-events-none absolute right-5 top-5 rotate-12 rounded-xl border-[3px] border-ink bg-surface/85 px-3 py-1 text-lg font-bold text-ink"
-                        style={{ opacity: "var(--pl)", transition: "opacity 60ms linear" }}
+                        style={{ opacity: "var(--pl)" }}
                       >
                         Не моё
                       </span>

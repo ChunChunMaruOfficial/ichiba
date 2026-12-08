@@ -10,9 +10,10 @@ import { Kamon } from "@/components/shop/kamon";
 import { Noren } from "@/components/shop/noren";
 import { SwipeDeck } from "@/components/swipe-deck";
 import { Button, Chip, Field, IconCheck, Textarea } from "@/components/ui";
+import { PreferredSizeFields } from "@/components/preferred-size-fields";
 import { WheelPicker } from "@/components/wheel-picker";
 import { api } from "@/lib/api";
-import type { BodyMeasurements, Me } from "@/lib/types";
+import type { BodyMeasurements, Me, PreferredSizes } from "@/lib/types";
 import { Select } from "@/components/select";
 
 const DECK = 20;
@@ -55,8 +56,7 @@ function Welcome({ me }: { me: Me }) {
   const [who, setWho] = useState<Who>("buyer");
   const [step, setStep] = useState<Step>("who");
   const [count, setCount] = useState(0);
-  const [clothing, setClothing] = useState<string[]>([]);
-  const [shoes, setShoes] = useState<string[]>([]);
+  const [preferred, setPreferred] = useState<PreferredSizes>(() => me.sizes ?? {});
   const [city, setCity] = useState(me.city ?? "");
   const [body, setBody] = useState<Record<string, string>>({});
   const [bio, setBio] = useState(me.bio ?? "");
@@ -76,7 +76,7 @@ function Welcome({ me }: { me: Me }) {
       body: {
         onboarded: true,
         ...(city ? { city } : {}),
-        ...(who === "buyer" && (clothing.length || shoes.length) ? { sizes: { clothing, shoes } } : {}),
+        ...(who === "buyer" && (preferred.clothing?.length || preferred.shoes?.length || preferred.jeans?.length) ? { sizes: preferred } : {}),
         ...(Object.keys(bodyMeasurements).length ? { bodyMeasurements } : {}),
         ...(who === "brand" && bio.trim() ? { bio: bio.trim() } : {}),
       },
@@ -85,7 +85,6 @@ function Welcome({ me }: { me: Me }) {
     router.replace(to);
   };
   const skip = () => finish("/");
-  const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
   const title: Record<Step, [string, string]> = {
     who: ["Добро пожаловать на ichiba", "Пара вопросов — и площадка подстроится под вас. Всё можно пропустить."],
@@ -160,24 +159,8 @@ function Welcome({ me }: { me: Me }) {
 
           {step === "sizes" && meta && (
             <div className="flex flex-col gap-7">
-              <Field label="Одежда">
-                <div className="flex flex-wrap gap-2">
-                  {meta.sizes.ALPHA.map((s) => (
-                    <Chip key={s} active={clothing.includes(s)} onClick={() => setClothing((l) => toggle(l, s))} className="min-w-12 justify-center">
-                      {s}
-                    </Chip>
-                  ))}
-                </div>
-              </Field>
-              <Field label="Обувь">
-                <div className="flex flex-wrap gap-2">
-                  {meta.sizes.SHOE_EU.map((s) => (
-                    <Chip key={s} active={shoes.includes(s)} onClick={() => setShoes((l) => toggle(l, s))} className="min-w-12 justify-center">
-                      {s}
-                    </Chip>
-                  ))}
-                </div>
-              </Field>
+              {/* The same fields as «Мои размеры» in the settings: clothing (alpha), jeans by waist, shoes. */}
+              <PreferredSizeFields meta={meta} sizes={preferred} onChange={setPreferred} />
               <Field label="Город" htmlFor="welcome-city">
                 <Select id="welcome-city" value={city} onChange={setCity} options={[{ value: "", label: "Не указан" }, ...meta.cities.map((c) => ({ value: c, label: c }))]} />
               </Field>

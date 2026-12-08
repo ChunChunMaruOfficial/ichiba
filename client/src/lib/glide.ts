@@ -27,3 +27,30 @@ export function glideToTop() {
 
 /** A second tap on «Главная» while on the home feed: the feed listens and loads itself afresh. */
 export const HOME_REFRESH = "ichiba:home-refresh";
+
+/**
+ * A smooth glide to a #hash anchor: a link like «/terms#returns» lands on its section with an eased scroll instead
+ * of a jump — the browser's instant jump gives no sense of where on the page you ended up. If we are already on the
+ * page the hash speaks of, the scroll happens without a navigation; otherwise it runs right after the new page has
+ * rendered (call once on mount). Honours prefers-reduced-motion: then it is the instant jump as usual. Falls back
+ * to the jump when there is nothing to glide to.
+ */
+export function glideToHash(hash: string) {
+  const id = decodeURIComponent(hash.replace(/^#/, ""));
+  if (!id) return;
+  let tries = 0;
+  const seek = () => {
+    // Sections render with the page; a mounted-but-not-yet-laid-out section is retried a couple of frames.
+    const el = document.getElementById(id);
+    if (!el) {
+      if (++tries < 10) requestAnimationFrame(seek);
+      return;
+    }
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      el.scrollIntoView();
+      return;
+    }
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  seek();
+}

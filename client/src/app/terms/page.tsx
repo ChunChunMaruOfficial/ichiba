@@ -2,6 +2,7 @@ import { TitleWithKanji } from "@/components/sections";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LEGAL, operatorLine } from "@/lib/legal";
+import { HashGlide } from "@/components/hash-glide";
 import { og } from "@/lib/og";
 
 export const metadata: Metadata = {
@@ -43,8 +44,10 @@ function Section({ id, n, title, children }: { id: string; n: number; title: str
 }
 
 export default function TermsPage() {
+  // Открытие сразу на разделе (/terms#returns из футера, корзины, покупки): glides instead of a jump.
   return (
     <div className="mx-auto max-w-[1280px] px-4 py-8 md:px-6 md:py-12">
+      <HashGlide />
       <header className="max-w-3xl">
         <p className="text-sm text-muted">Редакция от {LEGAL.updated}</p>
         <TitleWithKanji kanji="規約" className="mt-1">

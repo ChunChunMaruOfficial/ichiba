@@ -8,13 +8,16 @@ import { TitleWithKanji } from "@/components/sections";
 import clsx from "clsx";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Avatar } from "@/components/avatar";
+import { AvatarCropper } from "@/components/avatar-cropper";
 import { useMeta, useSession } from "@/components/session";
 import { useToast } from "@/components/toast";
 import { tiersText } from "@/components/trust";
-import { Button, Field, IconPhone, IconX, Input, Modal, Spinner } from "@/components/ui";
+import { Button, Field, IconPhone, IconX, Input, Modal, Spinner, Textarea } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { plural } from "@/lib/labels";
+import { uploadPhoto } from "@/lib/upload";
 import { useMoney } from "@/lib/money";
 import { BYN_NAME, CURRENCIES } from "@/lib/money-catalog";
 import { usePrefs } from "@/lib/prefs";
@@ -167,6 +170,7 @@ function Settings({ me }: { me: Me }) {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-10">
       <SettingsNav
         items={[
+          ["profile", "名", "Профиль"],
           ["appearance", "装", "Карточки вещей"],
           ["phone", "電", "Телефон"],
           ["sizes", "寸", "Мои размеры"],
@@ -177,6 +181,7 @@ function Settings({ me }: { me: Me }) {
         ]}
       />
       <div className="flex min-w-0 max-w-3xl flex-col gap-10">
+      <ProfileSection me={me} />
       <AppearanceSection me={me} />
       <CurrencySection />
       <PhoneSection me={me} />
@@ -294,6 +299,12 @@ function AppearanceSection({ me }: { me: Me | null }) {
 }
 
 /** Валюта, в которой показывать цены: свой выбор или базовые BYN (курс — НБ РБ, lib/money.ts). */
+const PEEKS = [
+  ["dollars_rubles", "Доллары и рубли", "Две ходовые валюты рядом с основной"],
+  ["all", "Все валюты", "Веером — dollar, евро, юань и остальные"],
+  ["none", "Не показывать", "Ценник остаётся один, без подсказок"],
+] as const;
+
 function CurrencySection() {
   const { prefs, set } = usePrefs();
   const { currency, ratesNote, format } = useMoney();
@@ -319,13 +330,137 @@ function CurrencySection() {
         </select>
         {native && currency !== "BYN" && <p className="text-sm text-ink-2">Так будет выглядеть цена 1 000 BYN: {example}</p>}
       </div>
+      <Choices
+        label="Дополнительные валюты на ценнике"
+        value={prefs.pricePeek ?? "dollars_rubles"}
+        options={PEEKS as unknown as Array<["dollars_rubles" | "all" | "none", string, string]>}
+        onChange={(v) => void set({ pricePeek: v as UiPrefs["pricePeek"] })}
+      />
+    </Section>
+  );
+}
+
+/**
+ * Profile: the photo, the nickname, the city and the «о себе» line — the fields the wardrobe page used to edit
+ * inline with little pencils. One section, one «Сохранить»; brands keep their verified name.
+ */
+function ProfileSection({ me }: { me: Me }) {
+  const meta = useMeta();
+  const { saving, fields, save } = useSave();
+  const toast = useToast();
+  const [username, setUsername] = useState(me.username);
+  const [city, setCity] = useState(me.city ?? "");
+  const [bio, setBio] = useState(me.bio ?? "");
+  const [src, setSrc] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const close = () => {
+    if (src) URL.revokeObjectURL(src);
+    setSrc(null);
+  };
+  const uploadAvatar = async (file: File) => {
+    setBusy(true);
+    try {
+      const photo = await uploadPhoto(file, undefined, undefined, "avatar");
+      await save({ avatarId: photo.id }, "Фото профиля обновлено");
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Не получилось загрузить фото", { tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const submit = async () => {
+    const nick = username.trim().toLowerCase().replace(/[^a-z0-9_]/g, "");
+    if (!me.isBrand && nick !== me.username && !/^[a-z0-9_]{3,24}$/.test(nick)) {
+      toast("Ник — латиница, цифры и _, от 3 до 24 символов", { tone: "error" });
+      return;
+    }
+    await save(
+      {
+        ...(!me.isBrand && nick !== me.username ? { username: nick } : {}),
+        city: city.trim() || null,
+        bio: bio.trim() || null,
+      },
+      "Профиль сохранён",
+    );
+  };
+  const dirty = username !== me.username || city !== (me.city ?? "") || bio !== (me.bio ?? "");
+  return (
+    <Section id="profile" title="Профиль" hint="Так вас видят в гардеробе и под вашими вещами">
+      <div className="flex flex-col gap-5">
+        <div className="flex items-center gap-4">
+          {me.avatar ? <Avatar username={me.username} avatar={me.avatar} ring className="size-16" /> : (
+            <span aria-hidden className="grid size-16 -rotate-3 place-items-center rounded-xl border-2 border-line bg-shu text-2xl font-bold uppercase text-[#f4efe6]">
+              {me.username.slice(0, 1)}
+            </span>
+          )}
+          <div className="flex flex-col gap-1.5">
+            <Button type="button" variant="secondary" loading={busy} onClick={() => input.current?.click()}>
+              {me.avatar ? "Сменить фото" : "Загрузить фото"}
+            </Button>
+            <p className="text-xs text-muted">Квадратное, кадрируем круглым</p>
+          </div>
+          <input
+            ref={input}
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            tabIndex={-1}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) setSrc(URL.createObjectURL(file));
+            }}
+          />
+        </div>
+        <form className="flex flex-col gap-5" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+          {!me.isBrand && (
+            <Field label="Ник" htmlFor="profile-username" hint="Латиница, цифры и _ — по нему вас находят" error={fields.username}>
+              <Input id="profile-username" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))} maxLength={24} autoComplete="username" spellCheck={false} />
+            </Field>
+          )}
+          <Field label="Город" htmlFor="profile-city" hint="Показываем рядом с именем">
+            <select
+              id="profile-city"
+              className="w-full rounded-xl border border-line bg-surface px-3 py-3 text-[15px]"
+              value={city}
+              onChange={(e) => setCity(e.target.value)}
+            >
+              <option value="">Не указан</option>
+              {(meta?.cities ?? []).map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="О себе" htmlFor="profile-bio" hint={`${bio.length}/160 · виден всем в гардеробе`}>
+            <Textarea id="profile-bio" maxLength={160} value={bio} onChange={(e) => setBio(e.target.value)} className="min-h-20" placeholder="Пара слов о том, что вы продаёте" />
+          </Field>
+          <Button type="submit" loading={saving} disabled={!dirty} className="self-start">
+            Сохранить
+          </Button>
+        </form>
+      </div>
+      {src && (
+        <AvatarCropper
+          key={src}
+          src={src}
+          open
+          onClose={close}
+          onSave={(file) => {
+            close();
+            void uploadAvatar(file);
+          }}
+        />
+      )}
     </Section>
   );
 }
 
 /**
  * The phone: the one profile field that stays in the settings — it is shown to the other side of a deal, not on the
- * page. The photo, the nickname, the city and the «о себе» line are changed on the wardrobe page itself.
+ * page. The rest of the profile (photo, nickname, city, «о себе») lives in «Профиль» above.
  */
 function PhoneSection({ me }: { me: Me }) {
   const { saving, fields, save } = useSave();
@@ -370,11 +505,7 @@ function PhoneSection({ me }: { me: Me }) {
         </Button>
       </form>
       <p className="mt-4 text-sm text-ink-2">
-        Фото, ник, город и «о себе» меняются прямо в{" "}
-        <Link href={`/u/${me.username}`} className="font-medium text-ink underline underline-offset-4">
-          вашем гардеробе
-        </Link>
-        : наведите на имя, описание или фото.
+        Телефон нужен продавцу для связи о встрече или доставке.
       </p>
     </Section>
   );

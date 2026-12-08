@@ -516,11 +516,11 @@ function Product({ listing: l, related, refresh, landings }: { listing: ListingD
             {l.title}
           </h1>
             <div className="absolute -right-2 -top-1.5 flex flex-col">
-              <button aria-label="Поделиться" onClick={share} className="grid size-10 place-items-center rounded-full text-ink-2 hover:bg-ink/5">
+              <button aria-label="Поделиться" title="Поделиться" onClick={share} className="grid size-10 place-items-center rounded-full text-ink-2 hover:bg-ink/5">
                 <IconShare />
               </button>
               {!l.isOwner && (
-                <button aria-label={isFavorite ? "Убрать из избранного" : "В избранное"} aria-pressed={isFavorite} onClick={toggle} className="grid size-10 place-items-center rounded-full text-ink-2 hover:bg-ink/5">
+                <button aria-label={isFavorite ? "Убрать из избранного" : "В избранное"} title={isFavorite ? "Убрать из избранного" : "В избранное"} aria-pressed={isFavorite} onClick={toggle} className="grid size-10 place-items-center rounded-full text-ink-2 hover:bg-ink/5">
                   <IconHeart className={clsx("size-5", isFavorite && "text-heart")} filled={isFavorite} />
                 </button>
               )}
@@ -561,7 +561,8 @@ function Product({ listing: l, related, refresh, landings }: { listing: ListingD
                 <span className={clsx(l.previousPrice && l.price && l.previousPrice > l.price && "text-shu")}>{l.priceNegotiable ? listingPrice(l) : money.format(l.price)}</span>
               </Nefuda>
             </PriceConvert>
-            {l.previousPrice && l.price && l.previousPrice > l.price && <s className="text-lg text-muted">{money.format(l.previousPrice)}</s>} /* старая цена — тоже с валютой */
+            {/* Старая цена — тоже с валютой. */}
+            {l.previousPrice && l.price && l.previousPrice > l.price && <s className="text-lg text-muted">{money.format(l.previousPrice)}</s>}
           </p>
           )}
           {discount > 0 && !auctionRunning && (

@@ -7,11 +7,9 @@ import { Daruma } from "@/components/shop/daruma";
 import clsx from "clsx";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
-import { api, ApiError } from "@/lib/api";
 import { plural } from "@/lib/labels";
-import { uploadPhoto } from "@/lib/upload";
 import { useListingActions } from "@/lib/listing-actions";
 import { usePresence } from "@/lib/presence";
 import type { Card, Deal, Offer, SellerSummary } from "@/lib/types";
@@ -21,14 +19,12 @@ import { ReviewsSection } from "./reviews";
 import { BundleNote, DealsInline, RatingInline, SyncSeal } from "./trust";
 import { OfferCard } from "./offer";
 import { Avatar } from "./avatar";
-import { AvatarCropper } from "./avatar-cropper";
-import { InlineChoice, InlineText } from "./inline-edit";
 import { Masonry, MasonrySkeleton } from "./masonry";
 import { useWardrobeView, ViewSwitch, WardrobeList, type WardrobeView } from "./wardrobe-list";
 import { FollowButton } from "./sections";
-import { useMeta, useSession } from "./session";
+import { useSession } from "./session";
 import { useToast } from "./toast";
-import { ButtonLink, Chip, EmptyState, ErrorState, IconMore, IconPencil, IconPlus, IconSettings, IconShare, Modal, Skeleton, Spinner } from "./ui";
+import { Button, ButtonLink, Chip, EmptyState, ErrorState, IconMore, IconPlus, IconSettings, IconShare, IconX, Modal, Skeleton, Spinner } from "./ui";
 import { Select } from "./select";
 
 export interface WardrobeData {
@@ -202,17 +198,14 @@ export function WardrobeView({ username, initial }: { username: string; initial?
   const section = (FILTERS.find(([k]) => k === params.get("section"))?.[0] ?? "all") as (typeof FILTERS)[number][0];
   const sort = SORTS.find(([k]) => k === params.get("sort"))?.[0] ?? "new";
   const tab = params.get("tab") === "reviews" ? "reviews" : "items";
-  const { me, refresh } = useSession();
-  const meta = useMeta();
+  const { me } = useSession();
   const toast = useToast();
   const router = useRouter();
   const [people, setPeople] = useState<"followers" | "following" | null>(null);
   const [view, setView] = useWardrobeView();
   const [creatingLook, setCreatingLook] = useState(false);
-  /** A picked profile photo open in the round crop (its object URL is freed on close). */
-  const [avatarSrc, setAvatarSrc] = useState<string | null>(null);
-  const [avatarBusy, setAvatarBusy] = useState(false);
-  const avatarInput = useRef<HTMLInputElement>(null);
+  /** The mobile sections sheet (like the main catalog's filters). */
+  const [filterOpen, setFilterOpen] = useState(false);
   const { mutate: globalMutate } = useSWRConfig();
   const setQuery = (next: { section?: string; sort?: string; tab?: string }) => {
     const sp = new URLSearchParams(params.toString());
@@ -259,33 +252,6 @@ export function WardrobeView({ username, initial }: { username: string; initial?
   // A «Бренд» account goes by its brand name everywhere on its page; everyone else by the nickname.
   const name = s?.brand || s?.username || username;
   const owner = !!data?.isOwner;
-  /** The owner's profile, edited on this page: a field saved, the page and the session read again. */
-  const saveProfile = async (body: Record<string, unknown>, done = "Сохранено") => {
-    try {
-      await api("/users/me", { method: "PATCH", body });
-      await Promise.all([refresh(), mutate()]);
-      toast(done);
-      return true;
-    } catch (e) {
-      toast(e instanceof ApiError ? e.message : "Не удалось сохранить", { tone: "error" });
-      return false;
-    }
-  };
-  const closeAvatar = () => {
-    if (avatarSrc) URL.revokeObjectURL(avatarSrc);
-    setAvatarSrc(null);
-  };
-  const uploadAvatar = async (file: File) => {
-    setAvatarBusy(true);
-    try {
-      const photo = await uploadPhoto(file, undefined, undefined, "avatar");
-      await saveProfile({ avatarId: photo.id }, "Фото профиля обновлено");
-    } catch (e) {
-      toast(e instanceof ApiError ? e.message : "Не получилось загрузить фото", { tone: "error" });
-    } finally {
-      setAvatarBusy(false);
-    }
-  };
   const onFollow = (v: boolean) => mutate((d) => d && { ...d, seller: { ...d.seller, isFollowing: v, followers: d.seller.followers + (v ? 1 : -1) } }, { revalidate: false });
   const share = async () => {
     const url = `${window.location.origin}/u/${username}`;
@@ -311,8 +277,10 @@ export function WardrobeView({ username, initial }: { username: string; initial?
         </div>
       ) : (
         // The seller's cover: aizome cloth, the nickname large, a brush label 箪笥 («wardrobe») at the side.
-        <header className="aizome aizome-fade-r relative flex flex-col gap-6 rounded-[28px] px-5 pb-6 pt-14 md:flex-row md:items-center md:justify-between md:px-10 md:pb-12 md:pt-20">
-          <div className="absolute right-3 top-3 flex items-center gap-2 md:right-5 md:top-5">
+        // Tight top padding: the corner icons are desktop-only and hug the right, so the name row clears them.
+        <header className="aizome aizome-fade-r relative flex flex-col gap-5 rounded-[28px] px-5 pb-5 pt-5 md:flex-row md:items-center md:justify-between md:gap-6 md:px-10 md:pb-10 md:pt-10">
+          {/* Corner icons on desktop only: on phones «Настройки» and «Поделиться» sit in the buttons row below. */}
+          <div className="absolute right-3 top-3 hidden items-center gap-2 md:right-5 md:top-5 md:flex">
             {/* Desktop: beside «Поделиться»; phones get it full width at the bottom of the cover. */}
             {!owner && me?.username !== s.username && (
               <span className="hidden md:inline-flex">
@@ -320,7 +288,7 @@ export function WardrobeView({ username, initial }: { username: string; initial?
               </span>
             )}
             {owner && (
-              <Link href="/settings" aria-label="Настройки" title="Настройки" className="grid size-10 place-items-center rounded-full text-ink-2 transition-[color,background-color,transform] duration-300 hover:rotate-45 hover:bg-ink/10 hover:text-ink">
+              <Link href="/settings#profile" aria-label="Настройки" title="Настройки" className="grid size-10 place-items-center rounded-full text-ink-2 transition-[color,background-color,transform] duration-300 hover:rotate-45 hover:bg-ink/10 hover:text-ink">
                 <IconSettings className="size-5" />
               </Link>
             )}
@@ -329,10 +297,9 @@ export function WardrobeView({ username, initial }: { username: string; initial?
             </button>
           </div>
           <div className="min-w-0">
-            {/* The photo left of the name on phones too, as on a computer. A phone's cover starts below the corner
-                buttons (pt-14), so the photo, the name and its seal have the whole width. */}
+            {/* The photo left of the name on phones too, as on a computer. */}
             <div className="flex items-center gap-3 md:gap-4">
-              <span className="group/avatar relative shrink-0">
+              <span className="shrink-0">
                 {s.avatar ? (
                   <Avatar username={s.username} avatar={s.avatar} ring className="size-12 md:size-20" />
                 ) : (
@@ -341,81 +308,27 @@ export function WardrobeView({ username, initial }: { username: string; initial?
                     {s.username.slice(0, 1)}
                   </span>
                 )}
-                {/* The owner's pencil on the photo: a new photo, cropped round, in a popup. */}
-                {owner && (
-                  <>
-                    <button
-                      type="button"
-                      aria-label={s.avatar ? "Сменить фото профиля" : "Добавить фото профиля"}
-                      title={s.avatar ? "Сменить фото" : "Добавить фото"}
-                      disabled={avatarBusy}
-                      onClick={() => avatarInput.current?.click()}
-                      className="absolute -bottom-1 -right-1 grid size-8 place-items-center rounded-full bg-paper text-ink opacity-0 shadow-[0_2px_8px_rgb(0_0_0/0.35)] transition-[opacity,transform] duration-200 hover:scale-105 focus-visible:opacity-100 group-hover/avatar:opacity-100 disabled:opacity-60 [@media(pointer:coarse)]:opacity-100"
-                    >
-                      {avatarBusy ? <Spinner className="size-4" /> : <IconPencil className="size-4" />}
-                    </button>
-                    <input
-                      ref={avatarInput}
-                      type="file"
-                      accept="image/*"
-                      className="sr-only"
-                      tabIndex={-1}
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        e.target.value = "";
-                        if (file) setAvatarSrc(URL.createObjectURL(file));
-                      }}
-                    />
-                  </>
-                )}
               </span>
               <div className="min-w-0 max-w-full">
-                {/* A brand is named as a brand: «MIRARWEAR», the account's nickname only small under it. The owner of an
-                    ordinary account changes the nickname right here; a brand's name is the one that was verified. */}
+                {/* A brand is named as a brand: «MIRARWEAR», the account's nickname only small under it. The name,
+                    the city and the «о себе» line are plain text here: the owner edits them in the settings. */}
                 {/* A brand mirrored from its own shop or channel carries the 連 «синхрон» seal right after its name. */}
                 <div className="flex min-w-0 items-center gap-4 md:gap-6">
                   <h1 title={name} className={clsx("min-w-0 font-bold leading-[1.05] [overflow-wrap:anywhere] md:text-6xl", name.length > 12 ? "text-xl" : name.length > 8 ? "text-2xl" : "text-3xl")}>
-                  {owner && !s.brand ? (
-                    <InlineText
-                      value={s.username}
-                      placeholder="ник"
-                      label="Изменить ник"
-                      maxLength={24}
-                      textClassName="truncate"
-                      normalize={(v) => v.toLowerCase().replace(/[^a-z0-9_]/g, "")}
-                      onSave={async (v) => {
-                        if (!/^[a-z0-9_]{3,24}$/.test(v)) {
-                          toast("Ник — латиница, цифры и _, от 3 до 24 символов", { tone: "error" });
-                          return false;
-                        }
-                        const ok = await saveProfile({ username: v }, "Ник изменён");
-                        if (ok) router.replace(`/u/${v}`);
-                        return ok;
-                      }}
-                    />
-                  ) : (
                     <span className="block md:truncate">{name}</span>
-                  )}
                   </h1>
                   <SyncSeal sync={s.sync} />
                 </div>
                 <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-ink-2" title={`На ichiba с ${sinceLabel(s.createdAt)}`}>
                   {s.brand && <>@{s.username} · </>}
-                  {owner ? (
-                    <>
-                      <InlineChoice value={s.city ?? ""} options={(meta?.cities ?? []).map((c) => ({ value: c, label: c }))} placeholder="Город не указан" label="Изменить город" onSave={(v) => saveProfile({ city: v || null }, v ? "Город сохранён" : "Город убран")} />
-
-                    </>
-                  ) : (
-                    s.city && <>{s.city} · </>
-                  )}
+                  {s.city && <>{s.city} · </>}
                   <span>на ichiba с {sinceLabel(s.createdAt)}</span>
                 </div>
               </div>
             </div>
             {/* The counts in a line, as on the item page. A zero is left out: «0 продано · 0 подписчиков» in big type
                 made a brand new on ichiba look abandoned. */}
-            <dl className="mt-5 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[15px] text-ink-2">
+            <dl className="mt-4 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[15px] text-ink-2">
               <div>
                 <dt className="sr-only">Вещей в продаже</dt>
                 <dd>
@@ -444,9 +357,16 @@ export function WardrobeView({ username, initial }: { username: string; initial?
             <RatingInline rating={s.rating} username={s.username} className="mt-3" />
             <DealsInline count={s.completedDeals} className="mt-1" />
             {owner ? (
-              <p className="mt-3 max-w-xl [overflow-wrap:anywhere] text-[17px] leading-relaxed text-ink">
-                <InlineText value={s.bio ?? ""} placeholder="Рассказать о себе" label="Изменить описание" multiline maxLength={160} onSave={(v) => saveProfile({ bio: v || null }, v ? "Описание сохранено" : "Описание убрано")} />
-              </p>
+              s.bio ? (
+                <p className="mt-3 max-w-xl [overflow-wrap:anywhere] text-[17px] leading-relaxed text-ink">{s.bio}</p>
+              ) : (
+                <p className="mt-3 max-w-xl text-[15px] text-ink-2">
+                  Расскажите о себе —{" "}
+                  <Link href="/settings#profile" className="underline underline-offset-4 hover:text-ink">
+                    в настройках профиля
+                  </Link>
+                </p>
+              )
             ) : (
               s.bio && <p className="mt-3 max-w-xl [overflow-wrap:anywhere] text-[17px] leading-relaxed text-ink">{s.bio}</p>
             )}
@@ -461,6 +381,15 @@ export function WardrobeView({ username, initial }: { username: string; initial?
             )}
             {owner ? (
               <>
+                {/* On phones the settings and the share live here, above «Добавить вещь»; the corner icons are a desktop affair. */}
+                <span className="flex gap-2 max-md:[&>*]:flex-1 md:hidden">
+                  <ButtonLink href="/settings#profile" variant="secondary">
+                    Настройки
+                  </ButtonLink>
+                  <Button variant="secondary" onClick={share}>
+                    Поделиться
+                  </Button>
+                </span>
                 {!empty && (
                   <ButtonLink href="/sell" variant="shu">
                     <IconPlus className="size-4" /> Добавить вещь
@@ -478,18 +407,6 @@ export function WardrobeView({ username, initial }: { username: string; initial?
       )}
       {owner && creatingLook && s && <LookEditor username={s.username} open onClose={() => setCreatingLook(false)} onSaved={() => void globalMutate(`/users/${s.username}/looks`)} />}
       {s && <PeopleModal username={s.username} list={people} onClose={() => setPeople(null)} />}
-      {avatarSrc && (
-        <AvatarCropper
-          key={avatarSrc}
-          src={avatarSrc}
-          open
-          onClose={closeAvatar}
-          onSave={(file) => {
-            closeAvatar();
-            void uploadAvatar(file);
-          }}
-        />
-      )}
 
       {s && !owner && s.bundleDiscounts.length > 0 && <BundleNote tiers={s.bundleDiscounts} username={s.username} className="mt-6 max-w-2xl" />}
 
@@ -514,16 +431,40 @@ export function WardrobeView({ username, initial }: { username: string; initial?
       ) : (
         <>
           <div ref={markStuck} className="under-header under-header-still z-20 -mx-4 flex items-center gap-2 px-4 py-3 md:-mx-6 md:px-6">
-            <DragRow viewportClassName="-my-1.5 min-w-0 flex-1" className="gap-2 py-1.5">
-              {FILTERS.filter(([key]) => key === "all" || key === section || !data || data.counts[key] > 0).map(([key, label]) => (
-                <Chip key={key} active={section === key} onClick={() => setSection(key)}>
-                  {label}
+            {/* Phones: a «Фильтры» chip that opens the sections sheet, as in the main catalog — the row stays one
+                line on a narrow screen. Desktop keeps the sections spread out as chips. */}
+            <div className="flex min-w-0 flex-1 items-center gap-2 md:hidden">
+              <Chip onClick={() => setFilterOpen(true)}>
+                Фильтры{section !== "all" ? " · 1" : ""}
+              </Chip>
+              {section !== "all" && (
+                <Chip active onClick={() => setSection("all")} aria-label="Убрать раздел">
+                  {FILTERS.find(([k]) => k === section)?.[1]} <IconX className="size-3.5 text-ink-2" />
                 </Chip>
-              ))}
-            </DragRow>
+              )}
+            </div>
+            <div className="hidden min-w-0 flex-1 md:block">
+              <DragRow viewportClassName="-my-1.5 min-w-0 flex-1" className="gap-2 py-1.5">
+                {FILTERS.filter(([key]) => key === "all" || key === section || !data || data.counts[key] > 0).map(([key, label]) => (
+                  <Chip key={key} active={section === key} onClick={() => setSection(key)}>
+                    {label}
+                  </Chip>
+                ))}
+              </DragRow>
+            </div>
             <ViewSwitch view={view} onChange={setView} />
             <Select variant="pill" aria-label="Сортировка" value={sort} onChange={setSort} options={SORTS.map(([v, l]) => ({ value: v, label: l }))} />
           </div>
+
+          {filterOpen && (
+            <SectionSheet
+              open
+              onClose={() => setFilterOpen(false)}
+              value={section}
+              onChange={(k) => (setSection(k), setFilterOpen(false))}
+              counts={data?.counts}
+            />
+          )}
 
           {!data ? (
             <div className="mt-4">
@@ -550,6 +491,64 @@ export function WardrobeView({ username, initial }: { username: string; initial?
           )}
         </>
       )}
+    </div>
+  );
+}
+
+/** The mobile sections sheet, like the main catalog's filters drawer: only the sections this wardrobe has things
+    in (plus the chosen one), each with its count. A choice lands at once; «Сбросить» is back to «Все». */
+function SectionSheet({ open, onClose, value, onChange, counts }: { open: boolean; onClose: () => void; value: string; onChange: (key: string) => void; counts?: WardrobeData["counts"] }) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [open, onClose]);
+  if (!open) return null;
+  const options = FILTERS.filter(([key]) => key === "all" || key === value || (counts?.[key] ?? 0) > 0);
+  return (
+    <div className="fade-in fixed inset-0 z-[60] flex items-end bg-black/40 md:hidden" onMouseDown={onClose}>
+      <div role="dialog" aria-modal="true" aria-label="Разделы гардероба" onMouseDown={(e) => e.stopPropagation()} className="sheet-up w-full rounded-t-3xl bg-surface pb-[calc(1rem+env(safe-area-inset-bottom))]">
+        <div className="flex items-center justify-between border-b border-line px-5 pb-3 pt-4">
+          <h2 className="text-lg font-semibold">Разделы</h2>
+          <button type="button" aria-label="Закрыть" onClick={onClose} className="-mr-2 rounded-full p-2 hover:bg-ink/5">
+            <IconX />
+          </button>
+        </div>
+        <div className="grid grid-cols-2 gap-2 px-5 py-4">
+          {options.map(([key, label]) => {
+            const n = key === "all" ? (counts?.all ?? 0) : (counts?.[key] ?? 0);
+            return (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={value === key}
+                onClick={() => onChange(key)}
+                className={clsx(
+                  "flex items-baseline justify-between gap-2 rounded-2xl px-4 py-3 text-[15px] transition-colors",
+                  value === key ? "bg-ink text-accent-ink" : "bg-paper text-ink hover:bg-ink/5",
+                )}
+              >
+                <span className="truncate font-medium">{label}</span>
+                {n > 0 && <span className={clsx("tabular text-sm", value === key ? "opacity-70" : "text-muted")}>{n}</span>}
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex gap-3 border-t border-line px-5 pt-4">
+          <Button variant="secondary" onClick={() => onChange("all")}>
+            Сбросить
+          </Button>
+          <Button block onClick={onClose}>
+            Показать
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }

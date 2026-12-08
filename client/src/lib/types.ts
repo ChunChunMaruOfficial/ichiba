@@ -44,6 +44,8 @@ export interface UiPrefs {
   assistantPinned?: boolean;
   /** The currency prices are shown in; BYN (absent) means no conversion (lib/money.ts CURRENCIES). */
   currency?: CurrencyCode;
+  /** Extra currencies on a price tag's peek: «dollars_rubles» (the default), «all» or «none» (no peek at all). */
+  pricePeek?: "dollars_rubles" | "all" | "none";
 }
 
 /** A button under a message of the «Ichiba» assistant: `press` goes back to the server, `link` opens a page. */

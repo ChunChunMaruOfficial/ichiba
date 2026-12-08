@@ -19,6 +19,9 @@ export function PriceConvert({ byn, children, className }: { byn: number | null;
   const { prefs } = usePrefs();
   const rates = useRates();
   const currency: CurrencyCode = isCurrency(prefs.currency) ? prefs.currency : "BYN";
+  // Which extra currencies the peek shows: dollars and roubles by default (what most visitors think in besides BYN),
+  // every currency for the curious, nothing for the minimalists (the peek then does not open at all).
+  const peek = prefs.pricePeek ?? "dollars_rubles";
   const show = (v: boolean) => {
     if (v && !open) setSwing((n) => n + 1);
     setOpen(v);
@@ -32,9 +35,13 @@ export function PriceConvert({ byn, children, className }: { byn: number | null;
     return () => document.removeEventListener("pointerdown", away);
   }, [open]);
 
-  if (!byn) return <span className={className}>{children}</span>;
-  // Все валюты, кроме выбранной: BYN в начале (это цена продавца), остальные — по курсу.
-  const others: CurrencyCode[] = (["BYN", ...CURRENCIES.map((c) => c.code)] as CurrencyCode[]).filter((c) => c !== currency);
+  if (!byn || peek === "none") return <span className={className}>{children}</span>;
+  // Валюты веера: доллар и российский рубль (порядок фиксирован), либо все, — кроме выбранной основной.
+  const wanted: CurrencyCode[] =
+    peek === "all"
+      ? ["BYN", ...CURRENCIES.map((c) => c.code)]
+      : ["BYN", "USD", "RUB"];
+  const others: CurrencyCode[] = wanted.filter((c) => c !== currency);
   const rows = others
     .map((code) =>
       code === "BYN"
