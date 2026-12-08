@@ -21,28 +21,28 @@ const sub = (pairs: string[][]) => pairs.map(([slug, label]) => ({ slug, label }
 
 export const CATEGORIES: Category[] = [
   {
-    slug: 'outerwear', label: 'Верхняя одежда', section: 'top', group: 'clothing', sizeSystems: ['ALPHA', 'RU'],
-    subcategories: sub([['jacket', 'Куртка'], ['leather-jacket', 'Кожаная куртка'], ['denim-jacket', 'Джинсовка'], ['bomber', 'Бомбер'], ['windbreaker', 'Ветровка'], ['parka', 'Парка'], ['coat', 'Пальто'], ['puffer', 'Пуховик'], ['trench', 'Тренч'], ['raincoat', 'Плащ'], ['fur', 'Шуба'], ['sheepskin', 'Дублёнка'], ['vest', 'Жилет']]),
+    slug: 'outerwear', label: 'Куртки, пальто и жилеты', section: 'top', group: 'clothing', sizeSystems: ['ALPHA', 'RU'],
+    subcategories: sub([['jacket', 'Куртки'], ['leather-jacket', 'Кожаные куртки'], ['denim-jacket', 'Джинсовые куртки'], ['bomber', 'Бомберы'], ['windbreaker', 'Ветровки'], ['parka', 'Парки'], ['coat', 'Пальто'], ['puffer', 'Пуховики'], ['trench', 'Тренчи'], ['raincoat', 'Плащи'], ['fur', 'Шубы'], ['sheepskin', 'Дублёнки'], ['vest', 'Жилеты']]),
   },
   {
     slug: 'tshirts', label: 'Футболки', section: 'top', group: 'clothing', sizeSystems: ['ALPHA', 'RU'],
-    subcategories: sub([['tshirt', 'Футболка'], ['longsleeve', 'Лонгслив'], ['top', 'Топ'], ['tank', 'Майка'], ['polo', 'Поло']]),
+    subcategories: sub([['tshirt', 'Футболки'], ['longsleeve', 'Лонгсливы'], ['top', 'Топы'], ['tank', 'Майки'], ['polo', 'Поло']]),
   },
   {
     slug: 'shirts', label: 'Рубашки', section: 'top', group: 'clothing', sizeSystems: ['ALPHA', 'RU'],
-    subcategories: sub([['shirt', 'Рубашка'], ['blouse', 'Блузка'], ['overshirt', 'Овершот'], ['tunic', 'Туника']]),
+    subcategories: sub([['shirt', 'Рубашки'], ['blouse', 'Блузки'], ['overshirt', 'Овершоты'], ['tunic', 'Туники']]),
   },
   {
     slug: 'knitwear', label: 'Свитера и худи', section: 'top', group: 'clothing', sizeSystems: ['ALPHA', 'RU'],
-    subcategories: sub([['sweater', 'Свитер'], ['turtleneck', 'Водолазка'], ['hoodie', 'Худи'], ['zip-hoodie', 'Зип-худи'], ['sweatshirt', 'Свитшот'], ['cardigan', 'Кардиган']]),
+    subcategories: sub([['sweater', 'Свитера'], ['turtleneck', 'Водолазки'], ['hoodie', 'Худи'], ['zip-hoodie', 'Зип-худи'], ['sweatshirt', 'Свитшоты'], ['cardigan', 'Кардиганы']]),
   },
   {
     slug: 'trousers', label: 'Брюки', section: 'bottom', group: 'clothing', sizeSystems: ['ALPHA', 'RU', 'JEANS_W'],
-    subcategories: sub([['trousers', 'Брюки'], ['chinos', 'Чиносы'], ['cargo', 'Карго'], ['joggers', 'Джоггеры'], ['sweatpants', 'Спортивные штаны'], ['leggings', 'Леггинсы']]),
+    subcategories: sub([['trousers', 'Брюки'], ['chinos', 'Чиносы'], ['cargo', 'Брюки карго'], ['joggers', 'Джоггеры'], ['sweatpants', 'Спортивные штаны'], ['leggings', 'Леггинсы']]),
   },
   {
     slug: 'jeans', label: 'Джинсы', section: 'bottom', group: 'clothing', sizeSystems: ['JEANS_W', 'ALPHA', 'RU'],
-    subcategories: sub([['straight', 'Прямые'], ['slim', 'Слим'], ['skinny', 'Скинни'], ['wide', 'Широкие'], ['mom', 'Мом'], ['baggy', 'Багги'], ['flare', 'Клёш']]),
+    subcategories: sub([['straight', 'Прямые джинсы'], ['slim', 'Джинсы слим'], ['skinny', 'Джинсы скинни'], ['wide', 'Широкие джинсы'], ['mom', 'Джинсы мом'], ['baggy', 'Джинсы багги'], ['flare', 'Джинсы клёш']]),
   },
   {
     slug: 'shorts', label: 'Шорты', section: 'bottom', group: 'clothing', sizeSystems: ['ALPHA', 'RU', 'JEANS_W'],
@@ -50,35 +50,35 @@ export const CATEGORIES: Category[] = [
   },
   {
     slug: 'skirts', label: 'Юбки', section: 'bottom', group: 'clothing', sizeSystems: ['ALPHA', 'RU'], genders: ['FEMALE'],
-    subcategories: sub([['mini', 'Мини'], ['midi', 'Миди'], ['maxi', 'Макси'], ['pleated', 'Плиссе'], ['pencil', 'Карандаш'], ['denim-skirt', 'Джинсовая юбка']]),
+    subcategories: sub([['mini', 'Юбки мини'], ['midi', 'Юбки миди'], ['maxi', 'Юбки макси'], ['pleated', 'Юбки плиссе'], ['pencil', 'Юбки-карандаш'], ['denim-skirt', 'Джинсовые юбки']]),
   },
   {
     slug: 'dresses', label: 'Платья', section: 'top', group: 'clothing', sizeSystems: ['ALPHA', 'RU'], genders: ['FEMALE'],
-    subcategories: sub([['dress', 'Платье'], ['evening-dress', 'Вечернее платье'], ['shirt-dress', 'Платье-рубашка'], ['knit-dress', 'Трикотажное платье'], ['sundress', 'Сарафан'], ['jumpsuit', 'Комбинезон']]),
+    subcategories: sub([['dress', 'Платья'], ['evening-dress', 'Вечерние платья'], ['shirt-dress', 'Платья-рубашки'], ['knit-dress', 'Трикотажные платья'], ['sundress', 'Сарафаны'], ['jumpsuit', 'Комбинезоны']]),
   },
   {
     slug: 'suits', label: 'Костюмы', section: 'top', group: 'clothing', sizeSystems: ['ALPHA', 'RU'],
-    subcategories: sub([['suit', 'Костюм'], ['pantsuit', 'Брючный костюм'], ['blazer', 'Пиджак'], ['tracksuit', 'Спортивный костюм']]),
+    subcategories: sub([['suit', 'Костюмы'], ['pantsuit', 'Брючные костюмы'], ['blazer', 'Пиджаки'], ['tracksuit', 'Спортивные костюмы']]),
   },
   {
-    slug: 'swimwear', label: 'Купальники и домашнее', section: 'top', group: 'clothing', sizeSystems: ['ALPHA', 'RU'],
-    subcategories: sub([['swimsuit', 'Купальник'], ['swim-trunks', 'Плавки'], ['pajamas', 'Пижама'], ['robe', 'Халат'], ['homewear', 'Домашний костюм']]),
+    slug: 'swimwear', label: 'Купальники и домашние комплекты', section: 'top', group: 'clothing', sizeSystems: ['ALPHA', 'RU'],
+    subcategories: sub([['swimsuit', 'Купальники'], ['swim-trunks', 'Плавки'], ['pajamas', 'Пижамы'], ['robe', 'Халаты'], ['homewear', 'Домашние костюмы']]),
   },
   {
-    slug: 'shoes', label: 'Обувь', section: 'shoes', group: 'shoes', sizeSystems: ['SHOE_EU'],
+    slug: 'shoes', label: 'Пары обуви', section: 'shoes', group: 'shoes', sizeSystems: ['SHOE_EU'],
     subcategories: sub([['sneakers', 'Кроссовки'], ['keds', 'Кеды'], ['boots', 'Ботинки'], ['chelsea', 'Челси'], ['high-boots', 'Сапоги'], ['ankle-boots', 'Ботильоны'], ['uggs', 'Угги'], ['shoes', 'Туфли'], ['loafers', 'Лоферы'], ['ballet-flats', 'Балетки'], ['mules', 'Мюли'], ['sandals', 'Сандалии'], ['slides', 'Шлёпанцы']]),
   },
   {
     slug: 'bags', label: 'Сумки', section: 'accessories', group: 'bags', sizeSystems: [],
-    subcategories: sub([['handbag', 'Сумка'], ['backpack', 'Рюкзак'], ['tote', 'Шоппер'], ['crossbody', 'Кросс-боди'], ['clutch', 'Клатч'], ['belt-bag', 'Поясная сумка'], ['travel-bag', 'Дорожная сумка'], ['wallet', 'Кошелёк']]),
+    subcategories: sub([['handbag', 'Сумки'], ['backpack', 'Рюкзаки'], ['tote', 'Шопперы'], ['crossbody', 'Сумки кросс-боди'], ['clutch', 'Клатчи'], ['belt-bag', 'Поясные сумки'], ['travel-bag', 'Дорожные сумки'], ['wallet', 'Кошельки']]),
   },
   {
     slug: 'headwear', label: 'Головные уборы', section: 'accessories', group: 'accessories', sizeSystems: [],
-    subcategories: sub([['hat', 'Шляпа и панама'], ['cap', 'Кепка'], ['beanie', 'Шапка']]),
+    subcategories: sub([['hat', 'Шляпы и панамы'], ['cap', 'Кепки'], ['beanie', 'Шапки']]),
   },
   {
     slug: 'accessories', label: 'Аксессуары', section: 'accessories', group: 'accessories', sizeSystems: [],
-    subcategories: sub([['scarf', 'Шарф'], ['gloves', 'Перчатки'], ['belt', 'Ремень'], ['tie', 'Галстук'], ['jewelry', 'Украшения'], ['watch', 'Часы'], ['glasses', 'Очки'], ['hair', 'Для волос'], ['other', 'Другое']]),
+    subcategories: sub([['scarf', 'Шарфы'], ['gloves', 'Перчатки'], ['belt', 'Ремни'], ['tie', 'Галстуки'], ['jewelry', 'Украшения'], ['watch', 'Часы'], ['glasses', 'Очки'], ['hair', 'Аксессуары для волос'], ['other', 'Другие аксессуары']]),
   },
 ];
 

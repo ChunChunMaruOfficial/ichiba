@@ -349,9 +349,20 @@ const outlines = (v: Vote<SeeVoteT>) => v.provider === 'gemini';
 export function combineLook(votes: Vote<SeeVoteT>[]): { look: PhotoLook; label: string | null; notClothing: boolean; box: Box | null } {
   const validCat = (v: SeeVoteT) => (CATEGORIES.some((c) => c.slug === v.category) ? v.category : null);
   const cat = majority(votes, validCat);
-  const catVoters = votes.filter((v) => cat.value && validCat(v.value) === cat.value);
+  let catVoters = votes.filter((v) => cat.value && validCat(v.value) === cat.value);
   const catConfidence = cat.share * (catVoters.reduce((s, v) => s + v.value.category_confidence, 0) / (catVoters.length || 1));
-  const category = catConfidence >= 0.4 ? CATEGORIES.find((c) => c.slug === cat.value) : undefined;
+  let category = catConfidence >= 0.4 ? CATEGORIES.find((c) => c.slug === cat.value) : undefined;
+  // Models hold old habits (e.g. accessories/beanie after headwear became its own category): a subcategory that
+  // belongs to another category moves to that category instead of being dropped — the photo stays searchable.
+  if (category) {
+    const stray = (slug: string | null | undefined) => CATEGORIES.find((c) => c.slug !== category!.slug && c.subcategories.some((x) => x.slug === slug));
+    const firstSub = catVoters.map((v) => v.value.subcategory).find((s): s is string => !!stray(s));
+    const home = firstSub ? stray(firstSub) : undefined;
+    if (home) {
+      category = home;
+      catVoters = votes.filter((v) => v.value.category === home.slug || (v.value.category === cat.value && home.subcategories.some((x) => x.slug === v.value.subcategory)));
+    }
+  }
   const sub = majority(catVoters, (v) => (category?.subcategories.some((s) => s.slug === v.subcategory) ? v.subcategory! : null));
   const subcategory = sub.value ? category?.subcategories.find((s) => s.slug === sub.value) : undefined;
 

@@ -34,13 +34,13 @@ test('diff compares JSON by value and excludes fields outside its allowlist', as
 });
 test('one price change uses literal plain text, Minsk time and source', () => {
   const s = formatEvent(row);
-  assert.match(s, /💰 Продавец A&B изменил цену «<Жакет>»: 150 → 120 BYN/);
+  assert.match(s, /💰 Пользователь A&B изменил цену «<Жакет>»: 150 → 120 BYN/);
   assert.match(s, /00:15 · сайт/);
 });
 test('group counts distinct products and lists five', () => {
   const rows = Array.from({ length: 14 }, (_, i) => ({ ...row, entityId: String(i), entityTitle: 'item-' + i }));
   const s = aggregate([...rows, rows[0]]);
-  assert.match(s, /14 товаров/);
+  assert.match(s, /14 вещей/);
   assert.match(s, /item-4\n/);
   assert.doesNotMatch(s, /item-5/);
   assert.equal(aggregate([row]), formatEvent(row));

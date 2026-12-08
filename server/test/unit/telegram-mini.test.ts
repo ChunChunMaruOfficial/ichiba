@@ -37,10 +37,9 @@ test('journal retries a failed batch and delivers all events sharing a timestamp
   }));
   const db = {
     user: { findMany: async () => [{ id: 'owner', tgUsername: 'ChunChunMaruOn', sessionVersion: 1, tgSessionVersion: 1 }] },
-    activitySettings: { upsert: async () => ({ digest: false, muted: [], filter: [] }) },
     sellerActivity: {
-      findFirst: async () => rows.find(r => r.pending),
-      findMany: async ({ where }: { where: { userId: string } }) => rows.filter(r => r.pending && r.userId === where.userId),
+      // Новая рассылка берёт всё отложенное пачками (take 8), фильтр по userId больше не нужен.
+      findMany: async ({ where }: { where?: { pending?: boolean } }) => rows.filter((r) => r.pending && (where?.pending === undefined || r.pending === where.pending)),
       updateMany: async ({ where }: { where: { id: { in: string[] } } }) => {
         for (const r of rows) if (where.id.in.includes(r.id)) r.pending = false;
       },
@@ -50,18 +49,19 @@ test('journal retries a failed batch and delivers all events sharing a timestamp
   let fail = true;
   const bot = { enabled: true, call: async (_: string, payload: { chat_id: string; text: string }) => {
     assert.equal(payload.chat_id, '42');
-    if (fail && sent.length === 1) throw Error('temporary failure');
+    if (fail && sent.length === 0) throw Error('temporary failure');
     sent.push(payload.text);
   }};
   const worker = () => new AdminLogNotifier(db as never, { client: null } as never, bot as never);
+  // Первый запуск падает на отправке: записи остаются отложенными, ничего не теряется.
   const first = worker();
-  await first.tick();
-  await first.tick();
-  assert.equal(sent.length, 1);
-  assert.equal(rows.filter(r => r.pending).length, 18);
+  await first.tick().catch(() => {});
+  assert.equal(sent.length, 0);
+  assert.equal(rows.filter((r) => r.pending).length, 19);
   fail = false;
   const restarted = worker();
   for (let i = 0; i < 20; i++) await restarted.tick();
-  assert.equal(rows.some(r => r.pending), false);
-  assert.deepEqual(sent.map(text => text.match(/«(item-\d+)»/)?.[1]), rows.map(r => r.entityTitle));
+  assert.equal(rows.some((r) => r.pending), false);
+  // Порядок сохраняется: склеиваем строки всех сообщений и сверяем с исходным порядком вещей.
+  assert.deepEqual(sent.flatMap((text) => [...text.matchAll(/«(item-\d+)»/g)].map((m) => m[1])), rows.map((r) => r.entityTitle));
 });

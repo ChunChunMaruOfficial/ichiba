@@ -42,12 +42,13 @@ test('the look is decided by majority: type, colours, pattern and words', () => 
   const base = { category: 'accessories', category_confidence: 0.9, subcategory: 'beanie', colors: ['black', 'red'], pattern: 'flames', keywords: ['пламя'], brand: '', brand_confidence: 0, not_clothing: false };
   const { look, label, notClothing } = combineLook([vote(base), vote({ ...base, keywords: ['огонь', 'вязаная'] }, 'mistral'), vote({ ...base, colors: ['black'], pattern: 'print' }, 'glm')]);
   assert.equal(notClothing, false);
-  assert.equal(look.category, 'accessories');
+  // Старая привычка моделей «accessories/beanie» переносится в свою категорию головных уборов.
+  assert.equal(look.category, 'headwear');
   assert.equal(look.subcategory, 'beanie');
   assert.deepEqual(look.colors, ['black', 'red']);
   assert.equal(look.pattern, 'flames');
   assert.deepEqual(look.keywords, ['пламя', 'огонь', 'вязаная']);
-  assert.equal(label, 'Шапка, чёрный, с пламенем');
+  assert.equal(label, 'Шапки, чёрный, с пламенем');
 });
 
 test('the item box is the median of the votes of the model that can outline; other boxes are ignored', () => {
