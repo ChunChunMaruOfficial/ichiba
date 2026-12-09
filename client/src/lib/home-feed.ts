@@ -6,4 +6,5 @@ const CHIP_KEYS = ["for_you", "new", "popular"];
 /** Only a known chip goes into the feed request; otherwise «Для вас» for returning users, «Новое» for new ones. */
 export const homeChip = (param: string | null, forYou: boolean) => (param && CHIP_KEYS.includes(param) ? param : forYou ? "for_you" : "new");
 
-export const homeFeedKey = (chip: string, offset: number) => `/feed?chip=${chip}&market=brands&offset=${offset}&limit=${FIRST_SCREEN}`;
+/** `sort`: the sort menu's order for the feed itself (absent: the chip's own, «Для вас» first). */
+export const homeFeedKey = (chip: string, offset: number, sort?: string | null) => `/feed?chip=${chip}&market=brands&offset=${offset}&limit=${FIRST_SCREEN}${sort ? `&sort=${sort}` : ""}`;

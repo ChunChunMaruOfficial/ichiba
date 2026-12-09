@@ -28,9 +28,11 @@ export const metadata: Metadata = {
 export default async function HomePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const [params, jar] = await Promise.all([searchParams, cookies()]);
   const guest = !jar.has("ichiba_token");
-  const key = homeFeedKey(homeChip(typeof params.chip === "string" ? params.chip : null, false), 0);
+  // The sort menu orders the feed itself, so it is not a search: the guest still gets the first screen in the HTML.
+  const sort = typeof params.sort === "string" && params.sort !== "for_you" ? params.sort : null;
+  const key = homeFeedKey(homeChip(typeof params.chip === "string" ? params.chip : null, false), 0, sort);
   // Campaign tags leave the same guest feed visible, including its preloaded cover.
-  const searching = Object.keys(params).some((k) => k !== "chip" && !k.startsWith("utm_"));
+  const searching = Object.keys(params).some((k) => k !== "chip" && k !== "sort" && !k.startsWith("utm_"));
   const [home, feed] = guest && !searching ? await Promise.all([serverFetch("/home"), serverFetch<{ items?: Card[] }>(key)]) : [null, null];
   // The first card's photo is the page's largest paint: the connection to the photo host (another origin) and the
   // photo itself start from <head>, before the browser reaches the card. Same srcset and sizes as the card, so the

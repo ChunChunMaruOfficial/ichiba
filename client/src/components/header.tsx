@@ -20,7 +20,7 @@ import { CatalogButton, MobileCatalog } from "./catalog-nav";
 import { Wordmark } from "./logo";
 import { PhotoSearchButton, usePhotoSearch } from "./photo-search-button";
 import { useMeta, useSession } from "./session";
-import { IconBag, IconBell, IconChart, IconHanger, IconHeart, IconHome, IconMessage, IconPlus, IconReceipt, IconSearch, IconSettings, IconTag, IconUsers, IconX } from "./ui";
+import { IconBag, IconBell, IconChart, IconChevronLeft, IconHanger, IconHeart, IconHome, IconMessage, IconPlus, IconReceipt, IconSearch, IconSettings, IconTag, IconUsers, IconX } from "./ui";
 
 function Logo({ className }: { className?: string }) {
   // The wave (globals.css · .wm-wave) plays once per hover on desktop and per tap on phones.
@@ -464,17 +464,18 @@ export function Header() {
         <MobileCatalog />
         <Logo />
         <CatalogButton anchor={header} />
+        {/* The same button is a door both ways: on «Вторичка»'s pages it reads «Бренды» and leads back to them. */}
         <Link
-          href="/resale"
-          aria-label="Вторичка"
+          href={resaleZone ? "/" : "/resale"}
+          aria-label={resaleZone ? "Бренды" : "Вторичка"}
           className={clsx(
-            "hidden h-11 shrink-0 items-center gap-2 rounded-full px-3 text-[15px] font-semibold transition-colors md:inline-flex lg:px-4",
-            pathname.startsWith("/resale") ? "bg-ink text-accent-ink" : "bg-surface shadow-[inset_0_0_0_1px_var(--line-strong)] hover:shadow-[inset_0_0_0_1px_var(--line-control)]",
+            "hidden h-11 shrink-0 items-center rounded-full bg-surface text-[15px] font-semibold shadow-[inset_0_0_0_1px_var(--line-strong)] transition-colors hover:shadow-[inset_0_0_0_1px_var(--line-control)] md:inline-flex",
+            resaleZone ? "gap-1 pl-2.5 pr-3 lg:pr-4" : "gap-2 px-3 lg:px-4",
           )}
         >
-          <IconTag className="size-5" />
-          {/* Tablets: the header is tight, the icon alone says it. */}
-          <span className="hidden lg:inline">Вторичка</span>
+          {resaleZone ? <IconChevronLeft className="size-4 shrink-0 text-ink-2" /> : <IconTag className="size-5" />}
+          {/* Tablets: the header is tight, the arrow alone says it. */}
+          <span className="hidden lg:inline">{resaleZone ? "Бренды" : "Вторичка"}</span>
         </Link>
         </div>
         <Suspense fallback={<div className="hidden md:block" />}>
@@ -585,6 +586,8 @@ export function BottomNav() {
   const pathname = usePathname();
   const { me } = useSession();
   const telegram = useTelegramShop();
+  // On «Вторичка» (and its wardrobes) the second tab is the way back to the brands.
+  const resaleZone = pathname.startsWith("/resale") || pathname.startsWith("/wardrobes");
   if (focusedFlow(pathname)) return null;
 
   // «Главная» tapped again on the feed itself (a chip may be on, a search may not): the feed glides to its top and
@@ -625,8 +628,9 @@ export function BottomNav() {
         {item("/wardrobe", "Гардероб", IconHanger)}
       </> : <>
       {item("/", "Главная", IconHome)}
-      {/* The second-hand market has its own page; the home page is the brands' showcase. */}
-      {item("/resale", "Вторичка", IconTag)}
+      {/* The second-hand market has its own page; the home page is the brands' showcase. On «Вторичка» the same tab
+          turns into the way back to the brands. */}
+      {resaleZone ? item("/", "Бренды", IconTag) : item("/resale", "Вторичка", IconTag)}
       </>}
       <Link href="/sell" rel="nofollow" aria-label="Продать вещь" className="flex min-w-0 flex-1 basis-0 items-center justify-center py-1.5 text-ink">
         <span className="grid h-11 w-14 place-items-center rounded-full bg-accent text-accent-ink shadow-[0_4px_12px_-4px_rgb(28_26_23/0.5)] transition-transform active:scale-95">

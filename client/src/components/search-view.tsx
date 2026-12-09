@@ -106,7 +106,8 @@ const SEARCH_KEYS = [...LIST_KEYS, "q", "sort", "nl", "raw", "market", "city", "
 /** Whether the address asks for a search rather than the page's feed. */
 export function useSearching() {
   const sp = useSearchParams();
-  return SEARCH_KEYS.some((k) => sp.has(k));
+  // `sort` is not a search mark: the feed itself is ordered («Для вас» first), the sort menu lives on it always.
+  return SEARCH_KEYS.filter((k) => k !== "sort").some((k) => sp.has(k));
 }
 
 const filterQuery = (f: Filters, extra: Record<string, string | undefined> = {}) =>

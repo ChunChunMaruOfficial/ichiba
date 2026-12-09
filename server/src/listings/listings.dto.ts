@@ -153,8 +153,13 @@ export const SearchQuery = z.object({
 });
 export type SearchQueryT = z.infer<typeof SearchQuery>;
 
+/** The sort menu beside «Фильтры»; absent means the chip orders the feed itself. */
+export type FeedSort = 'for_you' | 'new' | 'popular' | 'cheap' | 'expensive';
+
 export const FeedQuery = z.object({
   chip: z.enum(['for_you', 'new', 'popular', 'auctions', 'clothing', 'shoes', 'accessories', 'bags', 'under_50']).default('new'),
+  /** Orders the feed, as it orders a search; the chip keeps filtering it. */
+  sort: z.enum(['for_you', 'new', 'popular', 'cheap', 'expensive']).optional(),
   offset: int.default(0),
   limit: z.coerce.number().int().min(1).max(48).default(24),
   /** all: only for the outfit picker, which builds a look from anything on the site. */

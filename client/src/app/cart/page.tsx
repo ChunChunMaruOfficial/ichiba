@@ -12,7 +12,7 @@ import { ManekiNeko } from "@/components/shop/maneki-neko";
 import { Nefuda } from "@/components/shop/nefuda";
 import { Badge, Button, ButtonLink, EmptyState, ErrorState, Field, IconX, Input, OptionCard, Skeleton, StatusBadge, Textarea } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { conditionLabel, DELIVERY_WAY, type DeliveryWay, deliveryWays, items as itemsLabel, plural, PRICE_ON_REQUEST } from "@/lib/labels";
+import { conditionLabel, DELIVERY_WAY, type DeliveryWay, deliveryWays, items as itemsLabel, PRICE_ON_REQUEST } from "@/lib/labels";
 import { useMoney } from "@/lib/money";
 import type { CartGroup, Deal, Me } from "@/lib/types";
 
@@ -143,10 +143,6 @@ function Cart({ me }: { me: Me | null }) {
           Корзина{data && data.count > 0 && <span className="ml-2 text-xl font-normal text-muted">· {itemsLabel(data.count)}</span>}
         </h1>
       </TitleWithKanji>
-      {data && data.groups.length > 1 && !checkout && (
-        <p className="mt-2 text-ink-2">Вещи от {data.groups.length} {plural(data.groups.length, "продавца", "продавцов", "продавцов")} — при покупке запросы уйдут каждому отдельно.</p>
-      )}
-
       {sent.length > 0 && (
         <div className="mt-6 rounded-2xl bg-ok-soft p-4 text-sm text-ok">
           {sent.length === 1 ? "Запрос отправлен продавцу." : `Отправлено запросов: ${sent.length}.`} Мы сообщим, когда продавец ответит.{" "}
@@ -258,9 +254,11 @@ function SellerBlock({ group: g, checkout, method, onMethod, fail, onRemove }: {
   // there is no number at all.
   const negotiable = available.filter((i) => i.price == null).length;
   const totalLabel = !negotiable ? money.format(g.total) : negotiable === available.length ? PRICE_ON_REQUEST : `от ${money.format(g.total)}`;
+  // One item: its own price row says it all, the shop's tag would just repeat the same number above it.
+  const single = available.length === 1;
   return (
     <section>
-      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 pb-2 pt-4 md:px-5">
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 pb-1 pt-4 md:px-5">
         <div className="min-w-0">
           <Link href={`/u/${g.seller.username}`} className="block truncate font-semibold hover:underline">
             @{g.seller.username}
@@ -268,10 +266,12 @@ function SellerBlock({ group: g, checkout, method, onMethod, fail, onRemove }: {
           {g.seller.city && <span className="text-sm text-muted">{g.seller.city}</span>}
         </div>
         {/* The shop's paper tag, as on the item page: compact, so the nick keeps its room. */}
-        <Nefuda className="tabular shrink-0 text-[20px] font-bold leading-tight">
-          {totalLabel}
-          {g.discountPercent > 0 && <s className="ml-1.5 text-xs font-medium opacity-60">{g.subtotal}</s>}
-        </Nefuda>
+        {!single && (
+          <Nefuda className="tabular shrink-0 text-[20px] font-bold leading-tight">
+            {totalLabel}
+            {g.discountPercent > 0 && <s className="ml-1.5 text-xs font-medium opacity-60">{g.subtotal}</s>}
+          </Nefuda>
+        )}
       </header>
       {(g.discountPercent > 0 || g.nextTier) && (
         <p className={clsx("mx-4 mb-3 rounded-xl px-3 py-2 text-sm md:mx-5", g.discountPercent > 0 ? "bg-ok-soft text-ok" : "bg-kraft/60")}>
@@ -304,7 +304,11 @@ function SellerBlock({ group: g, checkout, method, onMethod, fail, onRemove }: {
               <p className="text-sm text-ink-2">{[i.size, i.condition && conditionLabel(i.condition, i.hasTags)].filter(Boolean).join(" · ")}</p>
               {i.status !== "PUBLISHED" && <StatusBadge status={i.status} className="mt-1" />}
             </div>
-            <p className="tabular shrink-0 font-semibold">{money.format(i.price)}</p>
+            {single ? (
+              <Nefuda className="tabular shrink-0 self-center text-[17px] font-bold leading-tight">{i.price == null ? PRICE_ON_REQUEST : money.format(i.price)}</Nefuda>
+            ) : (
+              <p className="tabular shrink-0 font-semibold">{money.format(i.price)}</p>
+            )}
             <button aria-label={`Убрать «${i.title}» из корзины`} onClick={() => onRemove(i.id)} className="grid size-8 shrink-0 place-items-center rounded-full text-ink-2 hover:bg-ink/5">
               <IconX className="size-4" />
             </button>

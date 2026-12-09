@@ -10,7 +10,7 @@ import { useSession } from "@/components/session";
 import { Noren } from "@/components/shop/noren";
 import { DragRow } from "@/components/drag-row";
 import { PhotoResults, SearchResults, SwipeDeck } from "@/components/search-results-lazy";
-import { FiltersChip, MySizeChip, SearchSort, useSearching } from "@/components/search-view";
+import { DEFAULT_SORT, FiltersChip, MySizeChip, SearchSort, useSearching } from "@/components/search-view";
 import { ButtonLink, EmptyState, ErrorState, Spinner } from "@/components/ui";
 import { useInfiniteCards, useSentinel } from "@/lib/hooks";
 import { HOME_REFRESH } from "@/lib/glide";
@@ -47,7 +47,9 @@ function HomeFeed() {
   // A search in the address (components/search-view.tsx) takes the feed's place; a search by photo the whole page.
   const searching = useSearching();
   const photo = params.get("photo");
-  const feed = useInfiniteCards<{ items: Card[]; total: number; chip: string }>((offset) => (!home.data || searching || photo ? null : homeFeedKey(chip, offset)));
+  // The sort menu beside «Фильтры» orders the feed itself; the default order is the chip's own.
+  const sort = params.get("sort") ?? DEFAULT_SORT;
+  const feed = useInfiniteCards<{ items: Card[]; total: number; chip: string }>((offset) => (!home.data || searching || photo ? null : homeFeedKey(chip, offset, sort === DEFAULT_SORT ? null : sort)));
   const sentinel = useSentinel(feed.loadMore, !feed.done);
   // A second tap on «Главная» (BottomNav): the page is at its top by now; the feed starts again from its first
   // page with whatever is new, and fades a little while it loads so the tap visibly did something.
@@ -99,7 +101,7 @@ function HomeFeed() {
         {/* One row that scrolls as a whole on phones: the mode switch and «Мой размер» travel with it, «Фильтры» is pinned at the right end. */}
         <div className="flex items-center gap-3">
         <DragRow viewportClassName="-my-2 -ml-4 min-w-0 flex-1 md:-ml-6" className="items-center gap-3 px-4 py-2 md:px-6">
-          {!noSwipe && !searching && (
+          {!noSwipe && (
           <div role="radiogroup" aria-label="Режим просмотра" className="flex shrink-0 rounded-full bg-surface p-0.5 text-sm shadow-[inset_0_0_0_1px_var(--line-strong)]">
             {(
               [
@@ -121,13 +123,13 @@ function HomeFeed() {
           )}
           {!swipeMode && <MySizeChip />}
         </DragRow>
-        {/* «Фильтры» at the right end of the row; the sorting of a search joins it. */}
+        {/* «Фильтры» at the right end of the row; sorting always beside it — the feed is ordered too («Для вас» first). */}
         {!swipeMode && (
           <div className="shrink-0">
             <FiltersChip />
           </div>
         )}
-        {searching && (
+        {!swipeMode && (
           <div className="shrink-0">
             <SearchSort />
           </div>

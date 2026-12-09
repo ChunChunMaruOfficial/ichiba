@@ -25,7 +25,7 @@ import { BodyMeasurements, fitHint, PreferredSizes } from './fit.js';
 import { hashDistance, LISTING_MIN_SIDE, MediaService, photoUrls, serializeVideo, usableHash, videoFrameKeys } from '../media/media.service.js';
 import { MAX_VIDEO_MS } from '../media/video.js';
 import { cardInclude, CardListing, serializeCard, serializePhoto } from './listing.serializer.js';
-import { LISTING_LABELS, type ListingInputT, type SearchQueryT } from './listings.dto.js';
+import { LISTING_LABELS, type FeedSort, type ListingInputT, type SearchQueryT } from './listings.dto.js';
 import { type Market, marketFor, marketOf, marketWhere } from './market.js';
 import { itemPath, SOLD_INDEXED_DAYS, seoOf } from '../seo/seo.service.js';
 import { PUBLIC_PROFILE, visibleProfile } from '../users/visibility.js';
@@ -1181,23 +1181,38 @@ export class ListingsService {
     return { ok: true };
   }
 
-  /** `orderKey`: which «Для вас» order to page through (the home feed's, or a block of its own like the item page's). */
-  async feed(chip: string, offset: number, limit: number, viewerId?: string, market?: Market, orderKey: string = market ?? 'brands') {
+  /**
+   * `orderKey`: which «Для вас» order to page through (the home feed's, or a block of its own like the item page's).
+   * `sort`: the sort menu beside «Фильтры» (search-view.tsx) — it orders the feed the way it orders a search, while the
+   * chip keeps filtering it (auctions, «До 50 BYN»).
+   */
+  async feed(chip: string, offset: number, limit: number, viewerId?: string, market?: Market, orderKey: string = market ?? 'brands', sort?: FeedSort) {
     // Guests have no «Для вас»: they get «Новое». A signed-in person without a profile yet sees the popular items.
     const effective = chip === 'for_you' && !viewerId ? 'new' : chip;
     const notInterested = await this.notInterestedIds(viewerId);
     const where: Prisma.ListingWhereInput = { status: { in: VISIBLE_IN_FEED }, ...marketWhere(market), ...(notInterested.length ? { id: { notIn: notInterested } } : {}) };
+    if (effective === 'under_50') where.price = { lte: 50 };
+    if (['clothing', 'shoes', 'accessories', 'bags'].includes(effective)) {
+      where.category = { in: categoriesInGroup(effective as 'clothing') };
+    }
+    // Without a chosen sort the chip orders the feed itself: «Для вас» and «Популярное» by their own ranking, the rest
+    // by freshness.
+    const order: FeedSort = sort ?? (effective === 'for_you' || effective === 'popular' ? effective : 'new');
 
-    if (effective === 'for_you' || effective === 'popular') {
+    if (order === 'for_you' || order === 'popular') {
       // The 1000 latest items are the same for everyone for a minute: loaded once, then each viewer's own items and
       // «Не интересно» are taken out (frame 06: own items are excluded from personalised and popular feeds).
       const shared = await this.cache.get(`pool:${market ?? 'brands'}`, 60_000, () =>
         this.prisma.listing.findMany({ where: { status: 'PUBLISHED', ...marketWhere(market) }, select: RANK_SELECT, orderBy: { publishedAt: 'desc' }, take: CANDIDATE_POOL }),
       );
+      // A chip's own filter (a price cap, a category group) narrows the pool too; such a feed is not the shared one.
+      const filtered = !!where.price || !!where.category;
       const hidden = new Set(notInterested);
-      const pool = shared.filter((p) => p.sellerId !== viewerId && !hidden.has(p.id));
+      const pool = (filtered ? await this.prisma.listing.findMany({ where: { ...where, status: 'PUBLISHED' }, select: RANK_SELECT, orderBy: { publishedAt: 'desc' }, take: CANDIDATE_POOL }) : shared).filter(
+        (p) => p.sellerId !== viewerId && !hidden.has(p.id),
+      );
       const ids =
-        effective === 'for_you' && (await this.recs.hasProfile(viewerId!))
+        order === 'for_you' && (await this.recs.hasProfile(viewerId!))
           ? await this.recs.forYou(viewerId!, orderKey, pool, offset === 0)
           : await this.recs.rankPopular(pool);
       return { chip: effective, items: await this.cardsByIds(ids.slice(offset, offset + limit), viewerId), total: ids.length };
@@ -1217,16 +1232,14 @@ export class ListingsService {
       ]);
       return { chip: effective, items: await this.cardsByIds(rows.map((r) => r.listingId), viewerId), total };
     }
-    if (effective === 'under_50') where.price = { lte: 50 };
-    if (['clothing', 'shoes', 'accessories', 'bags'].includes(effective)) {
-      where.category = { in: categoriesInGroup(effective as 'clothing') };
-    }
-    // Newest first, but no two of a kind side by side.
+    // Cheaper or dearer first; otherwise newest first, but no two of a kind side by side.
+    const priceOrder: Prisma.ListingOrderByWithRelationInput[] | null =
+      order === 'cheap' ? [{ price: { sort: 'asc', nulls: 'last' } }] : order === 'expensive' ? [{ price: { sort: 'desc', nulls: 'last' } }] : null;
     const [pool, total] = await Promise.all([
-      this.prisma.listing.findMany({ where, select: RANK_SELECT, orderBy: [{ liftedAt: { sort: 'desc', nulls: 'last' } }, { publishedAt: 'desc' }], take: CANDIDATE_POOL }),
+      this.prisma.listing.findMany({ where, select: RANK_SELECT, orderBy: priceOrder ?? [{ liftedAt: { sort: 'desc', nulls: 'last' } }, { publishedAt: 'desc' }], take: CANDIDATE_POOL }),
       this.prisma.listing.count({ where }),
     ]);
-    const ids = spread(pool).map((p) => p.id);
+    const ids = (priceOrder ? pool.map((p) => p.id) : spread(pool).map((p) => p.id));
     return { chip: effective, items: await this.cardsByIds(ids.slice(offset, offset + limit), viewerId), total: Math.min(total, ids.length) };
   }
 

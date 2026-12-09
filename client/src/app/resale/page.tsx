@@ -30,8 +30,9 @@ export default async function ResalePage({ searchParams }: { searchParams: Promi
   const [params, jar] = await Promise.all([searchParams, cookies()]);
   const guest = !jar.has("ichiba_token");
   const chip = resaleChip(typeof params.chip === "string" ? params.chip : null);
-  const key = resaleFeedKey(chip, 0);
-  const ssr = guest && chip !== "for_you" && Object.keys(params).every((k) => k === "chip" || k.startsWith("utm_"));
+  const sort = typeof params.sort === "string" && params.sort !== "for_you" ? params.sort : null;
+  const key = resaleFeedKey(chip, 0, sort);
+  const ssr = guest && chip !== "for_you" && Object.keys(params).every((k) => k === "chip" || k === "sort" || k.startsWith("utm_"));
   const [feed, wardrobes] = ssr ? await Promise.all([serverFetch<{ items?: Card[] }>(key), serverFetch(RESALE_WARDROBES)]) : [null, null];
   // The first card's photo is the page's largest paint: its host and the file start from <head>, with the card's own
   // srcset and sizes so the browser reuses the download.

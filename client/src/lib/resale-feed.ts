@@ -13,7 +13,8 @@ export const RESALE_CHIPS = [
 /** Only a known chip goes into the feed request: anything else in the address falls back to «Новое». */
 export const resaleChip = (param: string | null): string => RESALE_CHIPS.find(([key]) => key === param)?.[0] ?? "new";
 
-export const resaleFeedKey = (chip: string, offset: number) => `/feed?chip=${chip}&market=resale&offset=${offset}&limit=${RESALE_PAGE}`;
+/** `sort`: the sort menu's order for the feed itself (absent: the chip's own, «Для вас» first). */
+export const resaleFeedKey = (chip: string, offset: number, sort?: string | null) => `/feed?chip=${chip}&market=resale&offset=${offset}&limit=${RESALE_PAGE}${sort ? `&sort=${sort}` : ""}`;
 
 /** The wardrobes row: a few more than it shows, since half-empty collages stay out of it. */
 export const RESALE_WARDROBES = "/wardrobes?limit=12";

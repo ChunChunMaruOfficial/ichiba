@@ -9,7 +9,7 @@ import { fullCollage, SectionHeader, SellBand, WardrobeCards } from "@/component
 import { useSession } from "@/components/session";
 import { DragRow } from "@/components/drag-row";
 import { PhotoResults, SearchResults, SwipeDeck } from "@/components/search-results-lazy";
-import { FiltersChip, MySizeChip, SearchSort, useSearching } from "@/components/search-view";
+import { DEFAULT_SORT, FiltersChip, MySizeChip, SearchSort, useSearching } from "@/components/search-view";
 import { ButtonLink, Chip, EmptyState, ErrorState, Spinner } from "@/components/ui";
 import { useInfiniteCards, useSentinel } from "@/lib/hooks";
 import { RESALE_CHIPS, RESALE_PAGE, RESALE_WARDROBES, resaleChip, resaleFeedKey } from "@/lib/resale-feed";
@@ -17,7 +17,8 @@ import type { Card, Cover, SellerSummary } from "@/lib/types";
 
 type Wardrobe = SellerSummary & { collage: (Cover | null)[] };
 
-const CHIPS = RESALE_CHIPS;
+// «Новое» and «Популярное» are orders, not filters: the sort menu beside «Фильтры» now does that job.
+const CHIPS = RESALE_CHIPS.filter(([key]) => key !== "new" && key !== "popular");
 const PAGE = RESALE_PAGE;
 
 /**
@@ -33,7 +34,8 @@ function ResaleFeed() {
   // A search in the address (components/search-view.tsx) takes the feed's place; a search by photo the whole page.
   const searching = useSearching();
   const photo = params.get("photo");
-  const feed = useInfiniteCards<{ items: Card[]; total: number; chip: string }>((offset) => (searching || photo ? null : resaleFeedKey(chip, offset)));
+  const sort = params.get("sort") ?? DEFAULT_SORT;
+  const feed = useInfiniteCards<{ items: Card[]; total: number; chip: string }>((offset) => (searching || photo ? null : resaleFeedKey(chip, offset, sort === DEFAULT_SORT ? null : sort)));
   const sentinel = useSentinel(feed.loadMore, !feed.done);
   const wardrobes = useSWR<{ items: Wardrobe[] }>(RESALE_WARDROBES);
   const fullWardrobes = wardrobes.data?.items.filter(fullCollage).slice(0, 10) ?? [];
@@ -114,15 +116,13 @@ function ResaleFeed() {
           {modeSwitch}
           <MySizeChip />
         </DragRow>
-        {/* «Фильтры» at the right end of the row; the sorting of a search joins it. */}
+        {/* «Фильтры» at the right end of the row; sorting always beside it — the feed is ordered too («Для вас» first). */}
         <div className="shrink-0">
           <FiltersChip />
         </div>
-        {searching && (
-          <div className="shrink-0">
-            <SearchSort />
-          </div>
-        )}
+        <div className="shrink-0">
+          <SearchSort />
+        </div>
         </div>
       </div>
 
