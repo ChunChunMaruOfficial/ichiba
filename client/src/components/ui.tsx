@@ -602,6 +602,10 @@ export const IconCheck = icon(<path d="m5 12.5 4.5 4.5L19 7.5" />);
 export const IconCheckCircle = icon(<><circle cx="12" cy="12" r="8.5" /><path d="m8.5 12.2 2.4 2.4 4.6-4.9" /></>);
 export const IconFilter = icon(<path d="M4 6h16M7 12h10M10 18h4" />);
 export const IconMore = icon(<><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></>);
+/** Маленький флажок — «пожаловаться на отзыв». */
+export const IconFlag = icon(<><path d="M5 21V4" /><path d="M5 4h13l-2.5 4L18 12H5" /></>);
+/** Рукопожатие — завершённая сделка через ichiba. */
+export const IconHandshake = icon(<><path d="m11 17-2.5 2.5a2 2 0 0 1-2.8-2.8L11 11.5l2.5 2.5" /><path d="m13.5 14 3-3a2.1 2.1 0 0 0-3-3l-1 1-3-1-4 4a2 2 0 0 0 0 2.8L8 17.5" /><path d="m14 7 3.5-3.5c.8-.8 2-.8 2.8 0L22 5.2l-4.5 4.6" /></>);
 export const IconSparkle = icon(<path d="M12 3.5 13.8 9l5.7 1.8-5.7 1.9L12 18.5l-1.8-5.8L4.5 10.8 10.2 9Z" />);
 export const IconMessage = icon(<path d="M5 5h14v10H9l-4 4Z" />);
 export const IconReceipt = icon(<><path d="M6 3h12v18l-3-2-3 2-3-2-3 2Z" /><path d="M9 8h6M9 12h6" /></>);

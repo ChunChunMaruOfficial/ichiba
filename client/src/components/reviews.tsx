@@ -15,7 +15,7 @@ import { ReportModal } from "./report-modal";
 import { useSession } from "./session";
 import { useToast } from "./toast";
 import { StarInput, Stars } from "./trust";
-import { Button, Chip, EmptyState, Field, Skeleton, Textarea } from "./ui";
+import { Button, Chip, EmptyState, Field, IconFlag, Skeleton, Textarea } from "./ui";
 
 interface TagDef {
   key: string;
@@ -149,14 +149,17 @@ function ReviewForm({
   );
 }
 
-/** One review with the seller's public answer; the seller can answer, the author can edit, others can report. */
-export function ReviewCard({ review: r, onChange, showListing = true }: { review: Review; onChange: () => void; showListing?: boolean }) {
+/** One review with the seller's public answer; the seller can answer, the author can edit, others can report.
+    `compact`: the item-page grid — quieter frame, smaller paddings, no «Покупка подтверждена» boilerplate. */
+export function ReviewCard({ review: r, onChange, showListing = true, compact = false }: { review: Review; onChange: () => void; showListing?: boolean; compact?: boolean }) {
   const toast = useToast();
   const { requireAuth } = useSession();
   const [replying, setReplying] = useState(false);
   const [reply, setReply] = useState(r.reply ?? "");
   const [busy, setBusy] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  /** Открытое по тапу фото отзыва: картинка крупно, под ней — отзыв. */
+  const [zoom, setZoom] = useState<string | null>(null);
 
   const sendReply = async () => {
     setBusy(true);
@@ -173,33 +176,60 @@ export function ReviewCard({ review: r, onChange, showListing = true }: { review
   };
 
   return (
-    <li className="flex flex-col gap-2 rounded-2xl bg-surface p-4">
+    <li className={clsx("flex flex-col rounded-2xl bg-surface ring-1 ring-line/60", compact ? "gap-2.5 p-4 shadow-none" : "gap-2 p-4 shadow-[var(--shadow-paper)]")}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Stars value={r.rating} size="sm" />
-        <span className="text-sm font-medium">@{r.author}</span>
+        {r.authorHasWardrobe ? (
+          <Link href={`/u/${r.author}`} className="text-sm font-medium hover:underline">
+            @{r.author}
+          </Link>
+        ) : (
+          <span className="text-sm font-medium">@{r.author}</span>
+        )}
         {r.dispute && <b className="text-sm">Спор</b>}
-        <span className="text-xs text-muted">
-          {timeAgo(r.createdAt)}
-          {r.edited && " · изменён"}
-        </span>
+        <span className="ml-auto text-xs text-muted">{timeAgo(r.createdAt)}</span>
+        {!r.mine && (
+          <button
+            aria-label="Пожаловаться на отзыв"
+            title="Пожаловаться на отзыв"
+            onClick={() => requireAuth(() => setReportOpen(true))}
+            className="grid size-7 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-ink/5 hover:text-ink"
+          >
+            <IconFlag className="size-4" />
+          </button>
+        )}
       </div>
-      <p className="text-xs text-ink-2">
-        Покупка подтверждена ·{" "}
-        {[
-          r.size,
-          r.color,
-          r.fit && { small: "Маломерит", true: "По размеру", large: "Большемерит" }[r.fit],
-          r.height && r.height + " см",
-          r.weight && r.weight + " кг",
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      </p>
+      {!compact && (
+        <p className="text-xs text-ink-2">
+          Покупка подтверждена ·{" "}
+          {[
+            r.size,
+            r.color,
+            r.fit && { small: "Маломерит", true: "По размеру", large: "Большемерит" }[r.fit],
+            r.height && r.height + " см",
+            r.weight && r.weight + " кг",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+      )}
+      {compact && (
+        <p className="text-xs text-muted">
+          {[
+            r.size,
+            r.fit && { small: "маломерит", true: "по размеру", large: "большемерит" }[r.fit],
+            r.height && r.height + " см",
+            r.weight && r.weight + " кг",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         {r.photos?.map((p, i) => (
-          <a key={p} href={"/api/review-photos/" + p}>
+          <button key={p} type="button" onClick={() => setZoom(p)} className="size-24 overflow-hidden rounded-lg transition-transform hover:scale-[1.03]" aria-label={"Открыть фото покупателя " + (i + 1)}>
             <Image unoptimized src={"/api/review-photos/" + p} width={96} height={96} className="size-24 rounded-lg object-cover" alt={"Фото покупателя " + (i + 1)} />
-          </a>
+          </button>
         ))}
       </div>
       {r.tags.length > 0 && (
@@ -261,14 +291,39 @@ export function ReviewCard({ review: r, onChange, showListing = true }: { review
             {r.reply ? "Изменить ответ" : "Ответить"}
           </button>
         )}
-        {!r.mine && (
-          <button className="text-muted underline underline-offset-4 hover:text-ink" onClick={() => requireAuth(() => setReportOpen(true))}>
-            Пожаловаться на отзыв
-          </button>
-        )}
       </div>
       {(r.mine || r.isSeller) && <ReviewThread id={r.id} buyer={r.mine} reply={!!r.reply} />}
       <ReportModal open={reportOpen} onClose={() => setReportOpen(false)} targetType="REVIEW" targetId={r.id} />
+      {zoom && (
+        <div className="fade-in fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4" onMouseDown={() => setZoom(null)}>
+          <figure role="dialog" aria-modal="true" aria-label={`Фото от @${r.author}`} onMouseDown={(e) => e.stopPropagation()} className="sheet-up flex max-h-[92svh] w-full max-w-lg flex-col overflow-hidden rounded-[28px] bg-surface shadow-[var(--shadow-float)]">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={"/api/review-photos/" + zoom} alt={`Фото от @${r.author}`} className="max-h-[52svh] w-full bg-skeleton object-contain" />
+            <figcaption className="flex flex-col gap-2 p-5">
+              <div className="flex items-center gap-3">
+                <Stars value={r.rating} size="sm" />
+                {r.authorHasWardrobe ? (
+          <Link href={`/u/${r.author}`} className="text-sm font-medium hover:underline">
+            @{r.author}
+          </Link>
+        ) : (
+          <span className="text-sm font-medium">@{r.author}</span>
+        )}
+                <span className="ml-auto text-xs text-muted">{timeAgo(r.createdAt)}</span>
+              </div>
+              {r.text && <p className="whitespace-pre-line text-[15px] leading-relaxed">{r.text}</p>}
+              {r.reply && (
+                <p className="mt-1 rounded-xl bg-paper px-3 py-2 text-sm text-ink-2">
+                  <b className="font-semibold">Продавец:</b> {r.reply}
+                </p>
+              )}
+              <button type="button" onClick={() => setZoom(null)} className="mt-2 self-start text-sm text-ink-2 underline underline-offset-4 hover:text-ink">
+                Закрыть
+              </button>
+            </figcaption>
+          </figure>
+        </div>
+      )}
     </li>
   );
 }

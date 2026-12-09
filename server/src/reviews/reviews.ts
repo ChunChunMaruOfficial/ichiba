@@ -29,7 +29,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RedisService } from '../redis/redis.js';
-import { visibleProfile } from '../users/visibility.js';
+import { PUBLIC_PROFILE, visibleProfile } from '../users/visibility.js';
 
 const EDIT_WINDOW_MS = 14 * 24 * 3600 * 1000;
 const REMIND_AFTER_MS = 3 * 24 * 3600 * 1000;
@@ -63,7 +63,13 @@ const ReplyDto = z.object({ text: z.string().trim().min(2, 'Напишите о�
 
 export const reviewInclude = {
   thread: { select: { kind: true } },
-  author: { select: { username: true } },
+  author: {
+    select: {
+      username: true,
+      // Есть ли у автора живой гардероб (публичные объявления): только тогда его ник в отзыве — ссылка.
+      _count: { select: { listings: { where: { status: 'PUBLISHED', hiddenByAdmin: false, seller: PUBLIC_PROFILE } } } },
+    },
+  },
   listing: { select: { id: true, title: true } },
 } satisfies Prisma.ReviewInclude;
 type ReviewRow = Prisma.ReviewGetPayload<{ include: typeof reviewInclude }>;
@@ -105,6 +111,8 @@ export class ReviewsService {
       edited:
         r.updatedAt.getTime() - r.createdAt.getTime() > 60_000 && (!r.repliedAt || r.updatedAt.getTime() - r.repliedAt.getTime() > 5_000),
       author: r.author.username,
+      // Ник в отзыве ведёт на гардероб только когда есть что показывать: живые публичные объявления.
+      authorHasWardrobe: r.author._count.listings > 0,
       listing: r.listing ? { id: r.listing.id, title: r.listing.title } : null,
       mine: viewerId === r.authorId,
       canEdit: viewerId === r.authorId && Date.now() - r.createdAt.getTime() < EDIT_WINDOW_MS,

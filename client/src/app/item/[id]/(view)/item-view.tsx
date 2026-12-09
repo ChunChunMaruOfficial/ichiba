@@ -15,6 +15,7 @@ import { CardRow, FollowButton, SectionHeader } from "@/components/sections";
 import { PriceConvert } from "@/components/price-convert";
 import { Nefuda } from "@/components/shop/nefuda";
 import { useMeta, useSession } from "@/components/session";
+import { usePrefsLive } from "@/lib/prefs";
 import { useToast } from "@/components/toast";
 import { AuctionPanel } from "@/components/auction";
 import { AddToCollection } from "@/components/collections";
@@ -22,7 +23,7 @@ import { AddToLook, LooksWithItem } from "@/components/looks";
 import { Avatar } from "@/components/avatar";
 import { OfferSheet, OfferStatusPanel } from "@/components/offer";
 import { ReportModal } from "@/components/report-modal";
-import { BundleNote, FitNote, DealsInline, FitProfilePrompt, ListingStatsCard, MadeToMeasureNote, RatingInline } from "@/components/trust";
+import { BundleNote, FitNote, SellerStats, FitProfilePrompt, ListingStatsCard, MadeToMeasureNote } from "@/components/trust";
 import { Badge, Button, ButtonLink, DealBadge, EmptyState, ErrorState, Field, IconHeart, IconMessage, IconPin, IconShare, IconTruck, IconWallet, Modal, Skeleton, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
 import { ApiError } from "@/lib/api";
@@ -145,6 +146,9 @@ function Product({ listing: l, related, refresh, landings }: { listing: ListingD
   const { isFavorite, toggle } = useFavorite({ id: l.id, title: l.title, isFavorite: l.isFavorite }, "product");
   const actions = useListingActions(refresh);
   const { me, refresh: refreshMe } = useSession();
+  // Приватность продавца (uiPrefs): чипы и дата регистрации скрываются от посетителей, свои — видны все.
+  const isOwnItem = me?.id === seller.id;
+  const hideStats = isOwnItem ? {} : usePrefsLive();
   // How long the page was looked at and how many photos: a long look and a quick exit both teach «Для вас».
   useItemEngagement(l.id, !!me && !l.isOwner, photo);
   const offerKey = me && !l.isOwner ? `/offers/listing/${l.id}` : null;
@@ -648,7 +652,6 @@ function Product({ listing: l, related, refresh, landings }: { listing: ListingD
         </div>
       </div>
 
-      <ProductReviews id={l.id}/>
       {/* The seller as a little profile card: photo, counts and their wardrobe in one piece, like opening their profile. */}
       <section className="mt-16 overflow-hidden rounded-[28px] bg-surface shadow-[var(--shadow-paper)] ring-1 ring-line md:mt-24">
         <div className="flex items-center gap-4 p-5 md:gap-6 md:p-7">
@@ -661,34 +664,23 @@ function Product({ listing: l, related, refresh, landings }: { listing: ListingD
               {seller.brand || seller.username}
             </Link>
             <p className="text-sm text-muted">
-              {[seller.brand && `@${seller.username}`, seller.city, `на ichiba с ${new Date(seller.createdAt).getFullYear()}`].filter(Boolean).join(" · ")}
+              {[
+                seller.brand && `@${seller.username}`,
+                seller.city,
+                ...(hideStats.hideRegistrationDate ? [] : [`на ichiba с ${new Date(seller.createdAt).getFullYear()}`]),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </p>
-            <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-0.5 text-sm">
-              <div>
-                <dt className="sr-only">В продаже</dt>
-                <dd>
-                  <b className="tabular">{seller.activeCount}</b> {plural(seller.activeCount, "вещь", "вещи", "вещей")}
-                </dd>
-              </div>
-              {seller.soldCount > 0 && (
-                <div>
-                  <dt className="sr-only">Продано</dt>
-                  <dd>
-                    <b className="tabular">{seller.soldCount}</b> продано
-                  </dd>
-                </div>
-              )}
-              {seller.followers > 0 && (
-                <div>
-                  <dt className="sr-only">Подписчики</dt>
-                  <dd>
-                    <b className="tabular">{seller.followers}</b> {plural(seller.followers, "подписчик", "подписчика", "подписчиков")}
-                  </dd>
-                </div>
-              )}
-            </dl>
-            <RatingInline rating={seller.rating} username={seller.username} className="mt-1.5" />
-            <DealsInline count={seller.completedDeals} className="mt-1" />
+            <SellerStats
+              active={hideStats.hideListingsCount ? 0 : seller.activeCount}
+              sold={hideStats.hideSoldCount ? 0 : seller.soldCount}
+              followers={hideStats.hideFollowers ? 0 : seller.followers}
+              completedDeals={seller.completedDeals}
+              rating={seller.rating}
+              username={seller.username}
+              className="mt-3"
+            />
           </div>
           {!l.isOwner && (
             <div className="hidden shrink-0 md:block">
@@ -736,6 +728,9 @@ function Product({ listing: l, related, refresh, landings }: { listing: ListingD
           </div>
         )}
       </section>
+
+      {/* Отзывы — сразу под продавцом: прочитал, кто продаёт, — читает, что говорят купившие. */}
+      <ProductReviews id={l.id} />
 
       {related && related.similar.length > 0 && (
         <section className="mt-16">

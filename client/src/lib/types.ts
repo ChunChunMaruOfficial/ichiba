@@ -44,8 +44,13 @@ export interface UiPrefs {
   assistantPinned?: boolean;
   /** The currency prices are shown in; BYN (absent) means no conversion (lib/money.ts CURRENCIES). */
   currency?: CurrencyCode;
-  /** Extra currencies on a price tag's peek: «dollars_rubles» (the default), «all» or «none» (no peek at all). */
-  pricePeek?: "dollars_rubles" | "all" | "none";
+  /** Валюты в веере ценника (кроме основной): пусто — ценник один, без подсказок. */
+  peekCurrencies?: CurrencyCode[];
+  /** Что скрывать в профиле от чужих глаз (каждое — показывать по умолчанию). */
+  hideListingsCount?: boolean;
+  hideSoldCount?: boolean;
+  hideFollowers?: boolean;
+  hideRegistrationDate?: boolean;
 }
 
 /** A button under a message of the «Ichiba» assistant: `press` goes back to the server, `link` opens a page. */
@@ -415,6 +420,8 @@ export interface Review {
   createdAt: string;
   edited: boolean;
   author: string;
+  /** У автора есть публичный гардероб (живые объявления): ник — ссылка на его страницу. */
+  authorHasWardrobe?: boolean;
   listing: { id: string; title: string } | null;
   mine: boolean;
   canEdit: boolean;

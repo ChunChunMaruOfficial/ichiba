@@ -10,13 +10,13 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { plural } from "@/lib/labels";
-import { useListingActions } from "@/lib/listing-actions";
+import { readDevicePrefs, usePrefsLive } from "@/lib/prefs";import { useListingActions } from "@/lib/listing-actions";
 import { usePresence } from "@/lib/presence";
 import type { Card, Deal, Offer, SellerSummary } from "@/lib/types";
 import { DealCard } from "./deal-actions";
 import { LookEditor, LookHighlights } from "./looks";
 import { ReviewsSection } from "./reviews";
-import { BundleNote, DealsInline, RatingInline, SyncSeal } from "./trust";
+import { BundleNote, SellerStats, SyncSeal } from "./trust";
 import { OfferCard } from "./offer";
 import { Avatar } from "./avatar";
 import { Masonry, MasonrySkeleton } from "./masonry";
@@ -252,6 +252,9 @@ export function WardrobeView({ username, initial }: { username: string; initial?
   // A «Бренд» account goes by its brand name everywhere on its page; everyone else by the nickname.
   const name = s?.brand || s?.username || username;
   const owner = !!data?.isOwner;
+  // Приватность профиля хозяина обложки (uiPrefs): что скрыто от чужих глаз. Свои metrics видны всегда.
+  const hide = owner ? {} : usePrefsLive();
+  const hideReg = !!hide.hideRegistrationDate;
   const onFollow = (v: boolean) => mutate((d) => d && { ...d, seller: { ...d.seller, isFollowing: v, followers: d.seller.followers + (v ? 1 : -1) } }, { revalidate: false });
   const share = async () => {
     const url = `${window.location.origin}/u/${username}`;
@@ -322,45 +325,29 @@ export function WardrobeView({ username, initial }: { username: string; initial?
                 <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-ink-2" title={`На ichiba с ${sinceLabel(s.createdAt)}`}>
                   {s.brand && <>@{s.username} · </>}
                   {s.city && <>{s.city} · </>}
-                  <span>на ichiba с {sinceLabel(s.createdAt)}</span>
+                  {!hideReg && <span>на ichiba с {sinceLabel(s.createdAt)}</span>}
                 </div>
               </div>
             </div>
             {/* The counts in a line, as on the item page. A zero is left out: «0 продано · 0 подписчиков» in big type
                 made a brand new on ichiba look abandoned. */}
-            <dl className="mt-4 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[15px] text-ink-2">
-              <div>
-                <dt className="sr-only">Вещей в продаже</dt>
-                <dd>
-                  <b className="tabular text-ink">{s.activeCount}</b> {plural(s.activeCount, "вещь", "вещи", "вещей")}
-                </dd>
-              </div>
-              {s.soldCount > 0 && (
-                <div>
-                  <dt className="sr-only">Продано</dt>
-                  <dd>
-                    <b className="tabular text-ink">{s.soldCount}</b> продано
-                  </dd>
-                </div>
-              )}
-              {s.followers > 0 && (
-                <div>
-                  <dt className="sr-only">Подписчики</dt>
-                  <dd>
-                    <button className="-my-1 py-1 underline-offset-4 hover:text-ink hover:underline" onClick={() => setPeople("followers")}>
-                      <b className="tabular text-ink">{s.followers}</b> {plural(s.followers, "подписчик", "подписчика", "подписчиков")}
-                    </button>
-                  </dd>
-                </div>
-              )}
-            </dl>
-            <RatingInline rating={s.rating} username={s.username} className="mt-3" />
-            <DealsInline count={s.completedDeals} className="mt-1" />
+            {/* The counts as chips (icons on phones, icons+words on wider screens). Zero is left out; выключенное в
+                настройках privacy — тоже. */}
+            <SellerStats
+              active={hide.hideListingsCount ? 0 : s.activeCount}
+              sold={hide.hideSoldCount ? 0 : s.soldCount}
+              followers={hide.hideFollowers ? 0 : s.followers}
+              completedDeals={s.completedDeals}
+              rating={s.rating}
+              username={s.username}
+              onFollowers={hide.hideFollowers ? undefined : () => setPeople("followers")}
+              className="mt-4"
+            />
             {owner ? (
               s.bio ? (
-                <p className="mt-3 max-w-xl [overflow-wrap:anywhere] text-[17px] leading-relaxed text-ink">{s.bio}</p>
+                <p className="mt-4 max-w-xl [overflow-wrap:anywhere] text-[17px] leading-relaxed text-ink">{s.bio}</p>
               ) : (
-                <p className="mt-3 max-w-xl text-[15px] text-ink-2">
+                <p className="mt-4 max-w-xl text-[15px] text-ink-2">
                   Расскажите о себе —{" "}
                   <Link href="/settings#profile" className="underline underline-offset-4 hover:text-ink">
                     в настройках профиля
@@ -368,12 +355,12 @@ export function WardrobeView({ username, initial }: { username: string; initial?
                 </p>
               )
             ) : (
-              s.bio && <p className="mt-3 max-w-xl [overflow-wrap:anywhere] text-[17px] leading-relaxed text-ink">{s.bio}</p>
+              s.bio && <p className="mt-4 max-w-xl [overflow-wrap:anywhere] text-[17px] leading-relaxed text-ink">{s.bio}</p>
             )}
             {/* How buying here goes, for a visitor: the one rule that holds for every item. */}
             {!owner && <p className="mt-3 text-sm text-ink-2">Оплата при получении · способ получения указан у каждой вещи</p>}
           </div>
-          <div className="flex flex-wrap gap-2 empty:hidden max-md:[&>*]:flex-1">
+          <div className="flex flex-col gap-4 max-md:[&>*]:w-full">
             {!owner && me?.username !== s.username && (
               <span className="md:hidden">
                 <FollowButton seller={s} onChange={onFollow} block />
@@ -398,6 +385,8 @@ export function WardrobeView({ username, initial }: { username: string; initial?
               </>
             ) : null}
           </div>
+          {/* How buying here goes, for a visitor: под кнопками, тихой последней строкой обложки. */}
+          {!owner && <p className="text-sm text-ink-2/90">Оплата при получении · способ получения указан у каждой вещи</p>}
         </header>
       )}
       {s && (

@@ -14,7 +14,17 @@ import type { UiPrefs } from "@/lib/types";
  * up (components/prefs-sync.tsx), and every change goes to both. The device copy always mirrors the account, so it
  * is what the pages read — no wait for the API, no flicker.
  */
-export const DEFAULT_PREFS: Required<UiPrefs> = { cardStyle: "minimal", theme: "system", assistantPinned: true, currency: "BYN", pricePeek: "dollars_rubles" };
+export const DEFAULT_PREFS: Required<UiPrefs> = {
+  cardStyle: "minimal",
+  theme: "system",
+  assistantPinned: true,
+  currency: "BYN",
+  peekCurrencies: ["USD", "RUB"],
+  hideListingsCount: false,
+  hideSoldCount: false,
+  hideFollowers: false,
+  hideRegistrationDate: false,
+};
 
 const KEY = "ichiba:prefs";
 const EVENT = "ichiba:prefs-change";
@@ -27,7 +37,9 @@ export function sanitizePrefs(v: unknown): UiPrefs {
   if (o.theme === "system" || o.theme === "light" || o.theme === "dark") out.theme = o.theme;
   if (typeof o.assistantPinned === "boolean") out.assistantPinned = o.assistantPinned;
   if (isCurrency(o.currency)) out.currency = o.currency;
-  if (o.pricePeek === "dollars_rubles" || o.pricePeek === "all" || o.pricePeek === "none") out.pricePeek = o.pricePeek;
+  if (Array.isArray(o.peekCurrencies)) out.peekCurrencies = o.peekCurrencies.filter((c) => isCurrency(c) && c !== "BYN");
+  for (const k of ["hideListingsCount", "hideSoldCount", "hideFollowers", "hideRegistrationDate"] as const)
+    if (typeof o[k] === "boolean") out[k] = o[k];
   return out;
 }
 
@@ -72,11 +84,17 @@ function subscribe(onChange: () => void) {
  * The look settings in effect and a setter. Before hydration the defaults apply (server HTML has no device), so a
  * page may re-render once right after load for someone who chose otherwise.
  */
+/** Только чтение префов (без set): реактивный там, где set не нужен. */
+export function usePrefsLive(): UiPrefs {
+  const device = useSyncExternalStore(subscribe, readDevicePrefs, () => EMPTY);
+  const { me } = useSession();
+  return { ...sanitizePrefs(me?.uiPrefs), ...device };
+}
+
 export function usePrefs() {
   const device = useSyncExternalStore(subscribe, readDevicePrefs, () => EMPTY);
   const { me, refresh } = useSession();
-  const prefs: Required<UiPrefs> = { ...DEFAULT_PREFS, ...sanitizePrefs(me?.uiPrefs), ...device };
-  const set = useCallback(
+  const prefs: Required<UiPrefs> = { ...DEFAULT_PREFS, ...sanitizePrefs(me?.uiPrefs), ...device };  const set = useCallback(
     async (patch: UiPrefs) => {
       writeDevicePrefs(patch);
       if (patch.theme) setTheme(patch.theme);

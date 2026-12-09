@@ -162,8 +162,13 @@ export const UpdateMeDto = z.object({
       assistantPinned: z.boolean().optional(),
       /** The currency prices are displayed in; BYN (omitted) means no conversion (rates/rates.ts RATE_CODES). */
       currency: z.enum(['USD', 'EUR', 'RUB', 'PLN', 'UAH', 'GBP', 'CNY', 'KZT']).optional(),
-      /** Extra currencies on a price tag's peek (client PriceConvert): dollars+ruble by default, all, or none. */
-      pricePeek: z.enum(['dollars_rubles', 'all', 'none']).optional(),
+      /** Extra currencies on a price tag's peek (client PriceConvert): codes shown beside the main price. */
+      peekCurrencies: z.array(z.enum(['USD', 'EUR', 'RUB', 'PLN', 'UAH', 'GBP', 'CNY', 'KZT'])).max(8).optional(),
+      /** What the wardrobe profile hides from other visitors (each — show by default). */
+      hideListingsCount: z.boolean().optional(),
+      hideSoldCount: z.boolean().optional(),
+      hideFollowers: z.boolean().optional(),
+      hideRegistrationDate: z.boolean().optional(),
     })
     .strict()
     .optional(),

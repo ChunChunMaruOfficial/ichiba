@@ -70,7 +70,10 @@ function useFitHeight() {
       // Room for the bottom tabs when they are shown (not in the immersive swipe mode).
       const nav = document.querySelector<HTMLElement>('[data-chrome="bottom-nav"]');
       const reserve = nav && nav.offsetParent !== null ? nav.offsetHeight + 16 : 28;
-      setHeight(Math.max(420, window.innerHeight - top - reserve));
+      setHeight((prev) => {
+        const next = Math.max(420, window.innerHeight - top - reserve);
+        return prev === next ? prev : next;
+      });
     };
     measure();
     // The page switches immersive mode on after this mounts: measure again once that has applied.
@@ -84,14 +87,19 @@ function useFitHeight() {
   return { ref, height };
 }
 
-/** Live size of the space the cards sit in. */
+/** Live size of the space the cards sit in. Updates only when the dimensions actually change: a fresh object on
+    every measure would re-render the deck, the cards' new layout could fire the observer again — an update loop. */
 function useBoxSize() {
   const [size, setSize] = useState({ w: 0, h: 0 });
   const observer = useRef<ResizeObserver | null>(null);
   const ref = useCallback((el: HTMLDivElement | null) => {
     observer.current?.disconnect();
     if (!el) return;
-    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight });
+    const measure = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      setSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+    };
     measure();
     observer.current = new ResizeObserver(measure);
     observer.current.observe(el);

@@ -3,7 +3,7 @@
 import { PreferredSizeFields } from "@/components/preferred-size-fields";
 import { FloatingInput } from "@/components/floating-field";
 import { NotifyEmailSection } from "@/components/notify-email";
-import { TelegramSection } from "@/components/telegram-settings";
+import { TelegramSection, Switch } from "@/components/telegram-settings";
 import { TitleWithKanji } from "@/components/sections";
 import clsx from "clsx";
 import Link from "next/link";
@@ -18,11 +18,11 @@ import { Button, Field, IconPhone, IconX, Input, Modal, Spinner, Textarea } from
 import { api, ApiError } from "@/lib/api";
 import { plural } from "@/lib/labels";
 import { uploadPhoto } from "@/lib/upload";
-import { useMoney } from "@/lib/money";
+import { useMoney, useRates, convertFormat } from "@/lib/money";
 import { BYN_NAME, CURRENCIES } from "@/lib/money-catalog";
 import { usePrefs } from "@/lib/prefs";
 import { DARK_THEME_ENABLED, type ThemeChoice } from "@/lib/theme";
-import type { BodyMeasurements, BundleTier, Me, PreferredSizes, UiPrefs } from "@/lib/types";
+import type { BodyMeasurements, BundleTier, CurrencyCode, Me, PreferredSizes, UiPrefs } from "@/lib/types";
 
 export default function SettingsPage() {
   const { me, loading } = useSession();
@@ -171,6 +171,7 @@ function Settings({ me }: { me: Me }) {
       <SettingsNav
         items={[
           ["profile", "名", "Профиль"],
+          ["privacy", "隠", "Приватность профиля"],
           ["appearance", "装", "Карточки вещей"],
           ["phone", "電", "Телефон"],
           ["sizes", "寸", "Мои размеры"],
@@ -182,6 +183,7 @@ function Settings({ me }: { me: Me }) {
       />
       <div className="flex min-w-0 max-w-3xl flex-col gap-10">
       <ProfileSection me={me} />
+      <PrivacySection me={me} />
       <AppearanceSection me={me} />
       <CurrencySection />
       <PhoneSection me={me} />
@@ -299,18 +301,16 @@ function AppearanceSection({ me }: { me: Me | null }) {
 }
 
 /** Валюта, в которой показывать цены: свой выбор или базовые BYN (курс — НБ РБ, lib/money.ts). */
-const PEEKS = [
-  ["dollars_rubles", "Доллары и рубли", "Две ходовые валюты рядом с основной"],
-  ["all", "Все валюты", "Веером — dollar, евро, юань и остальные"],
-  ["none", "Не показывать", "Ценник остаётся один, без подсказок"],
-] as const;
-
 function CurrencySection() {
   const { prefs, set } = usePrefs();
   const { currency, ratesNote, format } = useMoney();
+  const rates = useRates();
   const [native, setNative] = useState(false);
   useEffect(() => setNative(true), []);
   const example = format(1000);
+  const peek: CurrencyCode[] = prefs.peekCurrencies ?? ["USD", "RUB"];
+  const togglePeek = (code: CurrencyCode, on: boolean) =>
+    void set({ peekCurrencies: on ? [...peek, code] : peek.filter((c) => c !== code) });
   return (
     <Section id="currency" title="Валюта" hint={ratesNote ?? "Курс подтянется после открытия сайта"}>
       <div className="flex flex-col gap-1">
@@ -330,12 +330,21 @@ function CurrencySection() {
         </select>
         {native && currency !== "BYN" && <p className="text-sm text-ink-2">Так будет выглядеть цена 1 000 BYN: {example}</p>}
       </div>
-      <Choices
-        label="Дополнительные валюты на ценнике"
-        value={prefs.pricePeek ?? "dollars_rubles"}
-        options={PEEKS as unknown as Array<["dollars_rubles" | "all" | "none", string, string]>}
-        onChange={(v) => void set({ pricePeek: v as UiPrefs["pricePeek"] })}
-      />
+      <div className="mt-2 flex flex-col">
+        <p className="text-[15px] font-medium">Валюты на ценнике</p>
+        <p className="text-xs text-ink-2">Наведаясь на цену, видно её и в этих деньгах — по курсу. Белорусский рубль показывается всегда, если основная валюта другая.</p>
+        <div className="mt-1 flex flex-col">
+          {CURRENCIES.map((c) => (
+            <Switch
+              key={c.code}
+              checked={peek.includes(c.code)}
+              label={`${c.name} (${c.symbol})`}
+              hint={native && peek.includes(c.code) && rates?.perByn[c.code] ? `≈ ${convertFormat(1000, rates.perByn[c.code], c)} за 1 000 BYN` : "Показывать рядом с основной ценой"}
+              onChange={(v) => togglePeek(c.code, v)}
+            />
+          ))}
+        </div>
+      </div>
     </Section>
   );
 }
@@ -454,6 +463,31 @@ function ProfileSection({ me }: { me: Me }) {
           }}
         />
       )}
+    </Section>
+  );
+}
+
+/**
+ * Settings → Профиль: кто что видит в обложке гардероба. Each switch hides one metric from the visitors —
+ * by default everything is shown. The switches are the same as the Telegram notifications' ones.
+ */
+const HIDES: Array<{ key: "hideListingsCount" | "hideSoldCount" | "hideFollowers" | "hideRegistrationDate"; label: string; hint: string }> = [
+  { key: "hideListingsCount", label: "Скрывать количество вещей", hint: "Чип «13 вещей» не увидит никто, кроме вас" },
+  { key: "hideSoldCount", label: "Скрывать проданное", hint: "Чип «2 продано» будет виден только вам" },
+  { key: "hideFollowers", label: "Скрывать подписчиков", hint: "Кто и сколько подписано — только ваша забота" },
+  { key: "hideRegistrationDate", label: "Скрывать дату регистрации", hint: "Строка «на ichiba с июня 2026» исчезнет из профиля" },
+];
+
+function PrivacySection({ me }: { me: Me }) {
+  const { prefs, set } = usePrefs();
+  return (
+    <Section id="privacy" title="Приватность профиля" hint="Что из статистики гардероба видят другие посетители. Чипы пропадают и со страницы вещи тоже.">
+      <div className="flex flex-col">
+        {HIDES.map((h) => (
+          <Switch key={h.key} checked={!!prefs[h.key]} label={h.label} hint={h.hint} onChange={(v) => void set({ [h.key]: v })} />
+        ))}
+      </div>
+      <p className="text-xs text-muted">Настройка действует на этой устройстве и в вашем аккаунте — на всех устройствах сразу.</p>
     </Section>
   );
 }

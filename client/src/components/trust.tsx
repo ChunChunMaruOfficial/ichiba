@@ -8,6 +8,7 @@ import { api, ApiError } from "@/lib/api";
 import { plural, timeAgo } from "@/lib/labels";
 import type { BundleTier, FitHint, ListingStats } from "@/lib/types";
 import { useToast } from "./toast";
+import { IconHanger, IconHandshake, IconReceipt, IconUsers } from "./ui";
 import { Button } from "./ui";
 
 // ---------- rating ----------
@@ -15,19 +16,23 @@ import { Button } from "./ui";
 /** Five stars; `value` may be fractional (4.6 → four full stars and a partial one). */
 export function Stars({ value, size = "md", className }: { value: number; size?: "sm" | "md" | "lg"; className?: string }) {
   const px = size === "sm" ? 14 : size === "lg" ? 22 : 17;
+  // Уникальный префикс на каждый блок звёзд: id градиента из значения рейтинга совпадает между блоками страницы,
+  // и браузер красит все url(#…) первым встреченным определением — звёзды «съезжают» с чужими заливками.
+  const uid = useId();
   return (
     <span className={clsx("inline-flex items-center gap-0.5", className)} role="img" aria-label={`${value.toFixed(1)} из 5`}>
       {[0, 1, 2, 3, 4].map((i) => {
         const fill = Math.max(0, Math.min(1, value - i));
+        const gradId = `${uid}-${i}`;
         return (
           <svg key={i} width={px} height={px} viewBox="0 0 24 24" aria-hidden>
             <defs>
-              <linearGradient id={`star-${i}-${Math.round(fill * 100)}`}>
+              <linearGradient id={gradId}>
                 <stop offset={`${fill * 100}%`} stopColor="var(--amber)" />
                 <stop offset={`${fill * 100}%`} stopColor="currentColor" stopOpacity="0.18" />
               </linearGradient>
             </defs>
-            <path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z" fill={`url(#star-${i}-${Math.round(fill * 100)})`} />
+            <path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z" fill={`url(#${gradId})`} />
           </svg>
         );
       })}
@@ -59,6 +64,80 @@ export function DealsInline({ count, className }: { count: number; className?: s
     <p className={clsx("text-sm text-ink-2", className)}>
       <b className="tabular text-ink">{count}</b> {plural(count, "сделка", "сделки", "сделок")} через ichiba
     </p>
+  );
+}
+
+/** Статистика гардероба чипами: иконка + число; подпись sr-only, на узких экранах words не нужны вовсе. */
+export function SellerStats({
+  active,
+  sold,
+  followers,
+  completedDeals,
+  rating,
+  username,
+  onFollowers,
+  className,
+}: {
+  active: number;
+  sold?: number;
+  followers?: number;
+  completedDeals?: number;
+  rating?: { avg: number; count: number } | null;
+  username: string;
+  onFollowers?: () => void;
+  className?: string;
+}) {
+  const chip = "inline-flex items-center gap-1.5 rounded-full bg-ink/10 px-3 py-1.5 text-[13px] text-ink-2 max-md:bg-white/10 max-md:text-[#f4efe6]/85";
+  return (
+    <div className={clsx("flex flex-wrap items-center gap-2", className)}>
+      <span className={chip}>
+        <IconHanger className="size-4" aria-hidden />
+        <b className="tabular font-semibold">{active}</b>
+        <span className="sr-only">{plural(active, "вещь в продаже", "вещи в продаже", "вещей в продаже")}</span>
+        <span aria-hidden className="max-md:hidden">{plural(active, "вещь", "вещи", "вещей")}</span>
+      </span>
+      {!!sold && (
+        <span className={chip}>
+          <IconReceipt className="size-4" aria-hidden />
+          <b className="tabular font-semibold">{sold}</b>
+          <span className="sr-only">{plural(sold, "вещь продана", "вещи проданы", "вещей продано")}</span>
+          <span aria-hidden className="max-md:hidden">продано</span>
+        </span>
+      )}
+      {!!followers && (
+        onFollowers ? (
+          <button type="button" onClick={onFollowers} className={clsx(chip, "cursor-pointer hover:bg-ink/15 max-md:hover:bg-white/15")}>
+            <IconUsers className="size-4" aria-hidden />
+            <b className="tabular font-semibold">{followers}</b>
+            <span className="sr-only">{plural(followers, "подписчик", "подписчика", "подписчиков")}</span>
+            <span aria-hidden className="max-md:hidden">{plural(followers, "подписчик", "подписчика", "подписчиков")}</span>
+          </button>
+        ) : (
+          <span className={chip}>
+            <IconUsers className="size-4" aria-hidden />
+            <b className="tabular font-semibold">{followers}</b>
+            <span className="sr-only">{plural(followers, "подписчик", "подписчика", "подписчиков")}</span>
+            <span aria-hidden className="max-md:hidden">{plural(followers, "подписчик", "подписчика", "подписчиков")}</span>
+          </span>
+        )
+      )}
+      {!!rating && rating.count > 0 && (
+        <Link href={`/u/${username}?tab=reviews`} className={clsx(chip, "cursor-pointer hover:bg-ink/15 max-md:hover:bg-white/15")}>
+          <Stars value={rating.avg} size="sm" />
+          <b className="tabular font-semibold">{rating.avg.toFixed(1)}</b>
+          <span className="sr-only">{plural(rating.count, "отзыв", "отзыва", "отзывов")}</span>
+          <span aria-hidden className="max-md:hidden">{plural(rating.count, "отзыв", "отзыва", "отзывов")}</span>
+        </Link>
+      )}
+      {!!completedDeals && (
+        <span className={chip}>
+          <IconHandshake className="size-4" aria-hidden />
+          <b className="tabular font-semibold">{completedDeals}</b>
+          <span className="sr-only">{plural(completedDeals, "сделка через ichiba", "сделки через ichiba", "сделок через ichiba")}</span>
+          <span aria-hidden className="max-md:hidden">{plural(completedDeals, "сделка", "сделки", "сделок")}</span>
+        </span>
+      )}
+    </div>
   );
 }
 
