@@ -519,7 +519,7 @@ export interface Offer {
 }
 
 export interface CartGroup {
-  seller: { id: string; username: string; city: string | null };
+  seller: { id: string; username: string; city: string | null; avatar?: PhotoUrls | null };
   items: Card[];
   deliveryOptions: DeliveryMethod[];
   subtotal: number;

@@ -10,6 +10,12 @@ export const RESALE_CHIPS = [
   ["under_50", "До 50 BYN"],
 ] as const;
 
+/** The two chips sitting right of «Мой размер» in the control row (resale-client.tsx); not part of the left scroller. */
+export const RESALE_SIDE_CHIPS = [
+  ["auctions", "Аукционы"],
+  ["under_50", "До 50 BYN"],
+] as const;
+
 /** Only a known chip goes into the feed request: anything else in the address falls back to «Новое». */
 export const resaleChip = (param: string | null): string => RESALE_CHIPS.find(([key]) => key === param)?.[0] ?? "new";
 

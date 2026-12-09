@@ -71,6 +71,7 @@ export function Masonry({
   breakpoints = DEFAULT_BREAKPOINTS,
   gap = 16,
   overlay,
+  overlayPos = "tr",
   eager = true,
 }: {
   items: Card[];
@@ -79,6 +80,8 @@ export function Masonry({
   gap?: number;
   /** Extra control pinned to a card's top-right corner (the owner's menu in a wardrobe). */
   overlay?: (card: Card) => React.ReactNode;
+  /** Which top corner the overlay pins to: "tl" keeps the right one free for a card's own seals. */
+  overlayPos?: "tr" | "tl";
   /** The first cards of each column load first and at high priority. Off for a list that starts below the fold. */
   eager?: boolean;
 }) {
@@ -97,7 +100,7 @@ export function Masonry({
     overlay ? (
       <div className="relative">
         <ItemCard card={item} source={source} eager={eager} />
-        <div className="absolute right-2.5 top-2.5">{overlay(item)}</div>
+        <div className={clsx("absolute top-2.5", overlayPos === "tl" ? "left-2.5" : "right-2.5")}>{overlay(item)}</div>
       </div>
     ) : (
       <ItemCard card={item} source={source} eager={eager} />

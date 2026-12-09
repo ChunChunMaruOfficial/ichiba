@@ -171,13 +171,6 @@ export function StarInput({ value, onChange }: { value: number; onChange: (v: nu
   );
 }
 
-// ---------- size hint ----------
-
-/** Inline next to the size: "(на 2 размера меньше вашего)", plain bold text. */
-export function FitNote({ fit }: { fit: FitHint }) {
-  return <b className="ml-1.5 font-semibold">({fit.title.charAt(0).toLowerCase() + fit.title.slice(1)})</b>;
-}
-
 /** Invitation to save one's sizes, for signed-in people who have none yet (the hint itself sits next to the size). */
 export function FitProfilePrompt({ hasProfile, signedIn, hasSize }: { hasProfile: boolean | null; signedIn: boolean; hasSize: boolean }) {
   // null = not known yet (server-rendered copy) or not applicable.

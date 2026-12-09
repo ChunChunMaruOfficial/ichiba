@@ -234,14 +234,19 @@ function MegaPanel({
       className="aizome fade-in absolute inset-x-4 top-[calc(100%+8px)] z-50 mx-auto max-w-[1440px] rounded-[28px] shadow-[var(--shadow-float)]"
     >
       <Kamon className="pointer-events-none absolute -bottom-16 -right-10 size-80 text-ink opacity-[0.07]" />
-      {/* Tall as the room under the header: the whole category list fits, the panel itself doesn't scroll. */}
-      <div className="relative max-h-[calc(100svh-var(--header-h,57px)-2.5rem)] overflow-y-auto px-6 py-6">
-        <div className="mb-4 w-fit">
+      {/* Tall as the room under the header. Columns scroll each on its own: the category rail and the body, while the
+        audience tabs stay pinned — the wheel over the rail flips the category list, not the whole panel. */}
+      <div className="relative flex max-h-[calc(100svh-var(--header-h,57px)-2.5rem)] flex-col px-6 py-6">
+        <div className="mb-4 w-fit shrink-0">
           <AudienceTabs meta={meta} value={audience} onChange={setAudience} />
         </div>
-        <div className="flex gap-8">
-          <Rail categories={meta.categories} active={active} audience={audience} setActive={setActive} onNavigate={onNavigate} />
-          <PanelBody meta={meta} active={active} audience={audience} onNavigate={onNavigate} />
+        <div className="flex min-h-0 flex-1 gap-8">
+          <div className="-mr-4 min-h-0 shrink-0 overflow-y-auto pr-4 no-scrollbar">
+            <Rail categories={meta.categories} active={active} audience={audience} setActive={setActive} onNavigate={onNavigate} />
+          </div>
+          <div className="min-w-0 flex-1 overflow-y-auto no-scrollbar">
+            <PanelBody meta={meta} active={active} audience={audience} onNavigate={onNavigate} />
+          </div>
         </div>
       </div>
     </div>
@@ -257,6 +262,15 @@ export function CatalogButton({ anchor }: { anchor: React.RefObject<HTMLElement 
   const close = useCallback(() => setOpen(false), []);
   const pop = usePresence(open);
   useDismiss(open, close, anchor);
+  // While the panel is open the page beneath holds still: the wheel belongs to the menu's columns, not to the feed.
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [open]);
   if (!meta) return <span className="hidden h-11 w-28 md:block" />;
   return (
     <>

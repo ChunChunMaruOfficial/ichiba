@@ -10,11 +10,15 @@ import { useSession } from "@/components/session";
 import { useToast } from "@/components/toast";
 import { ManekiNeko } from "@/components/shop/maneki-neko";
 import { Nefuda } from "@/components/shop/nefuda";
-import { Badge, Button, ButtonLink, EmptyState, ErrorState, Field, IconX, Input, OptionCard, Skeleton, StatusBadge, Textarea } from "@/components/ui";
+import { Receipt } from "@/components/shop/receipt";
+import { ItemCard } from "@/components/item-card";
+import { Masonry } from "@/components/masonry";
+import { Avatar } from "@/components/avatar";
+import { Badge, Button, ButtonLink, EmptyState, ErrorState, Field, IconX, Input, OptionCard, Skeleton, Textarea } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { conditionLabel, DELIVERY_WAY, type DeliveryWay, deliveryWays, items as itemsLabel, PRICE_ON_REQUEST } from "@/lib/labels";
+import { DELIVERY_WAY, type DeliveryWay, deliveryWays, items as itemsLabel, PRICE_ON_REQUEST } from "@/lib/labels";
 import { useMoney } from "@/lib/money";
-import type { CartGroup, Deal, Me } from "@/lib/types";
+import type { Card, CartGroup, Deal, Me } from "@/lib/types";
 
 /** Guests have a cart too (kept in the browser); signing in is asked only at checkout. */
 export default function CartPage() {
@@ -31,10 +35,11 @@ export default function CartPage() {
 }
 
 /**
- * Cart (frame 12), laid out like a usual marketplace's: one sheet holds every seller — a compact header with the
- * seller's nick and their total, then dense rows of items — and one «Купить» button underneath. Deals still run one
- * request per seller, so buying unfolds a shared checkout: each seller picks up only their way of receiving, while
- * the phone, the address and the comment are filled in once for everyone; one submit sends a request to every seller.
+ * Cart, dressed like every other list: the items are the same cards as on the home page (settings → «Оформление»
+ * applies), in three columns with a sticky checkout column taking the fourth's place on desktop. On phones the
+ * grid drops to two columns and the buy button parks on a fixed bar above the bottom nav. Deals still run one
+ * request per seller: the checkout in the side panel picks each seller's way of receiving, while the phone, the
+ * address and the comment are filled in once for everyone; one submit sends a request to every seller.
  */
 function Cart({ me }: { me: Me | null }) {
   const money = useMoney();
@@ -61,11 +66,28 @@ function Cart({ me }: { me: Me | null }) {
   }, [me]);
 
   const remove = async (listingId: string) => {
-    if (!me) return guestCart.remove(listingId);
+    // Размер нужен, чтобы «Вернуть» положило вещь обратно ровно как была.
+    const size = data?.groups.flatMap((g) => g.items).find((i) => i.id === listingId)?.size ?? null;
+    if (!me) {
+      guestCart.remove(listingId);
+      toast("Товар убран из корзины", { action: { label: "Вернуть", onClick: () => guestCart.add(listingId, size) } });
+      return;
+    }
     await mutate((d) => d && { ...d, groups: d.groups.map((g) => ({ ...g, items: g.items.filter((i) => i.id !== listingId) })).filter((g) => g.items.length) }, { revalidate: false });
     try {
       await api(`/cart/${listingId}`, { method: "DELETE" });
       void refresh();
+      toast("Товар убран из корзины", {
+        action: {
+          label: "Вернуть",
+          onClick: () => {
+            void api(`/cart/${listingId}`, { body: { size: size ?? undefined } }).then(() => {
+              void mutate();
+              void refresh();
+            }).catch(() => toast("Не удалось вернуть", { tone: "error" }));
+          },
+        },
+      });
     } catch {
       toast("Не удалось удалить", { tone: "error" });
       void mutate();
@@ -82,6 +104,8 @@ function Cart({ me }: { me: Me | null }) {
   const anyNegotiable = buyable.some(({ items }) => items.some((i) => i.price == null));
   const grandLabel = !buyable.length ? "" : allNegotiable ? PRICE_ON_REQUEST : anyNegotiable ? `от ${money.format(grand)}` : money.format(grand);
   const anyDelivery = buyable.some(({ g }) => wayOf(g) === "DELIVERY");
+  // Flat card list in the feed's order: seller groups only matter once the checkout splits the request.
+  const cards: Card[] = (data?.groups ?? []).flatMap((g) => g.items);
 
   function wayOf(g: CartGroup) {
     return methods[g.seller.id] ?? deliveryWays(g.deliveryOptions)[0];
@@ -136,8 +160,81 @@ function Cart({ me }: { me: Me | null }) {
     }
   };
 
+  const checkoutForm = (idp: string, wide: boolean) =>
+    checkout && (
+      <form
+        className="flex flex-col gap-4 border-t border-line pt-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submitAll();
+        }}
+      >
+        <Field label="Телефон для связи" htmlFor={`${idp}-cart-phone`} hint="Покажем продавцу только после подтверждения">
+          <Input id={`${idp}-cart-phone`} name="phone" type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        </Field>
+        {anyDelivery && (
+          <Field label="Город и адрес доставки" htmlFor={`${idp}-cart-point`} required error={pointError}>
+            <Input id={`${idp}-cart-point`} name="deliveryPoint" autoComplete="street-address" value={point} onChange={(e) => setPoint(e.target.value)} error={pointError} placeholder="Минск, ул. Притыцкого, 29, кв. 12" />
+          </Field>
+        )}
+        <Field label="Комментарий продавцам" htmlFor={`${idp}-cart-comment`} hint={`Придёт первым сообщением в чат каждому · ${comment.length}/300`}>
+          <Textarea id={`${idp}-cart-comment`} maxLength={300} value={comment} onChange={(e) => setComment(e.target.value)} className="min-h-20" />
+        </Field>
+        {/* Each seller picks up only their way of receiving. */}
+        {buyable.map(({ g }) => {
+          const available = g.items.filter((i) => i.status === "PUBLISHED");
+          const ways = deliveryWays(g.deliveryOptions);
+          if (!available.length || !ways.length) return null;
+          return (
+            <fieldset key={g.seller.id} className="min-w-0">
+              <legend className="mb-2 flex w-full flex-wrap items-center justify-between gap-2 text-sm">
+                <span className="font-medium text-ink-2">
+                  Получение у{" "}
+                  <Link href={`/u/${g.seller.username}`} className="inline-flex items-center gap-1.5 align-middle hover:underline">
+                    <Avatar username={g.seller.username} avatar={g.seller.avatar} className="size-5" />@{g.seller.username}
+                  </Link>
+                </span>
+                <Nefuda className="tabular text-[15px] font-bold">{money.format(g.total)}</Nefuda>
+              </legend>
+              <div className={clsx("grid gap-2", wide ? "grid-cols-2" : "grid-cols-1")}>
+                {ways.length === 1 ? (
+                  // One way only: a fact, not a choice.
+                  <OptionCard fixed seal={DELIVERY_WAY[ways[0]].seal} title={DELIVERY_WAY[ways[0]].only} hint={DELIVERY_WAY[ways[0]].hint} />
+                ) : (
+                  ways.map((d) => (
+                    <OptionCard key={d} name={`delivery-${idp}-${g.seller.id}`} checked={wayOf(g) === d} onChange={() => setMethods((m) => ({ ...m, [g.seller.id]: d }))} seal={DELIVERY_WAY[d].seal} title={DELIVERY_WAY[d].title} hint={d === "IN_PERSON" ? "Обсудите в чате" : "Оплачивается отдельно"} />
+                  ))
+                )}
+              </div>
+              {fails[g.seller.id] && (
+                <p role="alert" className="mt-2 rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
+                  {fails[g.seller.id]}
+                </p>
+              )}
+            </fieldset>
+          );
+        })}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+          <span className="text-ink-2">
+            К оплате
+            <span className="block text-sm text-muted">при получении</span>
+          </span>
+          <Nefuda className="tabular ml-4 text-[26px] font-bold leading-tight">{grandLabel}</Nefuda>
+        </div>
+        <Button type="submit" size="lg" block loading={busy}>
+          {busy ? "Отправляем запрос…" : buyable.length > 1 ? "Отправить запросы продавцам" : "Отправить запрос продавцу"}
+        </Button>
+        <p className="text-xs text-muted">
+          <Badge tone="muted">48 ч</Badge> на ответ продавца. До подтверждения вещи не резервируются.
+        </p>
+        <button type="button" onClick={() => setCheckout(false)} className="text-sm text-ink-2 underline underline-offset-4 hover:text-ink">
+          Вернуться к вещам
+        </button>
+      </form>
+    );
+
   return (
-    <div className="mx-auto max-w-[1280px] px-4 py-6 md:px-6 md:py-10">
+    <div className="mx-auto max-w-[1440px] px-4 py-6 pb-32 md:px-6 md:py-10 lg:pb-16">
       <TitleWithKanji kanji="買物籠">
         <h1 className="rise text-3xl font-bold tracking-tight md:text-4xl">
           Корзина{data && data.count > 0 && <span className="ml-2 text-xl font-normal text-muted">· {itemsLabel(data.count)}</span>}
@@ -171,175 +268,79 @@ function Cart({ me }: { me: Me | null }) {
           </EmptyState>
         </div>
       ) : (
-        <div className="rise mt-8 overflow-hidden rounded-3xl bg-surface shadow-[var(--shadow-paper)]">
-          {/* Every seller is a section of the same sheet: header, their items, (in checkout) their way of receiving. */}
-          <div className="divide-y divide-line/70">
-            {data.groups.map((g) => (
-              <SellerBlock
-                key={g.seller.id}
-                group={g}
-                checkout={checkout}
-                method={wayOf(g)}
-                onMethod={(d) => setMethods((m) => ({ ...m, [g.seller.id]: d }))}
-                fail={fails[g.seller.id]}
-                onRemove={remove}
-              />
-            ))}
+        <div className="mt-8 flex flex-col gap-8 lg:flex-row">
+          {/* Без items-start: aside тянется на высоту сетки карточек, и sticky-панели есть куда «ехать».
+              The cards, exactly as the feed lays them out — Pinterest masonry, photos keep their proportions;
+              ✕ on hover lifts the item out of the cart. Two columns on phones, three from tablet width up. */}
+          <div className="min-w-0 flex-1">
+            <div className="lg:hidden">{checkoutForm("m", true)}</div>
+            <Masonry
+              items={cards}
+              source="search"
+              breakpoints={[
+                [0, 2],
+                [720, 3],
+              ]}
+              overlayPos="tl"
+              overlay={(card) => (
+                <button
+                  type="button"
+                  aria-label={`Убрать «${card.title}» из корзины`}
+                  onClick={() => void remove(card.id)}
+                  className="grid size-8 place-items-center rounded-full bg-surface/90 text-ink shadow-md backdrop-blur transition-opacity duration-200 hover:bg-surface hover:opacity-100 md:opacity-0 [.relative:focus-within_&]:opacity-100 [.relative:hover_&]:opacity-100"
+                >
+                  <IconX className="size-4" />
+                </button>
+              )}
+            />
           </div>
 
-          {buyable.length > 0 &&
-            (checkout ? (
-              <form
-                className="flex flex-col gap-4 border-t border-line bg-kraft/25 p-5"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void submitAll();
-                }}
-              >
-                <Field label="Телефон для связи" htmlFor="cart-phone" hint="Покажем продавцу только после подтверждения">
-                  <Input id="cart-phone" name="phone" type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
-                </Field>
-                {anyDelivery && (
-                  <Field label="Город и адрес доставки" htmlFor="cart-point" required error={pointError}>
-                    <Input id="cart-point" name="deliveryPoint" autoComplete="street-address" value={point} onChange={(e) => setPoint(e.target.value)} error={pointError} placeholder="Минск, ул. Притыцкого, 29, кв. 12" />
-                  </Field>
-                )}
-                <Field label="Комментарий продавцам" htmlFor="cart-comment" hint={`Придёт первым сообщением в чат каждому · ${comment.length}/300`}>
-                  <Textarea id="cart-comment" maxLength={300} value={comment} onChange={(e) => setComment(e.target.value)} className="min-h-20" />
-                </Field>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <span className="text-ink-2">
-                    К оплате
-                    <span className="block text-sm text-muted">при получении</span>
-                  </span>
-                  <Nefuda className="tabular ml-4 text-[28px] font-bold leading-tight">{grandLabel}</Nefuda>
+          {/* The checkout column: one long receipt — the shop's header, every seller as a position line, the
+              totals, the barcode; the bottom of the paper is the «Купить всё» button. No card behind it: the
+              receipt itself is the panel, and it sticks while the cards scroll past. */}
+          <aside className="hidden w-[340px] shrink-0 lg:block">
+            <div className="sticky top-24">
+              {checkout ? (
+                <div className="flex flex-col gap-4 rounded-[28px] bg-surface p-5 shadow-[var(--shadow-paper)]">{checkoutForm("d", false)}</div>
+              ) : buyable.length > 0 ? (
+                <>
+                  <Receipt
+                    lines={buyable.flatMap(({ g, items }) => [
+                      // The seller's line: just the name, no price and no avatar — like a section on a receipt.
+                      { name: `@${g.seller.username}` },
+                      ...items.map((i) => ({
+                        name: <Link href={`/item/${i.id}`} className="block truncate hover:underline">{i.title}</Link>,
+                        price: i.price == null ? "договорная" : money.format(i.price),
+                        indent: true,
+                      })),
+                    ])}
+                    footerLines={[{ name: "Позиций", price: String(totalCount) }]}
+                    sum={grandLabel}
+                    note="при получении"
+                    onBuy={buy}
+                  />
+                  <p className="mt-3 text-center text-sm">
+                    <Link href="/terms#returns" className="text-ink-2 underline underline-offset-4 hover:text-ink">
+                      Возврат, обмен и гарантии
+                    </Link>
+                  </p>
+                </>
+              ) : (
+                <div className="rounded-[28px] bg-surface p-5 shadow-[var(--shadow-paper)]">
+                  <p className="text-sm text-ink-2">Эти вещи сейчас недоступны для покупки — уберите их или зайдите позже.</p>
                 </div>
-                <Link href="/terms#returns" className="text-sm text-ink-2 underline underline-offset-4">
-                  Возврат, обмен и гарантии
-                </Link>
-                <Button type="submit" size="lg" block loading={busy}>
-                  {busy ? "Отправляем запрос…" : buyable.length > 1 ? "Отправить запросы продавцам" : "Отправить запрос продавцу"}
-                </Button>
-                <p className="text-xs text-muted">
-                  <Badge tone="muted">48 ч</Badge> на ответ продавца. До подтверждения вещи не резервируются.
-                </p>
-              </form>
-            ) : (
-              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line p-5">
-                <div className="min-w-0">
-                  <span className="text-ink-2">
-                    К оплате
-                    <span className="block text-sm text-muted">при получении</span>
-                  </span>
-                  <Nefuda className="tabular mt-1 text-[26px] font-bold leading-tight">{grandLabel}</Nefuda>
-                </div>
-                <Button size="lg" onClick={buy}>
-                  Купить · {itemsLabel(totalCount)}
-                </Button>
-              </div>
-            ))}
+              )}
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Phones: the receipt parks above the bottom nav; the checkout itself opens in the page. */}
+      {buyable.length > 0 && !checkout && (
+        <div className="fixed inset-x-6 bottom-[calc(76px+env(safe-area-inset-bottom))] z-40 mx-auto max-w-sm lg:hidden">
+          <Receipt compact lines={[]} sum={grandLabel} note={itemsLabel(totalCount)} onBuy={buy} />
         </div>
       )}
     </div>
-  );
-}
-
-/** One seller's part of the cart sheet: a compact header (nick, city, their total on the paper tag), dense item
-    rows, and — in checkout — only their way of receiving: the rest of the form is shared for everyone. */
-function SellerBlock({ group: g, checkout, method, onMethod, fail, onRemove }: { group: CartGroup; checkout: boolean; method?: DeliveryWay; onMethod: (d: DeliveryWay) => void; fail?: string; onRemove: (id: string) => void }) {
-  const money = useMoney();
-  const available = g.items.filter((i) => i.status === "PUBLISHED");
-  const ways = deliveryWays(g.deliveryOptions);
-  // Items «по договорённости» have no price: with some of them the total is a floor («от N BYN»), with only them
-  // there is no number at all.
-  const negotiable = available.filter((i) => i.price == null).length;
-  const totalLabel = !negotiable ? money.format(g.total) : negotiable === available.length ? PRICE_ON_REQUEST : `от ${money.format(g.total)}`;
-  // One item: its own price row says it all, the shop's tag would just repeat the same number above it.
-  const single = available.length === 1;
-  return (
-    <section>
-      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 pb-1 pt-4 md:px-5">
-        <div className="min-w-0">
-          <Link href={`/u/${g.seller.username}`} className="block truncate font-semibold hover:underline">
-            @{g.seller.username}
-          </Link>
-          {g.seller.city && <span className="text-sm text-muted">{g.seller.city}</span>}
-        </div>
-        {/* The shop's paper tag, as on the item page: compact, so the nick keeps its room. */}
-        {!single && (
-          <Nefuda className="tabular shrink-0 text-[20px] font-bold leading-tight">
-            {totalLabel}
-            {g.discountPercent > 0 && <s className="ml-1.5 text-xs font-medium opacity-60">{g.subtotal}</s>}
-          </Nefuda>
-        )}
-      </header>
-      {(g.discountPercent > 0 || g.nextTier) && (
-        <p className={clsx("mx-4 mb-3 rounded-xl px-3 py-2 text-sm md:mx-5", g.discountPercent > 0 ? "bg-ok-soft text-ok" : "bg-kraft/60")}>
-          {g.discountPercent > 0 && (
-            <b className="font-semibold">
-              Скидка за комплект −{g.discountPercent}%: −{money.format(g.discount)}.{" "}
-            </b>
-          )}
-          {g.nextTier && (
-            <>
-              Добавьте ещё {itemsLabel(g.nextTier.needItems)} от @{g.seller.username} — скидка {g.nextTier.percent}%.{" "}
-              <Link href={`/u/${g.seller.username}`} className="underline underline-offset-4">
-                В гардероб
-              </Link>
-            </>
-          )}
-        </p>
-      )}
-      <ul>
-        {g.items.map((i) => (
-          <li key={i.id} className={clsx("flex items-center gap-3 px-4 py-2.5 md:px-5", i.status !== "PUBLISHED" && "opacity-60")}>
-            <Link href={`/item/${i.id}`} className="w-14 shrink-0 overflow-hidden rounded-lg bg-skeleton" style={{ aspectRatio: "4 / 5" }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {i.cover && <img src={i.cover.urls.s} alt="" width={56} height={70} className="size-full object-contain" />}
-            </Link>
-            <div className="min-w-0 flex-1">
-              <Link href={`/item/${i.id}`} className="block truncate font-medium hover:underline">
-                {i.title}
-              </Link>
-              <p className="text-sm text-ink-2">{[i.size, i.condition && conditionLabel(i.condition, i.hasTags)].filter(Boolean).join(" · ")}</p>
-              {i.status !== "PUBLISHED" && <StatusBadge status={i.status} className="mt-1" />}
-            </div>
-            {single ? (
-              <Nefuda className="tabular shrink-0 self-center text-[17px] font-bold leading-tight">{i.price == null ? PRICE_ON_REQUEST : money.format(i.price)}</Nefuda>
-            ) : (
-              <p className="tabular shrink-0 font-semibold">{money.format(i.price)}</p>
-            )}
-            <button aria-label={`Убрать «${i.title}» из корзины`} onClick={() => onRemove(i.id)} className="grid size-8 shrink-0 place-items-center rounded-full text-ink-2 hover:bg-ink/5">
-              <IconX className="size-4" />
-            </button>
-          </li>
-        ))}
-      </ul>
-      {checkout && available.length > 0 && ways.length > 0 && (
-        <fieldset className="px-4 pb-4 pt-1 md:px-5">
-          <legend className="mb-2 text-sm font-medium text-ink-2">Способ получения</legend>
-          {ways.length === 1 ? (
-            // One way only: a fact, not a choice.
-            <OptionCard fixed seal={DELIVERY_WAY[ways[0]].seal} title={DELIVERY_WAY[ways[0]].only} hint={DELIVERY_WAY[ways[0]].hint} />
-          ) : (
-            <div role="radiogroup" aria-label={`Способ получения у @${g.seller.username}`} className="grid grid-cols-2 gap-2">
-              {ways.map((d) => (
-                <OptionCard key={d} name={`delivery-${g.seller.id}`} checked={method === d} onChange={() => onMethod(d)} seal={DELIVERY_WAY[d].seal} title={DELIVERY_WAY[d].title} hint={d === "IN_PERSON" ? "Обсудите в чате" : "Оплачивается отдельно"} />
-              ))}
-            </div>
-          )}
-          {fail && (
-            <p role="alert" className="mt-2 rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
-              {fail}
-            </p>
-          )}
-        </fieldset>
-      )}
-      {available.length === 0 ? (
-        <p className="px-4 pb-4 text-sm text-muted md:px-5">Эти вещи сейчас недоступны для покупки.</p>
-      ) : (
-        !ways.length && <p className="mx-4 mb-4 rounded-xl bg-warn-soft px-3 py-2 text-sm text-warn md:mx-5">У этих вещей нет общего способа получения — купите их по отдельности.</p>
-      )}
-    </section>
   );
 }

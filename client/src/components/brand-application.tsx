@@ -51,6 +51,13 @@ const KINDS: Array<{ kind: Kind; seal: string; title: string; who: string }> = [
 
 const date = (s: string) => new Date(s).toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
 
+// Клиентская проверка формата — сервер повторяет её своими правилами (brands/brand-applications.ts).
+/** Доменная ссылка: instagram.com/..., t.me/... , https://site.by —_scheme необязателен, «просто текст» — нет. */
+const LINK_RE = /^(https?:\/\/)?([\w-]+\.)+[a-z]{2,}(\/\S*)?$/i;
+/** Простая почта: слово@слово.точка. */
+const EMAIL_RE = /^\S+@\S+\.\S+$/;
+const phoneDigits = (s: string) => s.replace(/\D/g, "");
+
 /**
  * The brand's form (/sellers/apply), for a signed-in account: who they are, the name, the social network or site the
  * admin checks them by, an email for the answer, a few words about them and, if they have them, the legal details.
@@ -157,9 +164,30 @@ function Form({ me, previous, initialKind, lockKind, onSent }: { me: Me; previou
   const needsUnp = v.legalForm === "IP" || v.legalForm === "LLC";
   const setLink = (i: number, value: string) => set({ links: v.links.map((l, j) => (j === i ? value : l)) });
 
+  /** Формат полей проверяем сразу на клиенте: ссылки как адреса, почта с @ и точкой, телефон по числу цифр. */
+  const validate = () => {
+    const e: Record<string, string> = {};
+    const links = v.links.map((l) => l.trim()).filter(Boolean);
+    if (!links.length) e.links = "Укажите соцсеть или сайт — по ним мы проверяем бренд";
+    else if (links.some((l) => !LINK_RE.test(l))) e.links = "Проверьте ссылки — нужен адрес сайта или соцсети, например instagram.com/brand";
+    if (!EMAIL_RE.test(v.email.trim())) e.email = "Проверьте почту — на неё придёт ответ";
+    if (v.phone.trim()) {
+      const d = phoneDigits(v.phone);
+      if (d.length < 7 || d.length > 15) e.phone = `Телефон — от 7 до 15 цифр (сейчас ${d.length})`;
+    }
+    if (v.telegram.trim() && !/^@?[\w]{3,32}$/.test(v.telegram.trim())) e.telegram = "Ник в Telegram — от 4 до 32 символов: буквы, цифры, _";
+    return e;
+  };
+
   const submit = async () => {
-    setBusy(true);
     setErrors({});
+    const local = validate();
+    if (Object.keys(local).length) {
+      setErrors(local);
+      toast("Проверьте отмеченные поля", { tone: "error" });
+      return;
+    }
+    setBusy(true);
     try {
       await api("/brand-application", { body: { ...v, links: v.links.map((l) => l.trim()).filter(Boolean) } });
       toast("Анкета отправлена — ответ придёт на почту");
@@ -180,7 +208,7 @@ function Form({ me, previous, initialKind, lockKind, onSent }: { me: Me; previou
 
   return (
     <form
-      className="flex flex-col gap-8 rounded-[28px] bg-surface p-5 shadow-[var(--shadow-paper)] md:p-8"
+      className="flex flex-col gap-8"
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
@@ -224,7 +252,6 @@ function Form({ me, previous, initialKind, lockKind, onSent }: { me: Me; previou
         <p className="font-semibold">
           Соцсеть или сайт <span className="text-danger">★</span>
         </p>
-        <p className="mt-0.5 text-sm text-ink-2">Instagram, Telegram-канал, сайт — по ним мы проверяем {shop ? "магазин" : "бренд"}.</p>
         <div className="mt-3 flex flex-col gap-2">
           {v.links.map((l, i) => (
             <div key={i} className="flex gap-2">

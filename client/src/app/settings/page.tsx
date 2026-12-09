@@ -82,10 +82,13 @@ function useSave() {
   return { saving, fields, save };
 }
 
-function Section({ id, title, hint, children }: { id?: string; title: string; hint?: string; children: React.ReactNode }) {
+function Section({ id, title, hint, large, actions, children }: { id?: string; title: string; hint?: string; large?: boolean; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section id={id} className="rise scroll-mt-24 border-t border-line pt-8 first:border-t-0 first:pt-0">
-      <h2 className="text-xl font-bold">{title}</h2>
+      <div className="flex items-center justify-between gap-4">
+        <h2 className={large ? "text-2xl font-bold" : "text-xl font-bold"}>{title}</h2>
+        {actions}
+      </div>
       {hint && <p className="mt-1 text-sm text-ink-2">{hint}</p>}
       <div className="mt-5">{children}</div>
     </section>
@@ -395,20 +398,26 @@ function ProfileSection({ me }: { me: Me }) {
   };
   const dirty = username !== me.username || city !== (me.city ?? "") || bio !== (me.bio ?? "");
   return (
-    <Section id="profile" title="Профиль" hint="Так вас видят в гардеробе и под вашими вещами">
-      <div className="flex flex-col gap-5">
-        <div className="flex items-center gap-4">
-          {me.avatar ? <Avatar username={me.username} avatar={me.avatar} ring className="size-16" /> : (
-            <span aria-hidden className="grid size-16 -rotate-3 place-items-center rounded-xl border-2 border-line bg-shu text-2xl font-bold uppercase text-[#f4efe6]">
-              {me.username.slice(0, 1)}
-            </span>
-          )}
-          <div className="flex flex-col gap-1.5">
-            <Button type="button" variant="secondary" loading={busy} onClick={() => input.current?.click()}>
-              {me.avatar ? "Сменить фото" : "Загрузить фото"}
-            </Button>
-            <p className="text-xs text-muted">Квадратное, кадрируем круглым</p>
-          </div>
+    <Section
+      id="profile"
+      title="Профиль"
+      large
+      actions={
+        <>
+          {/* Сама аватарка — кнопка смены фото: больше прежней, стоит напротив заголовка. */}
+          <button
+            type="button"
+            aria-label={me.avatar ? "Сменить фото" : "Загрузить фото"}
+            disabled={busy}
+            onClick={() => input.current?.click()}
+            className={`shrink-0 rounded-full outline-offset-4 transition-opacity ${busy ? "opacity-60" : "hover:opacity-85"}`}
+          >
+            {me.avatar ? <Avatar username={me.username} avatar={me.avatar} ring className="size-20" /> : (
+              <span aria-hidden className="grid size-20 -rotate-3 place-items-center rounded-full border-2 border-line bg-shu text-3xl font-bold uppercase text-[#f4efe6]">
+                {me.username.slice(0, 1)}
+              </span>
+            )}
+          </button>
           <input
             ref={input}
             type="file"
@@ -421,28 +430,33 @@ function ProfileSection({ me }: { me: Me }) {
               if (file) setSrc(URL.createObjectURL(file));
             }}
           />
-        </div>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-5">
         <form className="flex flex-col gap-5" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-          {!me.isBrand && (
-            <Field label="Ник" htmlFor="profile-username" hint="Латиница, цифры и _ — по нему вас находят" error={fields.username}>
-              <Input id="profile-username" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))} maxLength={24} autoComplete="username" spellCheck={false} />
+          <div className="grid grid-cols-2 gap-4">
+            {!me.isBrand && (
+              <Field label="Ник" htmlFor="profile-username" hint="Латиница, цифры и _ — по нему вас находят" error={fields.username}>
+                <Input id="profile-username" plain value={username} onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))} maxLength={24} autoComplete="username" spellCheck={false} />
+              </Field>
+            )}
+            <Field label="Город" htmlFor="profile-city" hint="Показываем рядом с именем">
+              <select
+                id="profile-city"
+                className="h-11 w-full rounded-xl border border-line bg-surface px-3.5 text-[15px]"
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+              >
+                <option value="">Не указан</option>
+                {(meta?.cities ?? []).map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
             </Field>
-          )}
-          <Field label="Город" htmlFor="profile-city" hint="Показываем рядом с именем">
-            <select
-              id="profile-city"
-              className="w-full rounded-xl border border-line bg-surface px-3 py-3 text-[15px]"
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-            >
-              <option value="">Не указан</option>
-              {(meta?.cities ?? []).map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </Field>
+          </div>
           <Field label="О себе" htmlFor="profile-bio" hint={`${bio.length}/160 · виден всем в гардеробе`}>
             <Textarea id="profile-bio" maxLength={160} value={bio} onChange={(e) => setBio(e.target.value)} className="min-h-20" placeholder="Пара слов о том, что вы продаёте" />
           </Field>

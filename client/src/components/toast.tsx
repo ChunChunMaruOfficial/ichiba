@@ -22,7 +22,7 @@ const LEAVE_MS = 240;
 /**
  * Toasts at the top, just under the header (it may be tucked away: --header-offset). At the bottom they covered the
  * price and the buttons of the card being looked at — on «Свайп» three of them stacked over it. The same message again
- * restarts its timer instead of stacking a copy; a tap or a flick up puts a toast away. 4 s by default.
+ * restarts its timer instead of stacking a copy; a tap or a flick up puts a toast away. 3 s by default.
  *
  * Enter and leave are both animated: a dismissed toast plays .toast-up first and only then unmounts (the exiting
  * copies are kept aside so the live list rerenders freely underneath).
@@ -61,9 +61,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
   const toast = useCallback<ToastFn>(
     (message, opts = {}) => {
-      // A toast with an action («Отменить», «Избранное») stays at least 10 s: 5 s is too short to read it and reach the
-      // button (WCAG 2.2.1), and an undo that is gone before the reader gets to it is no undo at all.
-      const ms = opts.action ? Math.max(opts.duration ?? 0, 10_000) : (opts.duration ?? 4000);
+      // Все тосты живут 3 секунды, если вызывающий не попросил свой срок (opts.duration).
+      const ms = opts.duration ?? 3000;
       const same = !opts.action && shown.current.find((x) => !x.action && x.message === message && x.tone === opts.tone);
       const id = same ? same.id : ++seq.current;
       show(

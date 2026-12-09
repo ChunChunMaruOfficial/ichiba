@@ -27,8 +27,8 @@ const MAX_V = 4.2;
 const MAX_TILT = 12;
 /** Height of the price/title strip under the photo. */
 const INFO_H = 96;
-/** The top card and the next one, which fades in under it while the top is dragged away. */
-const STACK = 2;
+/** The top card and two behind it (the third waits mounted with its photo loaded, so promotion never pops). */
+const STACK = 3;
 
 const GUEST_SKIPS = "ichiba:guest-skips";
 /** How many of a guest's skips are sent with the deck request (≈2.3 KB of ids). */
@@ -162,6 +162,9 @@ export function SwipeDeck({
   const pose = useRef<Pose>(zero());
   const gesture = useRef<{ id: number; x0: number; y0: number; moved: boolean } | null>(null);
   const samples = useRef<Array<{ x: number; t: number }>>([]);
+  /** Карта улетела, индекс сдвинут: сбросить ядро можно только ПОСЛЕ коммита React — иначе поднимающаяся
+      карта на кадр провалится в исходный масштаб (тот самый «моргающий» переход между карточками). */
+  const needsReset = useRef(false);
   /** Хост с CSS-переменными, элемент верхней карты и рамка-группа (для data-intent). */
   const stage = useRef<HTMLDivElement | null>(null);
   const topEl = useRef<HTMLElement | null>(null);
@@ -174,17 +177,19 @@ export function SwipeDeck({
 
   const reduced = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const coarse = () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
+  /** Порог комита: на телефонах шире (масштабируется с картой). Один для драга, прогресса и полёта —
+      чтобы печати/тонировка не щёлкали в момент отпускания из-за разных знаменателей. */
+  const commitDist = useCallback(() => (coarse() ? Math.max(90, boxW * 0.26) : 110), [boxW]);
 
   /** Записывает текущую позу в DOM: верхняя карта — напрямую, сцена — переменными для печати/тонировки/следующей. */
   const render = useCallback((intent: Dir | null) => {
     const p = pose.current;
     const el = topEl.current;
-    if (el) el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) rotate(${p.rot.toFixed(2)}deg)`;
+    if (el) el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0) rotate(${p.rot.toFixed(2)}deg)`;
     const st = stage.current;
     if (st) {
       // Прогресс считается от порога комита: на телефоне он шире, карта успевает «доехать» до полного масштаба.
-      const dist = coarse() ? Math.max(90, boxW * 0.26) : 110;
-      const k = Math.min(1, Math.abs(p.x) / dist);
+      const k = Math.min(1, Math.abs(p.x) / commitDist());
       st.style.setProperty("--p", k.toFixed(3));
       st.style.setProperty("--pr", intent === "right" ? k.toFixed(3) : "0");
       st.style.setProperty("--pl", intent === "left" ? k.toFixed(3) : "0");
@@ -193,7 +198,7 @@ export function SwipeDeck({
       if (intent) frameEl.current.dataset.intent = intent;
       else delete frameEl.current.dataset.intent;
     }
-  }, [boxW]);
+  }, [commitDist]);
 
   const stopLoop = useCallback(() => {
     if (raf.current) cancelAnimationFrame(raf.current);
@@ -225,6 +230,7 @@ export function SwipeDeck({
       p.vy *= 0.4;
       const exitTilt = dirSign * Math.min(MAX_TILT + 4, 9 + Math.abs(p.vx) * 5);
       const fadeOut = !coarse() || reduced();
+      const dist = commitDist();
       const st = stage.current;
       if (st) {
         st.style.setProperty("--pr", dir === "right" ? "1" : "0");
@@ -248,10 +254,11 @@ export function SwipeDeck({
           const gone = Math.min(1, Math.abs(p.x) / (boxW * 0.55 + 90));
           const op = fadeOut ? Math.max(0, 1 - Math.max(0, gone - 0.25) / 0.6) : 1;
           el.style.opacity = op.toFixed(2);
-          el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) rotate(${p.rot.toFixed(2)}deg)`;
+          el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0) rotate(${p.rot.toFixed(2)}deg)`;
         }
+        // Тот же знаменатель, что у драга: в момент отпускания печати не перепрыгивают, а доезжают.
         const st2 = stage.current;
-        if (st2) st2.style.setProperty("--p", Math.min(1, Math.abs(p.x) / 220).toFixed(3));
+        if (st2) st2.style.setProperty("--p", Math.min(1, Math.abs(p.x) / dist).toFixed(3));
         if (Math.abs(p.x) > (boxW || 360) * 0.8 + 160 || now - start > 800) {
           onFinish();
           return;
@@ -260,7 +267,7 @@ export function SwipeDeck({
       };
       raf.current = requestAnimationFrame(step);
     },
-    [boxW],
+    [boxW, commitDist],
   );
 
   /** Пружинный возврат к нулю с лёгким перелётом через центр (или въезд после «вернуть»). */
@@ -293,7 +300,7 @@ export function SwipeDeck({
 
   const commit = useCallback(
     (dir: Dir) => {
-      if (!top || busy.current || phase.current === "fly") return;
+      if (!top || busy.current || gesture.current || phase.current === "fly") return;
       const card = top;
       busy.current = true;
       phase.current = "fly";
@@ -302,7 +309,9 @@ export function SwipeDeck({
         setHistory((h) => [...h, { card, dir }]);
         setIndex((i) => i + 1);
         busy.current = false;
-        resetVisual();
+        // Сброс визуала — после того как React поставит новую верхнюю карту (useLayoutEffect ниже):
+        // раньше здесь был мгновенный сброс, и поднимающаяся карта проваливалась в масштабе на кадр.
+        needsReset.current = true;
         onSwipe?.(history.length + 1);
       };
       if (reduced()) {
@@ -344,6 +353,14 @@ export function SwipeDeck({
 
   // The rAF kernel dies with the component.
   useEffect(() => stopLoop, [stopLoop]);
+
+  // После коммита React (новая верхняя карта в DOM) обнуляем ядро: сцена (--p, печати) переходит к новому
+  // составу колоды без скачков — поднимавшаяся карта уже была в полном масштабе и просто становится верхом.
+  useLayoutEffect(() => {
+    if (!needsReset.current) return;
+    needsReset.current = false;
+    resetVisual();
+  }, [index, resetVisual]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -432,6 +449,9 @@ export function SwipeDeck({
                   marginLeft: -w / 2,
                   marginTop: -h / 2,
                   touchAction: isTop ? "none" : undefined,
+                  // Свой слой композитора: перетаскивание и полёт не перекрашивают тени/текст, только сдвигают битовую карту.
+                  willChange: "transform, opacity",
+                  ...(isTop ? { transformOrigin: "50% 86%" } : {}),
                   ...(isTop
                     ? {}
                     : {
@@ -471,21 +491,8 @@ export function SwipeDeck({
                         if (Math.abs(nx) > 6 || Math.abs(ny) > 6) gesture.current!.moved = true;
                         p.rot = (nx / 240) * MAX_TILT;
                         const intent = nx > INTENT_X ? "right" : nx < -INTENT_X ? "left" : null;
-                        // Прямая запись каждый pointermove: курсор/палец ведут карту без задержек кадра.
-                        const el = topEl.current;
-                        if (el) el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) rotate(${p.rot.toFixed(2)}deg)`;
-                        const st = stage.current;
-                        if (st) {
-                          const dist = coarse() ? Math.max(90, boxW * 0.26) : 110;
-                          const k = Math.min(1, Math.abs(nx) / dist);
-                          st.style.setProperty("--p", k.toFixed(3));
-                          st.style.setProperty("--pr", intent === "right" ? k.toFixed(3) : "0");
-                          st.style.setProperty("--pl", intent === "left" ? k.toFixed(3) : "0");
-                        }
-                        if (frameEl.current) {
-                          if (intent) frameEl.current.dataset.intent = intent;
-                          else delete frameEl.current.dataset.intent;
-                        }
+                        // Одна запись на кадр — тот же канал, что пишут пружина и полёт: без расхождений на стыках.
+                        render(intent);
                         const now = performance.now();
                         const arr = samples.current;
                         arr.push({ x: e.clientX, t: now });
@@ -504,12 +511,12 @@ export function SwipeDeck({
                         const b = arr[arr.length - 1];
                         const vx = a && b && b.t > a.t ? (b.x - a.x) / (b.t - a.t) : 0;
                         const p = pose.current;
-                        const dist = coarse() ? Math.max(90, boxW * 0.26) : 110;
+                        const dist = commitDist();
                         const pastRight = p.x > dist || (p.x > 36 && vx > FLICK);
                         const pastLeft = p.x < -dist || (p.x < -36 && vx < -FLICK);
                         if (pastRight || pastLeft) {
-                          // Баллистика берёт скорость жеста как есть: полёт продолжает движение пальца.
-                          p.vx = Number.isFinite(vx) ? vx : 0;
+                          // Баллистика берёт скорость жеста как есть (с разумным потолком), полёт продолжает палец.
+                          p.vx = Number.isFinite(vx) ? Math.max(-3.5, Math.min(3.5, vx)) : 0;
                           commit(pastRight ? "right" : "left");
                           return;
                         }

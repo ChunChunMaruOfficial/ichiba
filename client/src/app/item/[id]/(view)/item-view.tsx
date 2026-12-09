@@ -23,7 +23,7 @@ import { AddToLook, LooksWithItem } from "@/components/looks";
 import { Avatar } from "@/components/avatar";
 import { OfferSheet, OfferStatusPanel } from "@/components/offer";
 import { ReportModal } from "@/components/report-modal";
-import { BundleNote, FitNote, SellerStats, FitProfilePrompt, ListingStatsCard, MadeToMeasureNote } from "@/components/trust";
+import { BundleNote, SellerStats, FitProfilePrompt, ListingStatsCard, MadeToMeasureNote } from "@/components/trust";
 import { Badge, Button, ButtonLink, DealBadge, EmptyState, ErrorState, Field, IconHeart, IconMessage, IconPin, IconShare, IconTruck, IconWallet, Modal, Skeleton, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
 import { ApiError } from "@/lib/api";
@@ -147,8 +147,11 @@ function Product({ listing: l, related, refresh, landings }: { listing: ListingD
   const actions = useListingActions(refresh);
   const { me, refresh: refreshMe } = useSession();
   // Приватность продавца (uiPrefs): чипы и дата регистрации скрываются от посетителей, свои — видны все.
+  // Hook unconditional: isOwnItem flips when the session arrives, and a hook appearing/disappearing between
+  // renders crashes the whole page ("Rendered more/fewer hooks").
   const isOwnItem = me?.id === seller.id;
-  const hideStats = isOwnItem ? {} : usePrefsLive();
+  const prefs = usePrefsLive();
+  const hideStats = isOwnItem ? {} : prefs;
   // How long the page was looked at and how many photos: a long look and a quick exit both teach «Для вас».
   useItemEngagement(l.id, !!me && !l.isOwner, photo);
   const offerKey = me && !l.isOwner ? `/offers/listing/${l.id}` : null;
@@ -309,7 +312,6 @@ function Product({ listing: l, related, refresh, landings }: { listing: ListingD
         )}
         {/* «48» alone could be read as a shoe size: Russian clothing sizes say so. */}
         {l.sizeSystem === "RU" && <span className="ml-1.5 text-sm text-muted">RU</span>}
-        {l.fit && !l.isOwner && !sold && <FitNote fit={l.fit} />}
         {measurements.length > 0 && (
           <button className="ml-2 text-sm text-ink-2 underline underline-offset-4" onClick={() => setShowMeasurements((v) => !v)} aria-expanded={showMeasurements}>
             Замеры

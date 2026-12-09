@@ -253,7 +253,9 @@ export function WardrobeView({ username, initial }: { username: string; initial?
   const name = s?.brand || s?.username || username;
   const owner = !!data?.isOwner;
   // Приватность профиля хозяина обложки (uiPrefs): что скрыто от чужих глаз. Свои metrics видны всегда.
-  const hide = owner ? {} : usePrefsLive();
+  // Hook unconditional: owner flips when the data arrives, and a hook appearing/disappearing between renders crashes.
+  const prefs = usePrefsLive();
+  const hide = owner ? {} : prefs;
   const hideReg = !!hide.hideRegistrationDate;
   const onFollow = (v: boolean) => mutate((d) => d && { ...d, seller: { ...d.seller, isFollowing: v, followers: d.seller.followers + (v ? 1 : -1) } }, { revalidate: false });
   const share = async () => {

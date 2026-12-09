@@ -6,6 +6,7 @@ import { background } from '../common/background.js';
 import { ZodPipe } from '../common/zod.js';
 import { applyDiscount, BundleTier, discountFor, nextTier, tiersOf } from '../listings/bundle.js';
 import { cardInclude, serializeCard } from '../listings/listing.serializer.js';
+import { photoUrls, type StoredPhoto } from '../media/media.service.js';
 import { StatsService } from '../stats/stats.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RecommendationsService } from '../recommendations/recommendations.service.js';
@@ -18,7 +19,7 @@ const CART_MAX = 100;
 // No body at all is the same as {}: «Добавить образ в корзину» (looks/[id]) posts without one, and was refused with 400.
 const AddDto = z.object({ size: z.string().trim().min(1).max(20).optional() }).default({});
 const PreviewDto = z.object({ items: z.array(z.object({ listingId: z.uuid(), size: z.string().trim().max(20).nullish() })).max(50) });
-const CART_INCLUDE = { ...cardInclude, seller: { select: { id: true, username: true, city: true, bundleDiscounts: true, brandVerifiedAt: true, brandName: true } } } satisfies Prisma.ListingInclude;
+const CART_INCLUDE = { ...cardInclude, seller: { select: { id: true, username: true, city: true, bundleDiscounts: true, brandVerifiedAt: true, brandName: true, avatar: { select: { key: true, provider: true } } } } } satisfies Prisma.ListingInclude;
 
 /**
  * Cart groups items by seller: one buy request per seller (frame 12). No quantities or coupons —
@@ -55,15 +56,15 @@ export class CartController {
   }
 
   private groups(rows: Array<{ listing: Prisma.ListingGetPayload<{ include: typeof CART_INCLUDE }>; size: string | null }>, viewerId?: string) {
-    const groups = new Map<string, { seller: { id: string; username: string; city: string | null }; tiers: BundleTier[]; items: ReturnType<typeof serializeCard>[]; deliveryOptions: string[] }>();
+    const groups = new Map<string, { seller: { id: string; username: string; city: string | null; avatar: unknown }; tiers: BundleTier[]; items: ReturnType<typeof serializeCard>[]; deliveryOptions: string[] }>();
     for (const r of rows) {
       const l = r.listing;
       // Never shown by id: a deleted item, someone's draft, or one a moderator blocked (its page hides it too).
       if (l.status === 'DELETED' || l.status === 'DRAFT' || l.status === 'BLOCKED') continue;
       // A hidden item is private to its seller: the open preview endpoint would otherwise show it to anyone with the id.
       if (l.status === 'HIDDEN' && l.sellerId !== viewerId) continue;
-      const { bundleDiscounts, brandVerifiedAt: _brand, ...seller } = l.seller;
-      const g = groups.get(l.sellerId) ?? { seller, tiers: tiersOf(bundleDiscounts), items: [], deliveryOptions: [...DELIVERY_ORDER] };
+      const { bundleDiscounts, brandVerifiedAt: _brand, avatar, ...seller } = l.seller;
+      const g = groups.get(l.sellerId) ?? { seller: { ...seller, avatar: avatar ? photoUrls(avatar) : null }, tiers: tiersOf(bundleDiscounts), items: [], deliveryOptions: [...DELIVERY_ORDER] };
       // The size picked on a listing with several sizes replaces its «S · M · L».
       g.items.push({ ...serializeCard(l), ...(r.size ? { size: r.size } : {}) });
       // Only methods every available item supports can be offered for the combined request.

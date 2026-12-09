@@ -22,7 +22,6 @@ export default function ApplyPage() {
         <TitleWithKanji kanji="商い">
           <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">Анкета бренда или магазина</h1>
         </TitleWithKanji>
-        <p className="mt-3 max-w-2xl text-[17px] leading-relaxed text-ink-2">Расскажите о себе и дайте ссылку на соцсеть или сайт. Проверим за пару дней — ответ придёт на почту.</p>
       </header>
       <Suspense
         fallback={

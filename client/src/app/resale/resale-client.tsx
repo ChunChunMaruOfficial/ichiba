@@ -12,13 +12,13 @@ import { PhotoResults, SearchResults, SwipeDeck } from "@/components/search-resu
 import { DEFAULT_SORT, FiltersChip, MySizeChip, SearchSort, useSearching } from "@/components/search-view";
 import { ButtonLink, Chip, EmptyState, ErrorState, Spinner } from "@/components/ui";
 import { useInfiniteCards, useSentinel } from "@/lib/hooks";
-import { RESALE_CHIPS, RESALE_PAGE, RESALE_WARDROBES, resaleChip, resaleFeedKey } from "@/lib/resale-feed";
+import { RESALE_PAGE, RESALE_SIDE_CHIPS, RESALE_WARDROBES, resaleChip, resaleFeedKey } from "@/lib/resale-feed";
 import type { Card, Cover, SellerSummary } from "@/lib/types";
 
 type Wardrobe = SellerSummary & { collage: (Cover | null)[] };
 
-// «Новое» and «Популярное» are orders, not filters: the sort menu beside «Фильтры» now does that job.
-const CHIPS = RESALE_CHIPS.filter(([key]) => key !== "new" && key !== "popular");
+// «Новое» and «Популярное» are orders, not filters: the sort menu beside «Фильтры» now does that job. The chips
+// themselves live in the control row: «Аукционы» и «До 50 BYN» right of «Мой размер» (RESALE_SIDE_CHIPS).
 const PAGE = RESALE_PAGE;
 
 /**
@@ -39,7 +39,6 @@ function ResaleFeed() {
   const sentinel = useSentinel(feed.loadMore, !feed.done);
   const wardrobes = useSWR<{ items: Wardrobe[] }>(RESALE_WARDROBES);
   const fullWardrobes = wardrobes.data?.items.filter(fullCollage).slice(0, 10) ?? [];
-  const chips = CHIPS.filter(([key]) => key !== "for_you" || me);
 
   // «Свайп» here deals only second-hand items, as the home page's deals only brands.
   const setMode = (mode: "feed" | "swipe") => router.replace(mode === "swipe" ? "/resale?mode=swipe" : "/resale", { scroll: false });
@@ -103,18 +102,18 @@ function ResaleFeed() {
   return (
     <div className="mx-auto max-w-[1440px] px-4 md:px-6">
       <div className="under-header z-30 -mx-4 px-4 pb-3 pt-4 md:-mx-6 md:px-6">
-        {/* The same control row as the home page's: the mode switch and «Мой размер» travel in the scroller, «Фильтры» is pinned at the right end. */}
+        {/* The control row: the mode switch, then «Мой размер», with «Аукционы» и «До 50 BYN» right of it; «Фильтры» is pinned at the right end. */}
         <div className="flex items-center gap-3">
         <DragRow viewportClassName="-my-2 -ml-4 min-w-0 flex-1 md:-ml-6" className="items-center gap-3 px-4 py-2 md:px-6">
+          {modeSwitch}
+          <MySizeChip />
           <div className="flex shrink-0 gap-2">
-            {chips.map(([key, label]) => (
+            {RESALE_SIDE_CHIPS.map(([key, label]) => (
               <Chip key={key} active={!searching && chip === key} onClick={() => setChip(key)}>
                 {label}
               </Chip>
             ))}
           </div>
-          {modeSwitch}
-          <MySizeChip />
         </DragRow>
         {/* «Фильтры» at the right end of the row; sorting always beside it — the feed is ordered too («Для вас» first). */}
         <div className="shrink-0">
