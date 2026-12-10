@@ -1679,8 +1679,8 @@ html[data-immersive] [data-chrome="main"] {
   width: 100%;
   min-width: 0;
   padding-block: 1.15rem 0.45rem;
-  /* Прозрачный контрол: поле показывает фон родителя (страницы/карточки), как в ТГ. Никакого своего фона. */
-  background: transparent;
+  /* Интерьер поля = бумага страницы: и подпись на границе красится тем же — стык 1в1 (bg задаётся ниже). */
+  background: var(--paper);
 }.floating-field > textarea.floating-control {
   padding-block: 1.35rem 0.6rem;
   resize: vertical;
@@ -1710,10 +1710,13 @@ html[data-immersive] [data-chrome="main"] {
 }
 /* Textarea: подпись стоит на первой строке (тот же translateY, другой топ) — textarea-override больше не нужен. */
 .floating-field:has(> textarea.floating-control) > .floating-caption { top: 1.95rem; }
-/* Float на границу: прорезаем рамку фоном страницы. Ширина и якорь не меняются — максимум топ/шрифт/фон. */
-.floating-control:is(:focus, :not(:placeholder-shown), :autofill) + .floating-caption {
+/* Textarea override: :has-правило выше по специфичности (0,3,1) перебивало floated top:0 (0,2,1) — в textarea
+   подпись не поднималась на границу при фокусе. Объявляем floated-состояние с приоритетом явно. */
+.floating-field:has(> textarea.floating-control) > .floating-control:is(:focus, :not(:placeholder-shown), :autofill) + .floating-caption {
   top: 0;
-  font-size: .75rem;
+  transform: translateY(-50%);
+}
+.floating-control:is(:focus, :not(:placeholder-shown), :autofill) + .floating-caption {
   background: var(--paper);
 }
 .floating-control:focus + .floating-caption { color: var(--accent); }
