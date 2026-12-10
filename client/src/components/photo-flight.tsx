@@ -25,8 +25,11 @@ const isItemPage = (path: string, id: string) => ITEM.exec(path)?.[1] === id;
 const DURATION = 300;
 const SETTLE = 200;
 const FADE_OUT = 120;
-const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
-const LIFT = 1.03;
+/** Полёт линейный: одна постоянная скорость от тапа до посадки (перенацеливания не меняют её). */
+const EASE = "linear";
+/** Первичный «отрыв» от карточки: короткий ровный разгон с ростом — дальше полёт подхватывает без паузы. */
+const TAKEOFF = 1.045;
+const TAKEOFF_MS = 210;
 const SHADOW = "0 18px 40px rgb(0 0 0 / 0.18)";
 
 type Box = { left: number; top: number; width: number; height: number };
@@ -38,6 +41,8 @@ let flight: {
   /** Where the layer is drawn right now (its transform included). */
   at: Box;
   radius: string;
+  /** px/ms полёта: перенацеления сохраняют её, чтобы рука не чувствовала смены этапа. */
+  speed: number;
   /** The photo's own size, for the loading shell's frame. */
   photo: { width: number; height: number; src: string };
   /** The photo the layer stands in for; shown again when the flight ends. */
@@ -138,15 +143,30 @@ function lift(id: string, dir: "open" | "back", source: HTMLImageElement) {
   source.style.visibility = "hidden";
   // The next page's text waits for the photo to get going (<Main> and the item page read this for their fade).
   document.documentElement.dataset.photoFlight = dir;
-  // Answers the tap at once: the photo lifts off the page a little, grown around its centre.
-  const at = { left: from.left - (from.width * (LIFT - 1)) / 2, top: from.top - (from.height * (LIFT - 1)) / 2, width: from.width * LIFT, height: from.height * LIFT };
-  layer.animate([{ transform: "none", boxShadow: "none" }, { transform: mapTo(from, at), boxShadow: SHADOW }], { duration: 140, easing: EASE, fill: "forwards" });
+  // Отрыв с первого кадра: ровный (linear) рост с тенью; скорость этого шага становится скоростью всего полёта.
+  const at = {
+    left: from.left - (from.width * (TAKEOFF - 1)) / 2,
+    top: from.top - (from.height * (TAKEOFF - 1)) / 2,
+    width: from.width * TAKEOFF,
+    height: from.height * TAKEOFF,
+  };
+  const speed = dist_(from, at) / TAKEOFF_MS;
+  layer.animate(
+    [
+      { transform: "none", boxShadow: "none", opacity: 1 },
+      { transform: mapTo(from, at), boxShadow: SHADOW, opacity: 1 },
+    ],
+    { duration: TAKEOFF_MS, easing: EASE, fill: "forwards" },
+  );
   // A navigation that never comes (cancelled, failed) must not leave the photo hanging over the page.
   const timer = setTimeout(fadeAway, 3000);
-  flight = { id, dir, layer, at, radius, photo: { ...photoSize(source), src: layer.src }, source, target: null, pageFade: [], timer };
+  flight = { id, dir, layer, at, radius, speed, photo: { ...photoSize(source), src: layer.src }, source, target: null, pageFade: [], timer };
   lockScroll();
   return true;
 }
+
+/** Расстояние между центрами двух боксов — метрика длины шага полёта. */
+const dist_ = (a: Box, b: Box) => Math.hypot(a.left + a.width / 2 - (b.left + b.width / 2), a.top + a.height / 2 - (b.top + b.height / 2));
 
 /** Ends the flight at once: the layer goes, every photo it covered is shown again. */
 function land() {
@@ -162,8 +182,8 @@ function land() {
 }
 
 /** Moves the layer from where it is drawn now onto `to` (transform only: it takes `to`'s box, drawn back to here). */
-function move(f: NonNullable<typeof flight>, to: Box, radius: string, duration: number) {
-  // From exactly where the photo is drawn now: the tap's lift or an earlier move may still be under way.
+function move(f: NonNullable<typeof flight>, to: Box, radius: string, duration: number, easing: string = EASE) {
+  // From exactly where the photo is drawn now: the takeoff or an earlier move may still be under way.
   const now = f.layer.getBoundingClientRect();
   const from = now.width > 0 ? { left: now.left, top: now.top, width: now.width, height: now.height } : f.at;
   const shadow = getComputedStyle(f.layer).boxShadow;
@@ -179,7 +199,7 @@ function move(f: NonNullable<typeof flight>, to: Box, radius: string, duration: 
       { transform: mapTo(to, from), borderRadius: `${r / sx}px / ${r / sy}px`, boxShadow: shadow === "none" ? "none" : SHADOW },
       { transform: "none", borderRadius: radius, boxShadow: "none" },
     ],
-    { duration, easing: EASE, fill: "forwards" },
+    { duration, easing, fill: "forwards" },
   );
 }
 
@@ -206,8 +226,9 @@ function unlockScroll() {
   for (const type of ["wheel", "touchmove", "keydown"]) removeEventListener(type, stopScroll, { capture: true });
 }
 
-/** Glides the layer onto `target`; then hands over to it, or waits on the loading shell for the real photo. */
-function glide(target: HTMLElement, duration = DURATION) {
+/** Glides the layer onto `target`; then hands over to it, or waits on the loading shell for the real photo.
+    Длительность шага = путь / текущая скорость полёта: перенацеливание не меняет темпа движения. */
+function glide(target: HTMLElement, forcedDuration?: number) {
   const f = flight;
   if (!f) return;
   clearTimeout(f.timer);
@@ -229,7 +250,14 @@ function glide(target: HTMLElement, duration = DURATION) {
     running.onfinish = next;
     return;
   }
-  move(f, to, radiusOf(target), duration).onfinish = next;
+  const distance = Math.max(1, dist_(f.at, to));
+  const duration = forcedDuration ?? Math.round(Math.min(700, Math.max(160, distance / Math.max(f.speed, 0.25))));
+  const leg = move(f, to, radiusOf(target), duration);
+  // Скорость следующего шага наследуется от этого (путь/время): полёт остаётся одной скоростью.
+  leg.ready.then(() => {
+    if (flight === f) f.speed = distance / duration;
+  });
+  leg.onfinish = next;
 }
 
 /** On the shell's frame until the item page is in; then onto its gallery photo (a short glide if it sits apart). */
@@ -242,7 +270,19 @@ function awaitPage() {
     const el = landingPlace();
     if (el instanceof HTMLImageElement && visible(drawnBox(el))) {
       clearTimeout(f.timer);
-      if (!same(drawnBox(el), f.at)) return glide(el, SETTLE);
+      const to = drawnBox(el);
+      // Маленькое расхождение кадра шелла и реальной галереи (широкая сторона набора фото на десктопе)
+      // маскируется растворением слоя — двигать слой на несколько пикселей и был заметный twitch.
+      const near = Math.abs(to.left - f.at.left) + Math.abs(to.top - f.at.top) < 24 &&
+        Math.abs(to.width - f.at.width) / f.at.width < 0.12 &&
+        Math.abs(to.height - f.at.height) / f.at.height < 0.12;
+      if (near) {
+        f.target!.style.visibility = "";
+        f.target = el;
+        el.style.visibility = "hidden";
+        return settle(el);
+      }
+      if (!same(to, f.at)) return glide(el, SETTLE);
       f.target!.style.visibility = "";
       f.target = el;
       el.style.visibility = "hidden";
@@ -333,11 +373,12 @@ export function PhotoFlight() {
       const img = photoIn(a);
       if (!img || !lift(id, "open", img)) return;
       lastCard = { id, box: drawnBox(img), radius: radiusOf(img) };
-      // The page under the photo fades out first, then the navigation starts (the link itself is held back).
+      // Fade страницы и навигация стартуют одновременно с отрывом фото: маршрут рендерится, пока фото летит —
+      // интерфейс никогда не ждёт друг друга (прежние 100 мс ожидания и были ощущением «дёргается»).
       e.preventDefault();
       const f = flight!;
       f.pageFade = fadePage({ duration: FADE_OUT, easing: "ease-out" });
-      setTimeout(() => flight === f && router.push(a.pathname + a.search), FADE_OUT - 20);
+      router.push(a.pathname + a.search);
     };
     // Back (or forward) from an item page: the gallery photo flies to its card, if the next page has one.
     let replaying = false;

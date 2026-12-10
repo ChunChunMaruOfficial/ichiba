@@ -331,7 +331,22 @@ function Product({ listing: l, related, refresh, landings }: { listing: ListingD
     ["Состояние", l.condition && conditionLabel(l.condition, l.hasTags)],
     ["Цвет", color?.label],
     ["Материал", l.material],
-    ["Категория", l.subcategoryLabel ?? l.categoryLabel],
+    ["Категория", (l.subcategoryLabel ?? l.categoryLabel) && (
+      <>
+        {/* Клик ведёт в каталог этой категории: лендинг, когда он есть (индексируемый), иначе поиск по фильтру. */}
+        {landings?.subcategory || landings?.category ? (
+          <Link href={landingHref((landings.subcategory ?? landings.category!).path)} className="hover:underline">
+            {l.subcategoryLabel ?? l.categoryLabel}
+          </Link>
+        ) : l.category ? (
+          <Link href={searchHref(`category=${l.category}${l.subcategory ? `&subcategory=${l.subcategory}` : ""}`, zone)} className="hover:underline">
+            {l.subcategoryLabel ?? l.categoryLabel}
+          </Link>
+        ) : (
+          (l.subcategoryLabel ?? l.categoryLabel)
+        )}
+      </>
+    )],
   ];
 
   const ownerPanel = l.isOwner && (
@@ -658,7 +673,7 @@ function Product({ listing: l, related, refresh, landings }: { listing: ListingD
       <section className="mt-16 overflow-hidden rounded-[28px] bg-surface shadow-[var(--shadow-paper)] ring-1 ring-line md:mt-24">
         <div className="flex items-center gap-4 p-5 md:gap-6 md:p-7">
           <Link href={`/u/${seller.username}`} aria-label={seller.brand ? `Профиль бренда ${seller.brand}` : `Профиль @${seller.username}`} className="shrink-0 transition-transform hover:scale-[1.03]">
-            <Avatar username={seller.username} avatar={seller.avatar} ring className="size-16 md:size-24" />
+            <Avatar username={seller.username} avatar={seller.avatar} className="size-24 md:size-36" />
           </Link>
           <div className="min-w-0 flex-1">
             {/* A brand by its name, the nickname small beside the city; zero counts are left out (see the wardrobe cover). */}

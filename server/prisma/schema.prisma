@@ -153,6 +153,8 @@ model User {
   /// a review of the seller and their stock: their new items with tags are listed there. Null = not admitted.
   catalogApprovedAt DateTime?
   onboardedAt       DateTime?
+  /// Where the new account heard about ichiba (onboarding step): SOCIAL | SEARCH | FRIENDS | ADS | MARKET | STREET.
+  foundVia          String?
   /// When the owner last opened the «Ichiba» assistant chat (src/assistant): its newer messages show as unread.
   assistantReadAt   DateTime?
   /// Profile photo (one of the user's photos); shown on the profile and wardrobe cards.

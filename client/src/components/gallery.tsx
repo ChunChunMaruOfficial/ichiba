@@ -56,10 +56,25 @@ export function Gallery({ photos, video, title, index, onIndex, overlay, onZoom 
   const go = useCallback((i: number) => onIndex((i + count) % count), [onIndex, count]);
 
   // Keep the mobile carousel in sync when the index changes from outside (e.g. "Смотреть на фото" for defects).
+  // Во весь экран карусель за вьюером замирает: она скрыта, но её плавный скролл виден сквозь блюр, а её
+  // промежуточные позиции onScroll гоняли индекс туда-сюда — тот самый «свайп по нескольку фото».
+  // Флаг syncing отделяет программный скролл от жеста пальца (иначе цикл index → scroll → onScroll → index).
+  const syncing = useRef(false);
   useEffect(() => {
     const el = strip.current;
-    if (el && Math.round(el.scrollLeft / el.clientWidth) !== index) el.scrollTo({ left: index * el.clientWidth, behavior: "smooth" });
-  }, [index]);
+    if (!el || fullscreen) return;
+    if (Math.round(el.scrollLeft / el.clientWidth) === index) return;
+    syncing.current = true;
+    el.scrollTo({ left: index * el.clientWidth, behavior: "smooth" });
+    const done = () => (syncing.current = false);
+    el.addEventListener("scrollend", done, { once: true });
+    const t = setTimeout(done, 450); // fallback, где scrollend не поддержан
+    return () => {
+      clearTimeout(t);
+      el.removeEventListener("scrollend", done);
+      syncing.current = false;
+    };
+  }, [index, fullscreen]);
 
   if (!count) return <div className="aspect-[4/5] rounded-3xl bg-skeleton" />;
   const current = photos[index] ?? photos[0];
@@ -77,6 +92,8 @@ export function Gallery({ photos, video, title, index, onIndex, overlay, onZoom 
           className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto"
           onScroll={(e) => {
             const el = e.currentTarget;
+            // Только жест пальца листает: программная прокрутка и карусель под вьюером молчат.
+            if (syncing.current || fullscreen) return;
             const i = Math.round(el.scrollLeft / el.clientWidth);
             if (i !== index) onIndex(i);
           }}
@@ -188,6 +205,8 @@ function Fullscreen({ photos, title, index, onIndex, onClose, closing }: { photo
   }
   if (zoom === 1 && (pan.x || pan.y)) setPan({ x: 0, y: 0 });
   const touch = useRef<{ x: number; y: number; t: number; axis: "x" | "y" | null } | null>(null);
+  /** Траектория горизонтального жеста: старт по X и последние точки для скорости флика. */
+  const track = useRef<{ x0: number; s: Array<{ x: number; t: number }> } | null>(null);
   const [pull, setPull] = useState(0);
   const [dragging, setDragging] = useState(false);
   const panDrag = useRef<{ x: number; y: number; px: number; py: number; moved: boolean } | null>(null);
@@ -227,43 +246,78 @@ function Fullscreen({ photos, title, index, onIndex, onClose, closing }: { photo
       aria-modal="true"
       aria-label="Просмотр фото"
       data-closing={closing || undefined}
-      className="fade-in fixed inset-0 z-[80] flex touch-none items-center justify-center"
+      className="fade-in fixed inset-0 z-[80] flex touch-none items-center justify-center overscroll-none"
       onWheel={(e) => setZoom((z) => Math.min(3, Math.max(1, z - e.deltaY * 0.002)))}
       onTouchStart={(e) => {
+        if (e.touches.length !== 1) {
+          track.current = null;
+          return;
+        }
+        track.current = { x0: e.touches[0].clientX, s: [{ x: e.touches[0].clientX, t: performance.now() }] };
         touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), axis: null };
       }}
       onTouchMove={(e) => {
         const t = touch.current;
         if (!t || zoom > 1 || e.touches.length > 1) return;
-        const dx = e.touches[0].clientX - t.x;
+        const x = e.touches[0].clientX;
+        const dx = x - t.x;
         const dy = e.touches[0].clientY - t.y;
         // The first clear direction wins: sideways pages, down closes.
         if (!t.axis && Math.hypot(dx, dy) > 8) t.axis = Math.abs(dy) > Math.abs(dx) ? "y" : "x";
         if (t.axis === "y") {
           setDragging(true);
           setPull(dy > 0 ? dy : dy / 4);
+          return;
         }
+        if (t.axis !== "x" || !track.current) return;
+        setDragging(true);
+        track.current.s.push({ x, t: performance.now() });
+        while (track.current.s.length > 2 && performance.now() - track.current.s[0].t > 100) track.current.s.shift();
+        // Фото живо следует за пальцем: прямая запись трансформа, без ре-рендеров и лагов.
+        const el = img.current;
+        if (el) el.style.transform = `translate(${(x - track.current.x0).toFixed(1)}px, 0) scale(1)`;
       }}
       onTouchEnd={(e) => {
         const t = touch.current;
+        const tr = track.current;
         touch.current = null;
+        track.current = null;
         setDragging(false);
         if (!t || zoom > 1) return setPull(0);
-        const dx = e.changedTouches[0].clientX - t.x;
-        const dy = e.changedTouches[0].clientY - t.y;
+        const changed = e.changedTouches[0];
+        const dy = changed.clientY - t.y;
         if (t.axis === "y") {
           const speed = dy / Math.max(1, Date.now() - t.t);
           if (dy > 110 || (dy > 40 && speed > 0.5)) onClose();
           else setPull(0);
           return;
         }
-        if (Math.abs(dx) > 50) onIndex(index + (dx < 0 ? 1 : -1));
+        if (!tr) return;
+        const dx = changed.clientX - tr.x0;
+        const a = tr.s[0];
+        const b = tr.s[tr.s.length - 1];
+        const vx = a && b && b.t > a.t ? (b.x - a.x) / (b.t - a.t) : 0;
+        const el = img.current;
+        if (Math.abs(dx) > 60 || (Math.abs(dx) > 24 && Math.abs(vx) > 0.5)) {
+          // Сбросить живой сдвиг ДО смены фото: React отрисует новую позу, остатков не останется.
+          if (el) {
+            el.style.transition = "";
+            el.style.transform = "";
+          }
+          onIndex(index + (dx < 0 ? 1 : -1));
+        } else if (el && Math.abs(dx) > 2) {
+          // Недотянул — плавно заводится обратно на место.
+          el.style.transition = "transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1)";
+          el.style.transform = "";
+          window.setTimeout(() => (el.style.transition = ""), 260);
+        }
       }}
     >
       {/* The page, blurred and washed in its own paper colour. */}
       <div aria-hidden className="absolute inset-0 bg-paper/75 backdrop-blur-2xl" style={{ opacity: 1 - share * 0.7 }} onClick={onClose} />
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
+        key={p.id}
         ref={img}
         src={p.urls.l}
         alt={photoAlt(title, index)}
@@ -293,7 +347,7 @@ function Fullscreen({ photos, title, index, onIndex, onClose, closing }: { photo
           panDrag.current = null;
           if (!moved) setZoom((z) => (z > 1 ? 1 : 2));
         }}
-        className={clsx("relative max-h-full max-w-full object-contain shadow-[var(--shadow-float)]", !dragging && "transition-transform duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]", zoom > 1 ? "cursor-zoom-out" : "cursor-zoom-in")}
+        className={clsx("fade-in relative max-h-full max-w-full object-contain shadow-[var(--shadow-float)]", !dragging && "transition-transform duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]", zoom > 1 ? "cursor-zoom-out" : "cursor-zoom-in")}
         style={{ transform: `translate(${pan.x}px, ${pan.y + pull}px) scale(${zoom * (1 - share * 0.15)})` }}
       />
       <button data-modal-close aria-label="Закрыть" onClick={onClose} className="absolute right-4 top-[calc(1rem+env(safe-area-inset-top))] grid size-11 place-items-center rounded-full bg-surface/80 text-ink shadow-sm hover:bg-surface" style={{ opacity: 1 - share }}>

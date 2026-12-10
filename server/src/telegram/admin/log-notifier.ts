@@ -7,7 +7,8 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.js';
 import { TelegramError } from '../bot-api.js';
 import { siteUrl } from '../cards.js';
-import { allowlisted, ownerUsername } from './access.js';
+import { allowlisted, logPrefsOf, ownerUsername, stateOf } from './access.js';
+import { groupOf } from './activity-labels.js';
 import { AdminBotService } from './admin-bot.js';
 
 const NAME = 'ichiba-seller-notices';
@@ -80,6 +81,13 @@ export class AdminLogNotifier implements OnApplicationBootstrap, OnModuleDestroy
     });
     const admin = admins.find((a) => a.tgSessionVersion === a.sessionVersion && ownerUsername(a.tgUsername ?? undefined));
     if (!admin) return;
+    // Настройки уведомлений админа (🔔 в боте): режим, выключенные группы, точечно замьюченные действия
+    // и общий фильтр типов (activityCommands /filter). Уважаем всё.
+    const prefs = logPrefsOf(stateOf(admin.tgAdmin));
+    if (prefs.mode === 'off') return;
+    const chatSettings = await this.db.activitySettings.findUnique({ where: { id: chat }, select: { filter: true, muted: true } }).catch(() => null);
+    const typeFilter = (chatSettings?.filter ?? []) as string[];
+    const mutedSellers = chatSettings?.muted ?? [];
     const journal = siteUrl('/admin/log');
     const send = (text: string) => this.bot.call('sendMessage', {
       chat_id: chat, text,
@@ -88,17 +96,32 @@ export class AdminLogNotifier implements OnApplicationBootstrap, OnModuleDestroy
     const rows = await this.db.sellerActivity.findMany({
       where: { pending: true },
       orderBy: [{ at: 'asc' }, { id: 'asc' }],
-      take: 8,
+      take: 40,
     });
     let text = '';
     const ids: string[] = [];
     for (const row of rows) {
-      const line = formatEvent(row);
-      if (text.length + line.length + 2 > 4000) break;
-      text += (text ? '\n\n' : '') + line;
+      const action = row.action;
+      const group = groupOf(action);
+      // Группа выключена целиком, действие затыкано точечно, тип отфильтрован /filter, продавец замьючен — мимо.
+      const suppressed =
+        prefs.off.includes(group) ||
+        (prefs.muted ?? []).includes(action) ||
+        (typeFilter.length && !typeFilter.includes(action) && !typeFilter.some((t) => action.startsWith('deal_') && t === 'deal')) ||
+        mutedSellers.includes(row.userId);
+      if (!suppressed) {
+        const line = formatEvent(row);
+        if (text.length + line.length + 2 > 4000) break;
+        text += (text ? '\n\n' : '') + line;
+      }
+      // Замьюченные строки тоже снимаются с очереди: они уже отфильтрованы навсегда, копить их незачем.
       ids.push(row.id);
     }
-    if (!ids.length) return;
+    if (!text || !ids.length) {
+      // Всё в очереди подавлено — просто отметим прочитанным, чтобы очередь не копилась.
+      if (ids.length) await this.db.sellerActivity.updateMany({ where: { id: { in: ids } }, data: { pending: false } });
+      return;
+    }
     await send(text);
     await this.db.sellerActivity.updateMany({ where: { id: { in: ids } }, data: { pending: false } });
   }

@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useState } from "react";
 import useSWR from "swr";
 import { FeedShell } from "@/components/feed-shell";
+import { ModeSwap } from "@/components/mode-swap";
 import { Masonry, MasonrySkeleton } from "@/components/masonry";
 import { SectionHeader, WardrobeCards } from "@/components/sections";
 import { useSession } from "@/components/session";
@@ -138,9 +139,11 @@ function HomeFeed() {
       </div>
 
       {swipeMode ? (
-        <div className="py-6">
-          <SwipeDeck context="swipe_mode" market="brands" limit={30} onEmpty={onSwipeEmpty} />
-        </div>
+        <ModeSwap mode="swipe">
+          <div className="py-6">
+            <SwipeDeck context="swipe_mode" market="brands" limit={30} onEmpty={onSwipeEmpty} />
+          </div>
+        </ModeSwap>
       ) : searching ? (
         <SearchResults key={params.toString()} />
       ) : home.error || feed.error ? (
@@ -164,6 +167,7 @@ function HomeFeed() {
           </EmptyState>
         )
       ) : (
+        <ModeSwap mode="feed">
         <>
           {smallCatalog && <p className="mb-4 text-sm text-muted">Вещей пока мало — загляните скоро или выставьте свою.</p>}
           <div className={`pt-2 transition-opacity duration-300 ${refreshing ? "opacity-40" : ""}`} aria-busy={refreshing}>
@@ -198,6 +202,7 @@ function HomeFeed() {
             {feed.loadingMore && <Spinner className="text-muted" />}
           </div>
         </>
+        </ModeSwap>
       )}
     </div>
   );

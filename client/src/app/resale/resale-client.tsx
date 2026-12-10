@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useLayoutEffect, useState } from "react";
 import useSWR from "swr";
 import { FeedShell } from "@/components/feed-shell";
+import { ModeSwap } from "@/components/mode-swap";
 import { Masonry, MasonrySkeleton } from "@/components/masonry";
 import { fullCollage, SectionHeader, SellBand, WardrobeCards } from "@/components/sections";
 import { useSession } from "@/components/session";
@@ -88,9 +89,11 @@ function ResaleFeed() {
     return (
       <div className="mx-auto max-w-[1440px] px-4 md:px-6">
         <div className="flex pt-4">{modeSwitch}</div>
-        <div className="py-6">
-          <SwipeDeck context="swipe_mode" market="resale" limit={30} onEmpty={onSwipeEmpty} />
-        </div>
+        <ModeSwap mode="swipe">
+          <div className="py-6">
+            <SwipeDeck context="swipe_mode" market="resale" limit={30} onEmpty={onSwipeEmpty} />
+          </div>
+        </ModeSwap>
       </div>
     );
   }
@@ -140,6 +143,7 @@ function ResaleFeed() {
           </ButtonLink>
         </EmptyState>
       ) : (
+        <ModeSwap mode="feed">
         <>
           <div className="pt-2">
             <Masonry items={first} source="feed" />
@@ -168,6 +172,7 @@ function ResaleFeed() {
             {feed.loadingMore && <Spinner className="text-muted" />}
           </div>
         </>
+        </ModeSwap>
       )}
     </div>
   );

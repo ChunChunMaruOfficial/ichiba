@@ -366,45 +366,113 @@ export const Textarea = forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttrib
  * Bottom sheets on phones: a grab handle on top, and pulling the top part down closes the sheet (iOS style).
  * Spread `grab` on the handle + header area and put `panel` on the sheet itself. Mouse and wide screens are left alone.
  */
+/**
+ * Drag-to-dismiss physics for bottom sheets (phones): the sheet follows the finger 1:1, scrubs the scrim through
+ * `--veil` on its overlay, and on release either flies out with the swipe's own speed or springs back. Capturing
+ * mid-entrance freezes the running animation into the transform, so the sheet never telegraphs to the finger.
+ *
+ * Consumers put a dedicated scrim child inside their overlay:
+ *   <div aria-hidden className="pointer-events-none absolute inset-0 bg-black/40 transition-opacity duration-300"
+ *        style={{ opacity: "calc(1 - var(--veil, 0) * 0.6)" }} />
+ * `--veil` (0…1) rises as the sheet travels down; the scrim breathes with the finger.
+ */
 export function useSheetDrag(onClose: () => void) {
   const panel = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ y: number; t: number } | null>(null);
-  const end = (e: React.PointerEvent) => {
+  // Один жест: где палец стартовал, какой translateY был у панели в момент захвата, след скорости.
+  const drag = useRef<{ y0: number; base: number; h: number; samples: Array<{ y: number; t: number }> } | null>(null);
+  const closed = useRef(false);
+
+  /** Скрим дышит прогрессом жеста: 0 — как открыто, 1 — как при закрытии. */
+  const veil = (k: number) => {
+    const ov = panel.current?.parentElement;
+    if (ov) ov.style.setProperty("--veil", Math.min(1, Math.max(0, k)).toFixed(3));
+  };
+
+  /** Резинка при подтягивании вверх: чем дальше, тем сопротивление сильнее. */
+  const rubber = (d: number) => d / (1 + d / 140);
+
+  /** Закончить жест: улететь со своей скоростью или вернуться. */
+  const finish = (displaced: number) => {
     const el = panel.current;
     const d = drag.current;
     if (!el || !d) return;
     drag.current = null;
-    const dy = Math.max(0, e.clientY - d.y);
-    const speed = dy / Math.max(1, Date.now() - d.t);
-    if (dy > 110 || (dy > 30 && speed > 0.6)) {
-      el.style.transition = "transform 200ms cubic-bezier(0.4, 0, 1, 1)";
-      el.style.transform = "translateY(100%)";
-      setTimeout(onClose, 160);
+    const h = d.h || el.offsetHeight || 1;
+    // Скорость — из последних ~110 мс следа (мгновенный флик, не среднее по всему жесту).
+    const s = d.samples;
+    const a = s[0];
+    const b = s[s.length - 1];
+    const v = a && b && b.t > a.t ? (b.y - a.y) / (b.t - a.t) : 0;
+    const done = () => {
+      if (closed.current) return;
+      closed.current = true;
+      onClose();
+    };
+    if (displaced > h * 0.28 || v > 0.6) {
+      // Остаток пути, делённый на скорость пальца: выезд продолжается ровно с той скоростью, с какой свайпнули.
+      const dur = Math.round(Math.min(420, Math.max(150, (h - displaced) / Math.max(v, 0.35))));
+      el.style.transition = `transform ${dur}ms cubic-bezier(0.3, 0.55, 0.35, 1)`;
+      el.style.transform = `translateY(${h + 32}px)`;
+      veil(1);
+      el.addEventListener("transitionend", done, { once: true });
+      // Страховка, если transitionend потерялся (вкладка в фоне, прерывание стилями).
+      setTimeout(done, dur + 80);
     } else {
-      el.style.transition = "transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1)";
-      el.style.transform = "";
+      const dur = Math.round(Math.min(380, Math.max(180, 160 + displaced * 0.35)));
+      el.style.transition = `transform ${dur}ms cubic-bezier(0.22, 1.12, 0.32, 1)`;
+      el.style.transform = `translateY(${d.base}px)`;
+      veil(0);
+      // После возврата снять инлайн-стили: stylesheet-состояния (finish анимации входа) снова рулят.
+      setTimeout(() => {
+        if (panel.current === el && !drag.current) {
+          el.style.transition = "";
+          el.style.transform = "";
+          el.style.animation = "";
+        }
+      }, dur + 40);
     }
   };
+
   const grab = {
     onPointerDown: (e: React.PointerEvent) => {
       const el = panel.current;
       if (!el || e.pointerType === "mouse" || window.matchMedia("(min-width: 768px)").matches) return;
+      if (closed.current || drag.current) return;
       if ((e.target as HTMLElement).closest("button, a, input, textarea, select")) return;
-      drag.current = { y: e.clientY, t: Date.now() };
+      // Захват посреди анимации входа: замораживаем текущее положение в инлайн-стилях, палец продолжает его.
+      const m = getComputedStyle(el).transform;
+      const base = m && m !== "none" ? new DOMMatrixReadOnly(m).f : 0;
+      drag.current = { y0: e.clientY, base, h: el.offsetHeight || 1, samples: [{ y: e.clientY, t: performance.now() }] };
       e.currentTarget.setPointerCapture(e.pointerId);
-      // The entrance animation holds `transform`; drop it so the sheet follows the finger.
       el.style.animation = "none";
       el.style.transition = "none";
+      el.style.transform = `translateY(${base}px)`;
     },
     onPointerMove: (e: React.PointerEvent) => {
       const el = panel.current;
-      if (!el || !drag.current) return;
-      const dy = e.clientY - drag.current.y;
-      // A little resistance when pulled up, free movement down.
-      el.style.transform = `translateY(${dy > 0 ? dy : dy / 6}px)`;
+      const d = drag.current;
+      if (!el || !d) return;
+      const raw = e.clientY - d.y0;
+      const dy = raw > 0 ? raw : rubber(raw);
+      const displaced = d.base + dy;
+      el.style.transform = `translateY(${displaced.toFixed(1)}px)`;
+      veil(displaced / d.h);
+      // След скорости: держим последнее ~110 мс.
+      const now = performance.now();
+      d.samples.push({ y: e.clientY, t: now });
+      while (d.samples.length > 2 && now - d.samples[0].t > 110) d.samples.shift();
     },
-    onPointerUp: end,
-    onPointerCancel: end,
+    onPointerUp: (e: React.PointerEvent) => {
+      const d = drag.current;
+      if (!d) return;
+      const displaced = d.base + Math.max(0, e.clientY - d.y0);
+      finish(displaced);
+    },
+    onPointerCancel: () => {
+      const d = drag.current;
+      if (!d) return;
+      finish(d.base);
+    },
   };
   return { panel, grab };
 }
@@ -539,7 +607,9 @@ export function Modal({
   // Rendered at the end of <body>: a modal opened from inside a positioned panel (the chat, a deal card) must not be
   // painted under that panel's own layers.
   return createPortal(
-    <div data-closing={closing || undefined} data-sheet-layer className="fade-in fixed inset-0 z-[60] flex items-end justify-center bg-[var(--scrim)] md:items-center md:p-6" onMouseDown={onClose}>
+    <div data-closing={closing || undefined} data-sheet-layer className="fade-in fixed inset-0 z-[60] flex items-end justify-center md:items-center md:p-6" onMouseDown={onClose}>
+      {/* Скрим отдельным слоем: useSheetDrag дышит им через --veil, пока палец тащит панель. */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[var(--scrim)] transition-opacity duration-300 ease-out" style={{ opacity: "calc(1 - var(--veil, 0) * 0.6)" }} />
       <div
         ref={panel}
         role="dialog"
@@ -555,7 +625,7 @@ export function Modal({
           <SheetHandle />
           <div className="flex items-start justify-between gap-4">
             {title ? <h2 className="text-[22px] font-bold leading-tight">{title}</h2> : <span />}
-            <button data-modal-close aria-label="Закрыть" onClick={onClose} className="-m-2 rounded-full p-2 text-ink-2 hover:bg-ink/5">
+            <button data-modal-close aria-label="Закрыть" onClick={onClose} className="-m-2 hidden rounded-full p-2 text-ink-2 hover:bg-ink/5 md:block">
               <IconX />
             </button>
           </div>
@@ -601,6 +671,7 @@ export const IconShare = icon(<><path d="M12 4v11" /><path d="m7.5 8.5 4.5-4.5 4
 export const IconCheck = icon(<path d="m5 12.5 4.5 4.5L19 7.5" />);
 export const IconCheckCircle = icon(<><circle cx="12" cy="12" r="8.5" /><path d="m8.5 12.2 2.4 2.4 4.6-4.9" /></>);
 export const IconFilter = icon(<path d="M4 6h16M7 12h10M10 18h4" />);
+export const IconSort = icon(<><path d="M7 4v16M7 20l-3.5-3.5M7 20l3.5-3.5" /><path d="M17 20V4M17 4l-3.5 3.5M17 4l3.5 3.5" /></>);
 export const IconMore = icon(<><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></>);
 /** Маленький флажок — «пожаловаться на отзыв». */
 export const IconFlag = icon(<><path d="M5 21V4" /><path d="M5 4h13l-2.5 4L18 12H5" /></>);

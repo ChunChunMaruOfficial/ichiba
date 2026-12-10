@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePresence } from "@/lib/presence";
-import { IconCheck, IconChevronDown } from "./ui";
+import { IconCheck, IconChevronDown, IconSort } from "./ui";
 
 export interface SelectOption {
   value: string;
@@ -30,6 +30,7 @@ export function Select({
   id,
   "aria-label": ariaLabel,
   variant = "field",
+  iconOnly,
   error,
   disabled,
   className,
@@ -41,6 +42,8 @@ export function Select({
   id?: string;
   "aria-label"?: string;
   variant?: "field" | "pill" | "text";
+  /** Иконка вместо надписи+шеврона (квадратный pill): мобильная строка фидов экономит место. */
+  iconOnly?: boolean;
   error?: string;
   disabled?: boolean;
   className?: string;
@@ -155,14 +158,18 @@ export function Select({
           variant === "field"
             ? ["h-11 w-full rounded-xl border bg-surface px-3.5 text-[15px] hover:border-ink-2 focus-visible:border-indigo focus-visible:ring-3 focus-visible:ring-indigo/20", error ? "border-2 border-danger" : "border-line-control"]
             : variant === "pill"
-              ? "chip h-9 shrink-0 px-4 text-sm font-medium focus-visible:ring-3 focus-visible:ring-indigo/25"
+            ? clsx(
+                "chip h-9 shrink-0 px-4 text-sm font-medium focus-visible:ring-3 focus-visible:ring-indigo/25",
+                // Мобильная иконка: квадратная кнопка с иконкой вместо надписи и шеврона.
+                iconOnly && "w-9 justify-center px-0",
+              )
               : "-mx-1 h-9 shrink-0 rounded-lg px-1 text-[15px] font-semibold text-ink hover:text-indigo focus-visible:ring-3 focus-visible:ring-indigo/25",
           open && variant === "field" && "border-indigo ring-3 ring-indigo/20",
           className,
         )}
       >
-        <span className={clsx("min-w-0 truncate", !current?.value && variant === "field" && "text-muted")}>{current?.label ?? placeholder ?? "Выберите"}</span>
-        <IconChevronDown className={clsx("size-4 shrink-0 text-ink-2 transition-transform duration-200", open && "rotate-180")} />
+        <span className={clsx("min-w-0 truncate", !current?.value && variant === "field" && "text-muted", iconOnly && "sr-only")}>{current?.label ?? placeholder ?? "Выберите"}</span>
+        {iconOnly ? <IconSort className="size-5 shrink-0" /> : <IconChevronDown className={clsx("size-4 shrink-0 text-ink-2 transition-transform duration-200", open && "rotate-180")} />}
       </button>
       {pop.mounted &&
         pos &&

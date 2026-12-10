@@ -15,6 +15,8 @@ export interface LogPrefs {
   /** instant — a message a minute at most; hourly — one digest an hour; off. */
   mode: 'instant' | 'hourly' | 'off';
   off: LogGroup[];
+  /** Мьютнутые отдельные действия поверх групп: ['favorited', 'cart_removed', …] — точечно тише. */
+  muted?: string[];
   cursor?: { at: string; id: string; chat: string; mode: string };
   digestAt?: string | null;
 }
@@ -28,6 +30,7 @@ export const stateOf = (raw: unknown): TgAdminState => (raw && typeof raw === 'o
 export const logPrefsOf = (s: TgAdminState): LogPrefs => ({
   mode: s.log?.mode === 'hourly' || s.log?.mode === 'off' ? s.log.mode : 'instant',
   off: Array.isArray(s.log?.off) ? s.log.off : [],
+  muted: Array.isArray(s.log?.muted) ? s.log.muted.filter((x): x is string => typeof x === 'string') : [],
   digestAt: s.log?.digestAt ?? null,
 });
 

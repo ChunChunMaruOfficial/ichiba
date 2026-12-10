@@ -81,9 +81,40 @@ export default function AdminDashboard() {
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <Breakdown title="Вещи по статусам" data={data.listingsByStatus} label={(k) => LISTING_LABEL[k]} />
         <Breakdown title="Сделки по статусам" data={data.dealsByStatus} label={(k) => DEAL_STATUS[k].seller} />
+        <FoundVia />
       </div>
       <AiStatus />
     </div>
+  );
+}
+
+interface FoundViaData {
+  total: number;
+  items: Array<{ key: string; label: string; count: number }>;
+}
+
+/** «Где вы нас нашли?»: ответы шага онбординга, полосами — по убыванию. */
+function FoundVia() {
+  const { data, error, mutate } = useSWR<FoundViaData>("/admin/found-via");
+  if (error) return <section className="rounded-3xl bg-surface p-5"><ErrorState message="Не удалось загрузить" onRetry={() => mutate()} /></section>;
+  if (!data?.total) return null;
+  const max = Math.max(...data.items.map((i) => i.count));
+  return (
+    <section className="rounded-3xl bg-surface p-5">
+      <h2 className="mb-1 font-semibold">Где вы нас нашли?</h2>
+      <p className="mb-4 text-sm text-muted">ответили {data.total} {data.total === 1 ? "человек" : "человек"}</p>
+      <ul className="flex flex-col gap-2.5">
+        {data.items.map((i) => (
+          <li key={i.key} className="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)_3rem] items-center gap-3 text-sm">
+            <span className="truncate text-ink-2">{i.label}</span>
+            <span className="h-2 rounded-full bg-paper">
+              <span className="block h-full rounded-full bg-shu/70" style={{ width: `${(i.count / max) * 100}%` }} />
+            </span>
+            <span className="tabular text-right font-medium">{i.count}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

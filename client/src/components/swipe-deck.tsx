@@ -107,12 +107,15 @@ function useBoxSize() {
   return { ref, ...size };
 }
 
+/** Формат всех карт колоды один (3:4): подложка обязана совпадать с верхней картой, иначе карта с другим
+    соотношением сторон торчит из-под неё по краям (фото кадрируется object-cover — без полос и искажений). */
+const DECK_RATIO = 3 / 4;
+
 /**
- * The card takes the photo's own proportions (no bands around it): as large as fits the box, the info strip under it.
- * Extreme proportions are clamped and the photo crops to them instead.
+ * Единый размер карт: вписывает один колодный формат 3:4 в доступное место; инфо-полоса — под фото.
  */
-function cardBox(card: Card, boxW: number, boxH: number) {
-  const ratio = Math.min(1.3, Math.max(0.56, card.cover ? card.cover.width / card.cover.height : 3 / 4));
+function cardBox(_card: Card, boxW: number, boxH: number) {
+  const ratio = DECK_RATIO;
   const photoH = Math.max(160, boxH - INFO_H);
   const w = Math.min(boxW, photoH * ratio);
   return { w, h: w / ratio + INFO_H };

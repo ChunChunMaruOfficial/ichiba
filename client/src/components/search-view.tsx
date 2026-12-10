@@ -306,13 +306,14 @@ function FilterDrawerPanel({ open, onClose, initial, onApply, q, meta, scope, cl
     };
   }, [open, onClose]);
   return (
-    <div data-closing={closing || undefined} data-sheet-layer className="fade-in fixed inset-0 z-[60] flex items-end bg-black/40 md:items-stretch md:justify-end" onMouseDown={onClose}>
-      <div ref={sheetPanel} role="dialog" aria-modal="true" aria-label="Фильтры" onMouseDown={(e) => e.stopPropagation()} className="sheet-up flex h-[90%] w-full flex-col rounded-t-3xl bg-surface md:h-full md:w-[420px] md:rounded-none">
+    <div data-closing={closing || undefined} data-sheet-layer className="fade-in fixed inset-0 z-[60] flex items-end md:items-stretch md:justify-end" onMouseDown={onClose}>
+      <div aria-hidden className="pointer-events-none absolute inset-0 bg-black/40 transition-opacity duration-300 ease-out" style={{ opacity: "calc(1 - var(--veil, 0) * 0.6)" }} />
+      <div ref={sheetPanel} role="dialog" aria-modal="true" aria-label="Фильтры" onMouseDown={(e) => e.stopPropagation()} className="sheet-up relative flex h-[90%] w-full flex-col rounded-t-3xl bg-surface md:h-full md:w-[420px] md:rounded-none">
         <div {...sheetGrab} className="touch-none border-b border-line px-5 pb-4 pt-3 md:touch-auto md:pt-4">
           <SheetHandle />
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold">Фильтры</h2>
-            <button aria-label="Закрыть" onClick={onClose} className="-m-2 rounded-full p-2 hover:bg-ink/5">
+            <button aria-label="Закрыть" onClick={onClose} className="-m-2 hidden rounded-full p-2 hover:bg-ink/5 md:block">
               <IconX />
             </button>
           </div>
@@ -333,7 +334,8 @@ function FilterDrawerPanel({ open, onClose, initial, onApply, q, meta, scope, cl
   );
 }
 
-/** The sorting of the search in the address, for the right end of a feed page's chip row. */
+/** The sorting of the search in the address, for the right end of a feed page's chip row. On phones — a square icon
+    button (places are tight in the row), on desktop the full pill with the label and the chevron. */
 export function SearchSort() {
   const router = useRouter();
   const sp = useSearchParams();
@@ -341,9 +343,25 @@ export function SearchSort() {
   const q = sp.get("q") ?? "";
   const sort = sp.get("sort") ?? DEFAULT_SORT;
   const filters = useFilters(sp, base);
-  return <SortMenu value={sort} onChange={(v) => router.replace(searchUrl(base, filters, { nl: sp.get("nl") ?? undefined, raw: sp.get("raw") ?? undefined, q: q || undefined, sort: sortParam(v) }), { scroll: false })} />;
+  const nonDefault = sort !== DEFAULT_SORT;
+  return (
+    <span className="relative inline-flex">
+      <Select
+        variant="pill"
+        iconOnly
+        aria-label={`Сортировка: ${SORTS.find(([v]) => v === sort)?.[1] ?? sort}`}
+        className={clsx(nonDefault && "shadow-[inset_0_0_0_1.5px_var(--ink)] font-semibold")}
+        value={sort}
+        onChange={(v) => router.replace(searchUrl(base, filters, { nl: sp.get("nl") ?? undefined, raw: sp.get("raw") ?? undefined, q: q || undefined, sort: sortParam(v) }), { scroll: false })}
+        options={SORTS.map(([v, l]) => ({ value: v, label: l }))}
+      />
+      {/* Точка-маркер: сортировка не дефолтная. */}
+      {nonDefault && <span aria-hidden className="pointer-events-none absolute -right-0.5 -top-0.5 size-2 rounded-full bg-shu" />}
+    </span>
+  );
 }
 
+/** Классический pill-сорт для мест, где место есть (например, результаты поиска на десктопе). */
 function SortMenu({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return <Select variant="pill" aria-label="Сортировка" value={value} onChange={onChange} options={SORTS.map(([v, l]) => ({ value: v, label: l }))} />;
 }
@@ -467,8 +485,12 @@ export function FiltersChip() {
   };
   return (
     <>
-      <Chip onClick={() => setDrawer(true)}>
-        <IconFilter className="size-4" /> Фильтры{chips.length ? ` · ${chips.length}` : ""}
+      <Chip onClick={() => setDrawer(true)} className="relative max-md:w-9 max-md:justify-center max-md:px-0" aria-label={`Фильтры${chips.length ? `, активно: ${chips.length}` : ""}`}>
+        <IconFilter className="size-5" />
+        <span className="max-md:sr-only">
+          Фильтры{chips.length ? ` · ${chips.length}` : ""}
+        </span>
+        {chips.length > 0 && <span className="tabular grid min-w-4.5 place-items-center rounded-full bg-shu px-1 text-[10px] font-semibold leading-4 text-on-shu max-md:absolute max-md:-right-0.5 max-md:-top-1">{chips.length}</span>}
       </Chip>
       {meta && <FilterDrawer open={drawer} onClose={close} initial={filters} onApply={(f) => navigate(f)} q={q} meta={meta} />}
     </>

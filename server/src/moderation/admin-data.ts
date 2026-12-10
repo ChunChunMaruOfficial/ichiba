@@ -82,6 +82,25 @@ export class AdminDataController {
 
   // ---------- users ----------
 
+  /** Откуда пользователи узнали об ichiba (шаг онбординга «Где вы нас нашли?»): счётчики по ключам. */
+  @Get('found-via')
+  async foundVia() {
+    const rows = await this.prisma.user.groupBy({ by: ['foundVia'], _count: true, where: { foundVia: { not: null } } });
+    const total = rows.reduce((s, r) => s + r._count, 0);
+    const LABEL: Record<string, string> = {
+      SOCIAL: 'Соцсети',
+      SEARCH: 'Поиск',
+      FRIENDS: 'Друзья',
+      MARKET: 'Маркетплейсы',
+      STREET: 'Улица и события',
+      OTHER: 'Другое',
+    };
+    const items = rows
+      .map((r) => ({ key: r.foundVia!, label: LABEL[r.foundVia!] ?? r.foundVia!, count: r._count }))
+      .sort((a, b) => b.count - a.count);
+    return { total, items };
+  }
+
   @Get('users')
   async users(@Query('q') q = '', @Query('page') page = '1', @Query('filter') filter = 'all') {
     const term = q.trim();

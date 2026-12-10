@@ -33,7 +33,12 @@ function card(r: Report) {
   if (r.comment) lines.push(`«${h(clip(r.comment, 600))}»`);
   lines.push(r.source === 'ai' ? '🤖 Автомодерация' : `От: ${r.reporter ? `@${h(r.reporter)}` : 'гость'}`);
   if (r.reportsOnTarget > 1) lines.push(`⚠️ Жалоб на это: <b>${r.reportsOnTarget}</b>`);
-  const reasons = r.details?.votes?.map((v) => v.reason).filter(Boolean) ?? r.details?.reasons ?? [];
+  // details у жалоб бывают разными (голоса ИИ, причины правил, произвольные объекты) — читаем только массивы.
+  const d = (r.details ?? null) as { votes?: unknown; reasons?: unknown } | null;
+  const reasons = (Array.isArray(d?.votes) ? d!.votes : [])
+    .map((v) => (v && typeof v === 'object' && 'reason' in v ? String((v as { reason: unknown }).reason ?? '') : ''))
+    .filter(Boolean)
+    .concat(Array.isArray(d?.reasons) ? (d!.reasons as unknown[]).map(String) : []);
   if (reasons.length) lines.push(`<i>${h(clip(reasons.join(' · '), 400))}</i>`);
   if (r.listing) {
     const l = r.listing;

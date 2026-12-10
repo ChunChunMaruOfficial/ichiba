@@ -103,9 +103,28 @@ export function Receipt({
 
         {/* The body: everything between the tears. */}
         <div className="relative -mt-px -mb-px overflow-hidden" style={{ background: PAPER, color: INK, boxShadow: `inset 1px 0 0 ${EDGE}, inset -1px 0 0 ${EDGE}` }}>
-          {/* The shop's header: the crest stamped sideways and the trading name in display type. */}
-          {!compact && (
+          {compact ? (
+            /* Компакт: строка «к оплате» настоящего чека — подпись с пунктиром-заполнителем и сумма справа.
+               Вся бумага — кнопка. */
+            <button
+              type="button"
+              onClick={onBuy}
+              disabled={busy}
+              aria-label={`Купить всё · ${sum}`}
+              className="block w-full text-left transition-transform duration-200 motion-reduce:transition-none active:scale-[0.99] disabled:cursor-default"
+            >
+              <span className="relative flex items-end justify-between gap-3 px-5 pb-3 pt-3">
+                <span className="min-w-0 text-left">
+                  <span className="block font-display text-[16px] font-bold leading-tight tracking-tight">{busy ? "Отправляем…" : "Купить всё"}</span>
+                  {note && <span className="mt-0.5 block text-[9px] font-medium uppercase tracking-[0.18em] opacity-60">{note}</span>}
+                </span>
+                <span aria-hidden className="mb-1.5 min-w-4 flex-1 border-b border-dotted" style={{ borderColor: FAINT }} />
+                <span className="tabular shrink-0 text-right text-[20px] font-bold leading-none">{sum}</span>
+              </span>
+            </button>
+          ) : (
             <>
+              {/* The shop's header: the crest stamped sideways and the trading name in display type. */}
               <div className="relative px-5 pb-2 pt-4 text-center">
                 <span aria-hidden className="absolute -left-1 top-2 -rotate-90 font-brush text-4xl leading-none opacity-[0.10]">
                   市場
@@ -116,34 +135,34 @@ export function Receipt({
                 <p className="mt-1.5 tabular text-[9px] uppercase tracking-[0.18em] opacity-50">
                   {new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric" }).format(now)} · {new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit" }).format(now)} · КАССА №1
                 </p>
-                {/* The cartoonish cashier invitation receipts love printing. */}
+                {/* The cashier line receipts love printing. */}
                 <p className="mt-1 text-[9px] uppercase tracking-[0.14em] opacity-50">Спасибо, что выбираете нас!</p>
               </div>
               <span aria-hidden className="mx-5 block border-t border-dashed" style={{ borderColor: FAINT }} />
-            </>
-          )}
 
-          {/* Positions: a seller's line (bold, no price), then their items stepped right, price against the item. */}
-          <div className="py-2">
-            {lines.map((l, i) => (
-              <div
-                key={i}
-                className={clsx("flex items-baseline justify-between gap-3 px-5 text-[13px]", l.indent ? "py-0.5 pl-9 pr-5 opacity-90" : "py-1 font-semibold")}
-              >
-                <span className="min-w-0 truncate">{l.name}</span>
-                {l.price != null && <span className="tabular shrink-0 text-[12px] font-normal opacity-80">{l.price}</span>}
+              {/* Positions: a seller's line (bold, no price), then their items stepped right, price against the item. */}
+              <div className="py-2">
+                {lines.map((l, i) => (
+                  <div
+                    key={i}
+                    className={clsx("flex items-baseline justify-between gap-3 px-5 text-[13px]", l.indent ? "py-0.5 pl-9 pr-5 opacity-90" : "py-1 font-semibold")}
+                  >
+                    <span className="min-w-0 truncate">{l.name}</span>
+                    {l.price != null && <span className="tabular shrink-0 text-[12px] font-normal opacity-80">{l.price}</span>}
+                  </div>
+                ))}
+                {lines.length === 0 && <p className="px-5 py-2 text-[12px] opacity-60">Позиций нет</p>}
               </div>
-            ))}
-            {lines.length === 0 && !compact && <p className="px-5 py-2 text-[12px] opacity-60">Позиций нет</p>}
-          </div>
 
-          {/* Totals and, wrapped in a button, the buy block down to the barcode. */}
-          {onBuy ? (
-            <button type="button" onClick={onBuy} disabled={busy} aria-label={`Купить всё · ${sum}`} className="block w-full text-left transition-transform duration-200 motion-reduce:transition-none hover:opacity-95 active:scale-[0.99] disabled:cursor-default">
-              {totals}
-            </button>
-          ) : (
-            totals
+              {/* Totals and, wrapped in a button, the buy block down to the barcode. */}
+              {onBuy ? (
+                <button type="button" onClick={onBuy} disabled={busy} aria-label={`Купить всё · ${sum}`} className="block w-full text-left transition-transform duration-200 motion-reduce:transition-none hover:opacity-95 active:scale-[0.99] disabled:cursor-default">
+                  {totals}
+                </button>
+              ) : (
+                totals
+              )}
+            </>
           )}
         </div>
 

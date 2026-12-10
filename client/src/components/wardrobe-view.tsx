@@ -24,7 +24,7 @@ import { useWardrobeView, ViewSwitch, WardrobeList, type WardrobeView } from "./
 import { FollowButton } from "./sections";
 import { useSession } from "./session";
 import { useToast } from "./toast";
-import { Button, ButtonLink, Chip, EmptyState, ErrorState, IconMore, IconPlus, IconSettings, IconShare, IconX, Modal, Skeleton, Spinner } from "./ui";
+import { Button, ButtonLink, Chip, EmptyState, ErrorState, IconMore, IconPlus, IconSettings, IconShare, IconX, Modal, SheetHandle, Skeleton, Spinner, useSheetDrag } from "./ui";
 import { Select } from "./select";
 
 export interface WardrobeData {
@@ -302,14 +302,14 @@ export function WardrobeView({ username, initial }: { username: string; initial?
             </button>
           </div>
           <div className="min-w-0">
-            {/* The photo left of the name on phones too, as on a computer. */}
+            {/* The photo left of the name on phones too, as on a computer. Without the story ring: bigger and plain. */}
             <div className="flex items-center gap-3 md:gap-4">
               <span className="shrink-0">
                 {s.avatar ? (
-                  <Avatar username={s.username} avatar={s.avatar} ring className="size-12 md:size-20" />
+                  <Avatar username={s.username} avatar={s.avatar} className="size-[72px] md:size-[120px]" />
                 ) : (
                   // No photo: a personal seal, the nickname's first letter pressed in cinnabar.
-                  <span aria-hidden className="grid size-12 shrink-0 -rotate-3 place-items-center rounded-xl border-2 border-[#f4efe6]/30 bg-shu text-2xl font-bold uppercase text-[#f4efe6] shadow-[0_6px_16px_-6px_rgb(0_0_0/0.5)] md:size-16 md:text-4xl">
+                  <span aria-hidden className="grid size-[72px] shrink-0 -rotate-3 place-items-center rounded-xl border-2 border-[#f4efe6]/30 bg-shu text-3xl font-bold uppercase text-[#f4efe6] shadow-[0_6px_16px_-6px_rgb(0_0_0/0.5)] md:size-[120px] md:text-6xl">
                     {s.username.slice(0, 1)}
                   </span>
                 )}
@@ -359,8 +359,6 @@ export function WardrobeView({ username, initial }: { username: string; initial?
             ) : (
               s.bio && <p className="mt-4 max-w-xl [overflow-wrap:anywhere] text-[17px] leading-relaxed text-ink">{s.bio}</p>
             )}
-            {/* How buying here goes, for a visitor: the one rule that holds for every item. */}
-            {!owner && <p className="mt-3 text-sm text-ink-2">Оплата при получении · способ получения указан у каждой вещи</p>}
           </div>
           <div className="flex flex-col gap-4 max-md:[&>*]:w-full">
             {!owner && me?.username !== s.username && (
@@ -487,8 +485,10 @@ export function WardrobeView({ username, initial }: { username: string; initial?
 }
 
 /** The mobile sections sheet, like the main catalog's filters drawer: only the sections this wardrobe has things
-    in (plus the chosen one), each with its count. A choice lands at once; «Сбросить» is back to «Все». */
+    in (plus the chosen one), each with its count. A choice lands at once; «Сбросить» is back to «Все».
+    Разделы гардероба: телефонная шторка с тянущейся физикой (свайп вниз закрывает со скоростью пальца). */
 function SectionSheet({ open, onClose, value, onChange, counts }: { open: boolean; onClose: () => void; value: string; onChange: (key: string) => void; counts?: WardrobeData["counts"] }) {
+  const { panel, grab } = useSheetDrag(onClose);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -503,13 +503,14 @@ function SectionSheet({ open, onClose, value, onChange, counts }: { open: boolea
   if (!open) return null;
   const options = FILTERS.filter(([key]) => key === "all" || key === value || (counts?.[key] ?? 0) > 0);
   return (
-    <div className="fade-in fixed inset-0 z-[60] flex items-end bg-black/40 md:hidden" onMouseDown={onClose}>
-      <div role="dialog" aria-modal="true" aria-label="Разделы гардероба" onMouseDown={(e) => e.stopPropagation()} className="sheet-up w-full rounded-t-3xl bg-surface pb-[calc(1rem+env(safe-area-inset-bottom))]">
-        <div className="flex items-center justify-between border-b border-line px-5 pb-3 pt-4">
-          <h2 className="text-lg font-semibold">Разделы</h2>
-          <button type="button" aria-label="Закрыть" onClick={onClose} className="-mr-2 rounded-full p-2 hover:bg-ink/5">
-            <IconX />
-          </button>
+    <div className="fade-in fixed inset-0 z-[60] flex items-end md:hidden" onMouseDown={onClose}>
+      <div aria-hidden className="pointer-events-none absolute inset-0 bg-black/40 transition-opacity duration-300 ease-out" style={{ opacity: "calc(1 - var(--veil, 0) * 0.6)" }} />
+      <div ref={panel} role="dialog" aria-modal="true" aria-label="Разделы гардероба" onMouseDown={(e) => e.stopPropagation()} className="sheet-up relative w-full rounded-t-3xl bg-surface pb-[calc(1rem+env(safe-area-inset-bottom))]">
+        <div {...grab} className="touch-none px-5 pt-4">
+          <SheetHandle />
+          <div className="flex items-center justify-between pb-3">
+            <h2 className="text-lg font-semibold">Разделы</h2>
+          </div>
         </div>
         <div className="grid grid-cols-2 gap-2 px-5 py-4">
           {options.map(([key, label]) => {

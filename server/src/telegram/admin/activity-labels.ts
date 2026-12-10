@@ -99,6 +99,79 @@ export const LOG_GROUPS = {
 export type LogGroup = keyof typeof LOG_GROUPS;
 export const groupOf = (code: string): LogGroup => (Object.entries(LOG_GROUPS).find(([, g]) => g.match(code))?.[0] as LogGroup | undefined) ?? 'audience';
 
+/**
+ * Действия внутри каждой группы — для точечной настройки уведомлений (notify.actions):
+ * код, человекочитаемая метка и эмодзи строки журнала. Восстанавливается из группы логически,
+ * по тем же шаблонам, что в match().
+ */
+export const GROUP_ACTIONS: Record<LogGroup, Array<{ code: string; label: string }>> = {
+  listings: [
+    { code: 'listing_created', label: 'Создание вещи' },
+    { code: 'listing_edited', label: 'Правки вещи' },
+    { code: 'listing_published', label: 'Публикация' },
+    { code: 'listing_scheduled', label: 'Отложенная публикация' },
+    { code: 'listing_hidden', label: 'Снятие с продажи' },
+    { code: 'listing_bumped', label: 'Подъём в ленте' },
+    { code: 'listing_deleted', label: 'Удаление' },
+    { code: 'listing_reserved', label: 'Резерв' },
+    { code: 'look_created', label: 'Новый образ' },
+    { code: 'look_updated', label: 'Правка образа' },
+    { code: 'look_deleted', label: 'Удаление образа' },
+    { code: 'import_toggled', label: 'Импорт вкл/выкл' },
+  ],
+  prices: [
+    { code: 'price_changed', label: 'Смена цены' },
+    { code: 'likers_offer', label: 'Скидка добавившим в ♥' },
+  ],
+  sales: [
+    { code: 'listing_sold', label: 'Вещь продана' },
+    ...['CREATED', 'PENDING_SELLER', 'ACCEPTED', 'DECLINED', 'COUNTER_OFFERED', 'WAITING_PAYMENT', 'WAITING_HANDOVER', 'HANDED_OVER', 'IN_TRANSIT', 'RECEIVED', 'COMPLETED', 'CANCELLED', 'DISPUTED'].map((s) => ({
+      code: `deal_${s.toLowerCase()}`,
+      label: `Сделка: ${s.charAt(0) + s.slice(1).toLowerCase().replace('_', ' ')}`,
+    })),
+  ],
+  offers: [
+    { code: 'offer_countered', label: 'Встречная цена' },
+    { code: 'offer_accepted', label: 'Предложение принято' },
+    { code: 'offer_declined', label: 'Предложение отклонено' },
+    { code: 'bid_placed', label: 'Ставка в аукционе' },
+    { code: 'autobid_set', label: 'Автоставка включена' },
+    { code: 'autobid_removed', label: 'Автоставка снята' },
+    { code: 'auction_cancelled', label: 'Аукцион отменён' },
+  ],
+  audience: [
+    { code: 'favorited', label: 'Добавили в избранное' },
+    { code: 'unfavorited', label: 'Убрали из избранного' },
+    { code: 'cart_added', label: 'Добавили в корзину' },
+    { code: 'cart_removed', label: 'Убрали из корзины' },
+    { code: 'followed', label: 'Новый подписчик' },
+    { code: 'unfollowed', label: 'Отписка' },
+    { code: 'collection_changed', label: 'Смена подборки' },
+    { code: 'review_created', label: 'Новый отзыв' },
+    { code: 'review_updated', label: 'Отзыв изменён' },
+    { code: 'review_reply', label: 'Ответ на отзыв' },
+    { code: 'message_edited', label: 'Сообщение изменено' },
+    { code: 'message_deleted', label: 'Сообщение удалено' },
+    { code: 'message_pinned', label: 'Сообщение закреплено' },
+    { code: 'reaction_added', label: 'Реакция' },
+    { code: 'assistant_asked', label: 'Вопрос ассистенту' },
+  ],
+  account: [
+    { code: 'profile_edited', label: 'Правка профиля' },
+    { code: 'brand_applied', label: 'Заявка бренда' },
+    { code: 'report_filed', label: 'Жалоба на вещь/юзера' },
+    { code: 'complaint_created', label: 'Обращение' },
+    { code: 'journal_submitted', label: 'Статья подана' },
+    { code: 'journal_article_edited', label: 'Статья правится' },
+    { code: 'user_registered', label: 'Регистрация' },
+    { code: 'brand_registered', label: 'Регистрация бренда' },
+    { code: 'suggestion_sent', label: 'Предложение improvement' },
+  ],
+};
+
+/** Действия группы (для экрана точечной настройки уведомлений). */
+export const groupActions = (g: LogGroup) => GROUP_ACTIONS[g] ?? [];
+
 export interface LogRow {
   at: string | Date;
   action: string;

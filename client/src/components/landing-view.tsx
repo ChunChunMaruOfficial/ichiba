@@ -131,7 +131,9 @@ export async function LandingPage({ root, params }: { root: Root; params: Params
       ) : (
         <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">{d.name}</h1>
       )}
-      <p className={clsx("max-w-[70ch] text-[15px] leading-relaxed text-ink-2", account ? "mt-6" : "mt-3")}>{d.intro.join(" ")}</p>
+      {/* Числовой абзац под заголовком — только для SEO без живого бренда: у брендовой страницы числа говорят
+          сами вещи и разделы, текст их лишь дублирует. В description мета-тегах всё остаётся. */}
+      {!account && <p className="max-w-[70ch] text-[15px] leading-relaxed text-ink-2 mt-3">{d.intro.join(" ")}</p>}
 
       {d.links.length > 0 && (
         <div className="mt-5 flex flex-col gap-3">

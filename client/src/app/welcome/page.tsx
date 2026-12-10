@@ -20,8 +20,18 @@ const DECK = 20;
 const MIN_TO_FINISH = 10;
 
 type Who = "buyer" | "brand";
-type Step = "who" | "swipe" | "sizes" | "body" | "brand" | "next";
-const PATH: Record<Who, Step[]> = { buyer: ["who", "swipe", "sizes", "body"], brand: ["who", "brand", "next"] };
+type Step = "who" | "found" | "swipe" | "sizes" | "body" | "brand" | "next";
+const PATH: Record<Who, Step[]> = { buyer: ["who", "found", "swipe", "sizes", "body"], brand: ["who", "found", "brand", "next"] };
+
+/** Откуда вы о нас: шесть вариантов, ключи уходят в User.foundVia (server admin + TG-бот считают их). */
+const FOUND_VIA = [
+  ["SOCIAL", "Соцсети", "Instagram, TikTok, Telegram"],
+  ["SEARCH", "Поиск", "Google, Яндекс"],
+  ["FRIENDS", "Друзья", "Посоветовали знакомые"],
+  ["MARKET", "Маркетплейсы", "Куфар, Wildberries, Ozon"],
+  ["STREET", "Улица и события", "Наклейка, ярмарка, поп-ап"],
+  ["OTHER", "Другое", "Удивитесь, но бывает"],
+] as const;
 
 /** The body measurements, each on its own wheel; «—» leaves one out. */
 const WHEELS: Array<{ key: keyof BodyMeasurements; label: string; hint: string; from: number; to: number; step?: number }> = [
@@ -60,6 +70,7 @@ function Welcome({ me }: { me: Me }) {
   const [city, setCity] = useState(me.city ?? "");
   const [body, setBody] = useState<Record<string, string>>({});
   const [bio, setBio] = useState(me.bio ?? "");
+  const [foundVia, setFoundVia] = useState<string>("");
   const [busy, setBusy] = useState(false);
 
   const path = PATH[who];
@@ -79,6 +90,7 @@ function Welcome({ me }: { me: Me }) {
         ...(who === "buyer" && (preferred.clothing?.length || preferred.shoes?.length || preferred.jeans?.length) ? { sizes: preferred } : {}),
         ...(Object.keys(bodyMeasurements).length ? { bodyMeasurements } : {}),
         ...(who === "brand" && bio.trim() ? { bio: bio.trim() } : {}),
+        ...(foundVia ? { foundVia } : {}),
       },
     }).catch(() => {});
     await refresh();
@@ -88,6 +100,7 @@ function Welcome({ me }: { me: Me }) {
 
   const title: Record<Step, [string, string]> = {
     who: ["Добро пожаловать на ichiba", "Пара вопросов — и площадка подстроится под вас. Всё можно пропустить."],
+    found: ["Где вы нас нашли?", "Одно нажатие — нам важно понимать, откуда приходят люди."],
     swipe: ["Что вам нравится?", "Вправо — нравится, влево — не моё. Соберём ленту «Для вас»."],
     sizes: ["Ваш размер и город", "Подскажем, что подойдёт, и покажем вещи рядом. Необязательно."],
     body: ["Ваши мерки", "Крутите барабаны — по меркам подберём вещи точнее размера на бирке и пошьём по фигуре. Необязательно."],
@@ -143,6 +156,39 @@ function Welcome({ me }: { me: Me }) {
                   </span>
                 </button>
               ))}
+            </div>
+          )}
+
+          {step === "found" && (
+            <div className="flex flex-col gap-3">
+              {FOUND_VIA.map(([key, name, hint]) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={foundVia === key}
+                  onClick={() => {
+                    setFoundVia(key);
+                    setStep(path[at + 1] ?? step);
+                  }}
+                  className={clsx(
+                    "flex items-start gap-4 rounded-[22px] p-5 text-left transition-[box-shadow,transform] hover:-translate-y-0.5",
+                    foundVia === key
+                      ? "bg-paper shadow-[inset_0_0_0_1.5px_var(--shu),var(--shadow-paper)]"
+                      : "bg-paper shadow-[inset_0_0_0_1px_var(--line-strong)] hover:shadow-[inset_0_0_0_1.5px_var(--indigo),var(--shadow-paper)]",
+                  )}
+                >
+                  <span className="grid size-11 shrink-0 place-items-center rounded-full bg-shu/10 font-brush text-xl text-shu">
+                    {{ SOCIAL: "社", SEARCH: "索", FRIENDS: "友", MARKET: "市", STREET: "街", OTHER: "他" }[key] ?? "?"}
+                  </span>
+                  <span>
+                    <span className="block text-lg font-bold">{name}</span>
+                    <span className="mt-0.5 block text-sm text-ink-2">{hint}</span>
+                  </span>
+                </button>
+              ))}
+              <Button size="lg" block className="mt-2" onClick={() => setStep(path[at + 1] ?? step)}>
+                Дальше
+              </Button>
             </div>
           )}
 

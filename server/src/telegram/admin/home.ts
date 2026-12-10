@@ -90,10 +90,24 @@ export const homeRoutes: Routes = {
       [btn('📦 Объявления', 'listings'), btn('👥 Пользователи', 'users')],
       [btn(`🏮 Бренды${count(brands?.items.length ?? 0)}`, 'brands'), btn(`📰 Статьи${count(journal?.pending ?? 0)}`, 'articles')],
       [btn('📜 Журнал', 'log'), btn('📥 Импорты', 'imports')],
-      [btn('🗄 База данных', 'db'), btn('🔔 Уведомления', 'notify')],
-      [...site('🌐 Админка на сайте', '/admin'), btn('🔒 Выйти', 'lock')],
+      [btn('🗂 Откуда узнали', 'foundvia'), btn('🔔 Уведомления', 'notify')],
+      [btn('🗄 База данных', 'db'), btn('🔒 Выйти', 'lock')],
+      [...site('🌐 Админка на сайте', '/admin')],
     ];
     return screen(text.join('\n'), rows);
+  },
+
+  /** «Где вы нас нашли?»: ответы нового шага онбординга, теми же полосами, что и остальные breakdown'ы. */
+  async foundvia({ api }) {
+    const data = await api<{ total: number; items: Array<{ key: string; label: string; count: number }> }>('GET', '/admin/found-via').catch(() => null);
+    if (!data) return screen('Не удалось загрузить сводку', [[btn('🔄 Ещё раз', 'foundvia'), btn('🏠 Меню', 'home')]]);
+    const text = [
+      '🗂 <b>Откуда вы нас нашли?</b>',
+      data.total ? `<i>Ответили: ${num(data.total)}</i>` : '<i>Пока никто не ответил</i>',
+      '',
+      data.items.length ? breakdown(Object.fromEntries(data.items.map((i) => [i.label, i.count])), {}) : '<i>нет данных</i>',
+    ];
+    return screen(text.join('\n'), [[btn('🔄 Обновить', 'foundvia'), btn('🏠 Меню', 'home')]]);
   },
 
   async overview({ api }) {

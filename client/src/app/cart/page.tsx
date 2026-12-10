@@ -234,7 +234,7 @@ function Cart({ me }: { me: Me | null }) {
     );
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 py-6 pb-32 md:px-6 md:py-10 lg:pb-16">
+    <div className="mx-auto max-w-[1440px] px-4 py-6 md:px-6 md:py-10">
       <TitleWithKanji kanji="買物籠">
         <h1 className="rise text-3xl font-bold tracking-tight md:text-4xl">
           Корзина{data && data.count > 0 && <span className="ml-2 text-xl font-normal text-muted">· {itemsLabel(data.count)}</span>}
@@ -335,9 +335,10 @@ function Cart({ me }: { me: Me | null }) {
         </div>
       )}
 
-      {/* Phones: the receipt parks above the bottom nav; the checkout itself opens in the page. */}
+      {/* Phones: the receipt rides at the bottom of the viewport while the page scrolls and parks itself
+          (sticky) right above the footer instead of covering it. */}
       {buyable.length > 0 && !checkout && (
-        <div className="fixed inset-x-6 bottom-[calc(76px+env(safe-area-inset-bottom))] z-40 mx-auto max-w-sm lg:hidden">
+        <div className="sticky bottom-[calc(76px+env(safe-area-inset-bottom))] z-40 mx-auto mt-6 -mb-2 max-w-sm lg:hidden">
           <Receipt compact lines={[]} sum={grandLabel} note={itemsLabel(totalCount)} onBuy={buy} />
         </div>
       )}

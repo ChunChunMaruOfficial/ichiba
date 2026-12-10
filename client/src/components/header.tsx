@@ -387,46 +387,111 @@ export function Header() {
     return () => ro.disconnect();
   }, []);
 
-  // Tucks away while scrolling down, comes back when scrolling up. Movement is summed per direction, so finger
-  // jitter and momentum ticks don't flip it back and forth; the iOS rubber band past either end is ignored.
-  // Open menus inside keep it shown.
+  // Continuous chrome physics (as mobile browsers do with their bars): scroll deltas accumulate into a 0…1
+  // progress stored on <html> (--chrome-shift). While the page scrolls, the header slides proportionally with NO
+  // transition — the bars literally follow the finger (momentum included); on release (wheel, momentum end) a
+  // short decision animation settles them away or back, timed by the swipe's own speed. Finger jitter sums out;
+  // the iOS rubber band past either end is ignored. Menus inside keep the header shown.
   useEffect(() => {
+    const headerEl = header.current;
+    if (!headerEl) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const H = headerEl.offsetHeight || 57;
     let last = window.scrollY;
-    let travel = 0;
+    let travel = 0;                 // accumulated px toward hiding (+: down/hide, -: up/show)
+    let shownTravel = 0;            // progress opposite way while hidden, for symmetric reveal
+    let settle = 0;                 // the release animation's timer
     let frame = 0;
-    const onScroll = () => {
+    const root = document.documentElement;
+
+    /** Пишет прогресс в переменные: хедер уезжает на shift·H, таб-бар приходит на shift·navH. */
+    const paint = (shift: number) => {
+      root.style.setProperty("--chrome-shift", shift.toFixed(3));
+    };
+    /** Диccrete доля скрытия 0…1 из аккумулятора поездки. */
+    const prog = () => Math.min(1, Math.max(0, (travel - shownTravel) / H));
+
+    /** Доводка после остановки скролла: скрыть или показать, с длительностью от остатка пути. */
+    const settleTo = (hide: boolean) => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const y = window.scrollY;
-        const max = document.documentElement.scrollHeight - window.innerHeight;
-        const dy = y - last;
-        last = y;
-        const el = header.current;
-        if (y < 80 || (el && el.contains(document.activeElement) && document.activeElement !== document.body)) {
-          travel = 0;
-          setHidden(false);
-          setAtEnd(false);
-          return;
+      const shift = hide ? 1 : 0;
+      const rest = Math.abs(shift - prog()) * H;
+      if (rest < 2 || reduce) {
+        paint(shift);
+        setHidden(hide);
+        return;
+      }
+      // Чем быстрее последний скролл, тем короче доводка (в пределах 120–260 мс).
+      const dur = Math.round(Math.min(260, Math.max(120, rest / 0.55)));
+      const el = headerEl;
+      el.style.transition = `transform ${dur}ms cubic-bezier(0.25, 0.6, 0.3, 1)`;
+      root.style.setProperty("--settle-ms", `${dur}ms`);
+      root.classList.add("chrome-settling");
+      const from = prog();
+      const t0 = performance.now();
+      const step = (now: number) => {
+        const k = Math.min(1, (now - t0) / dur);
+        // easeOutQuad — плавный заезд без рывка скорости на стыке с жестом.
+        const e = 1 - (1 - k) * (1 - k);
+        paint(from + (shift - from) * e);
+        if (k < 1) {
+          frame = requestAnimationFrame(step);
+        } else {
+          el.style.transition = "";
+          root.classList.remove("chrome-settling");
+          setHidden(hide);
+          paint(hide ? 1 : 0);
         }
-        if (y < 0) return; // rubber band at the top
-        // The very end: the tab bar comes back, so the footer stands right on it; the header stays away (the reader is
-        // at the bottom of the page, nothing up there is wanted), and the rubber band past the end is ignored.
-        if (y >= max - 2) {
-          travel = 0;
-          setAtEnd(true);
-          if (dy > 0) setHidden(true);
-          return;
-        }
+      };
+      frame = requestAnimationFrame(step);
+    };
+
+    const onScroll = () => {
+      const y = window.scrollY;
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const dy = y - last;
+      last = y;
+      const el = headerEl;
+      if (y < 80 || (el && el.contains(document.activeElement) && document.activeElement !== document.body)) {
+        travel = 0;
+        shownTravel = 0;
+        paint(0);
+        setHidden(false);
         setAtEnd(false);
-        travel = Math.sign(dy) === Math.sign(travel) ? travel + dy : dy;
-        if (travel > 24) setHidden(true);
-        else if (travel < -32) setHidden(false);
-      });
+        return;
+      }
+      if (y < 0) return; // rubber band at the top
+      if (y >= max - 2) {
+        travel = 0;
+        shownTravel = 0;
+        setAtEnd(true);
+        paint(1);
+        setHidden(true);
+        return;
+      }
+      setAtEnd(false);
+      // Накопление со сменой направления: микродрожь пальца не дёргает бары.
+      if (Math.sign(dy) === Math.sign(travel) || travel === 0) travel += dy;
+      else travel = dy;
+      // Ограничиваем и рисуем немедленно (без transition — след пальцу).
+      travel = Math.min(H * 1.2, Math.max(-(H * 1.4), travel));
+      paint(prog());
+      setHidden(prog() > 0.55);
+      // Конец жеста/инерции = пауза в скролл-событиях: тогда и решаем, докуда дожать барами.
+      clearTimeout(settle);
+      settle = setTimeout(() => {
+        if (prog() > 0.5) settleTo(true);
+        else settleTo(false);
+        travel = 0;
+        shownTravel = 0;
+      }, 140) as unknown as number;
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       window.removeEventListener("scroll", onScroll);
       cancelAnimationFrame(frame);
+      clearTimeout(settle);
+      root.classList.remove("chrome-settling");
     };
   }, []);
   // Route change: show it again.
@@ -448,9 +513,9 @@ export function Header() {
   return (
     <header
       ref={header}
+      style={{ transform: "translateY(calc(var(--chrome-shift, 0) * -100%))" }}
       className={clsx(
-        "bg-washi sticky top-0 z-40 border-b border-line will-change-transform transition-transform duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none",
-        hidden && "-translate-y-full",
+        "bg-washi sticky top-0 z-40 border-b border-line will-change-transform motion-reduce:!translate-y-0",
         // A conversation on a phone or tablet is full screen, like a messenger: its own header has the way back.
         isThread(pathname) && "max-lg:hidden",
         adminArea && "hidden",
@@ -586,8 +651,6 @@ export function BottomNav() {
   const pathname = usePathname();
   const { me } = useSession();
   const telegram = useTelegramShop();
-  // On «Вторичка» (and its wardrobes) the second tab is the way back to the brands.
-  const resaleZone = pathname.startsWith("/resale") || pathname.startsWith("/wardrobes");
   if (focusedFlow(pathname)) return null;
 
   // «Главная» tapped again on the feed itself (a chip may be on, a search may not): the feed glides to its top and
@@ -628,9 +691,9 @@ export function BottomNav() {
         {item("/wardrobe", "Гардероб", IconHanger)}
       </> : <>
       {item("/", "Главная", IconHome)}
-      {/* The second-hand market has its own page; the home page is the brands' showcase. On «Вторичка» the same tab
-          turns into the way back to the brands. */}
-      {resaleZone ? item("/", "Бренды", IconTag) : item("/resale", "Вторичка", IconTag)}
+      {/* Вторая вкладка всегда «Вторичка»: подмена её на «Бренды» на этой странице путает на телефоне —
+          пункт меняется под пальцем. ПК не затронут: эта навигация существует только на телефоне. */}
+      {item("/resale", "Вторичка", IconTag)}
       </>}
       <Link href="/sell" rel="nofollow" aria-label="Продать вещь" className="flex min-w-0 flex-1 basis-0 items-center justify-center py-1.5 text-ink">
         <span className="grid h-11 w-14 place-items-center rounded-full bg-accent text-accent-ink shadow-[0_4px_12px_-4px_rgb(28_26_23/0.5)] transition-transform active:scale-95">
