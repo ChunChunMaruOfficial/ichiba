@@ -1710,13 +1710,14 @@ html[data-immersive] [data-chrome="main"] {
 }
 /* Textarea: подпись стоит на первой строке (тот же translateY, другой топ) — textarea-override больше не нужен. */
 .floating-field:has(> textarea.floating-control) > .floating-caption { top: 1.95rem; }
-/* Textarea override: :has-правило выше по специфичности (0,3,1) перебивало floated top:0 (0,2,1) — в textarea
-   подпись не поднималась на границу при фокусе. Объявляем floated-состояние с приоритетом явно. */
+/* Float на границу — ЕДИНОЕ правило для инпутов и textarea (специфичность 0,3,1 — не ниже :has-override):
+   подпись поднимается на верхнюю границу и режет её фоном бумаги страницы. Инпут не двигался,
+   потому что top уехал в textarea-частный блок. Здесь держим всё вместе. */
+.floating-control:is(:focus, :not(:placeholder-shown), :autofill) + .floating-caption,
 .floating-field:has(> textarea.floating-control) > .floating-control:is(:focus, :not(:placeholder-shown), :autofill) + .floating-caption {
   top: 0;
   transform: translateY(-50%);
-}
-.floating-control:is(:focus, :not(:placeholder-shown), :autofill) + .floating-caption {
+  font-size: .75rem;
   background: var(--paper);
 }
 .floating-control:focus + .floating-caption { color: var(--accent); }
