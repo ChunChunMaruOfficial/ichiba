@@ -25,11 +25,10 @@ const isItemPage = (path: string, id: string) => ITEM.exec(path)?.[1] === id;
 const DURATION = 300;
 const SETTLE = 200;
 const FADE_OUT = 120;
-/** Полёт линейный: одна постоянная скорость от тапа до посадки (перенацеливания не меняют её). */
-const EASE = "linear";
-/** Первичный «отрыв» от карточки: короткий ровный разгон с ростом — дальше полёт подхватывает без паузы. */
-const TAKEOFF = 1.045;
-const TAKEOFF_MS = 210;
+/** Красивая кривая прошлого варианта (ускорение-доводка); стыки этапов согласованы по скорости. */
+const EASE = "cubic-bezier(0.33, 0, 0.2, 1)";
+const LIFT = 1.035;
+const TAKEOFF_MS = 170;
 const SHADOW = "0 18px 40px rgb(0 0 0 / 0.18)";
 
 type Box = { left: number; top: number; width: number; height: number };
@@ -143,12 +142,12 @@ function lift(id: string, dir: "open" | "back", source: HTMLImageElement) {
   source.style.visibility = "hidden";
   // The next page's text waits for the photo to get going (<Main> and the item page read this for their fade).
   document.documentElement.dataset.photoFlight = dir;
-  // Отрыв с первого кадра: ровный (linear) рост с тенью; скорость этого шага становится скоростью всего полёта.
+  // Отрыв как раньше: короткое приподнятие с тенью на красивой кривой — сам Glide из прошлого варианта.
   const at = {
-    left: from.left - (from.width * (TAKEOFF - 1)) / 2,
-    top: from.top - (from.height * (TAKEOFF - 1)) / 2,
-    width: from.width * TAKEOFF,
-    height: from.height * TAKEOFF,
+    left: from.left - (from.width * (LIFT - 1)) / 2,
+    top: from.top - (from.height * (LIFT - 1)) / 2,
+    width: from.width * LIFT,
+    height: from.height * LIFT,
   };
   const speed = dist_(from, at) / TAKEOFF_MS;
   layer.animate(
@@ -178,6 +177,7 @@ function land() {
   for (const a of flight.pageFade) a.cancel();
   unlockScroll();
   delete document.documentElement.dataset.photoFlight;
+  document.documentElement.removeAttribute("data-flight-landed");
   flight = null;
 }
 
@@ -227,7 +227,7 @@ function unlockScroll() {
 }
 
 /** Glides the layer onto `target`; then hands over to it, or waits on the loading shell for the real photo.
-    Длительность шага = путь / текущая скорость полёта: перенацеливание не меняет темпа движения. */
+    Прошлый вариант: одна гладкая кривая на весь перелёт (DURATION), и только мелкие домотки быстрее. */
 function glide(target: HTMLElement, forcedDuration?: number) {
   const f = flight;
   if (!f) return;
@@ -250,14 +250,10 @@ function glide(target: HTMLElement, forcedDuration?: number) {
     running.onfinish = next;
     return;
   }
-  const distance = Math.max(1, dist_(f.at, to));
-  const duration = forcedDuration ?? Math.round(Math.min(700, Math.max(160, distance / Math.max(f.speed, 0.25))));
-  const leg = move(f, to, radiusOf(target), duration);
-  // Скорость следующего шага наследуется от этого (путь/время): полёт остаётся одной скоростью.
-  leg.ready.then(() => {
-    if (flight === f) f.speed = distance / duration;
-  });
-  leg.onfinish = next;
+  const distance = dist_(f.at, to);
+  // Большой перелёт — прежняя длительность с полной кривой; короткая домотка после шелла — быстрее.
+  const duration = forcedDuration ?? (distance > 140 ? DURATION : SETTLE);
+  move(f, to, radiusOf(target), duration).onfinish = next;
 }
 
 /** On the shell's frame until the item page is in; then onto its gallery photo (a short glide if it sits apart). */
@@ -310,6 +306,8 @@ function settle(target: HTMLImageElement) {
       if (flight === f) land();
     };
   };
+  // Фон-блюр кадра проявляется ровно на посадке: сигнал шёллу через атрибут на <html>.
+  document.documentElement.setAttribute("data-flight-landed", "");
   const page = target.closest<HTMLElement>(".flight-in");
   const fades = (page?.getAnimations({ subtree: true }) ?? []).filter((a) => {
     const el = (a.effect as KeyframeEffect | null)?.target;

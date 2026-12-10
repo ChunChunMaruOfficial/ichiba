@@ -252,7 +252,8 @@ export function NotifyEmailSection({ me, Section }: { me: Me; Section: React.Com
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 error={errors.email}
-                placeholder={loginEmail ? "или другая почта: shop@example.com" : "shop@example.com"}
+                caption={loginEmail ? "Другая почта для уведомлений" : "Почта для уведомлений"}
+                placeholder="shop@example.com"
               />
               {errors.email && <p className="mt-1.5 text-sm text-danger">{errors.email}</p>}
             </div>

@@ -387,63 +387,75 @@ export function Header() {
     return () => ro.disconnect();
   }, []);
 
-  // Continuous chrome physics (as mobile browsers do with their bars): scroll deltas accumulate into a 0…1
-  // progress stored on <html> (--chrome-shift). While the page scrolls, the header slides proportionally with NO
-  // transition — the bars literally follow the finger (momentum included); on release (wheel, momentum end) a
-  // short decision animation settles them away or back, timed by the swipe's own speed. Finger jitter sums out;
-  // the iOS rubber band past either end is ignored. Menus inside keep the header shown.
+  // Bar physics, as mobile browsers do: while the finger is on the glass the bars follow the scroll ONE TO ONE
+  // (deltas accumulate; no transitions — the gesture itself is the animation). Whenever scrolling stops for a
+  // moment (finger up OR the momentum ran out), the bars SNAP to the nearer of exactly two resting points —
+  // fully shown or fully away — with a short spring. They never linger half-way: that lingering was the shake
+  // the screen recording caught. Direction reversals dampen; the iOS rubber band past either end is ignored.
   useEffect(() => {
     const headerEl = header.current;
     if (!headerEl) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const root = document.documentElement;
     const H = headerEl.offsetHeight || 57;
     let last = window.scrollY;
-    let travel = 0;                 // accumulated px toward hiding (+: down/hide, -: up/show)
-    let shownTravel = 0;            // progress opposite way while hidden, for symmetric reveal
-    let settle = 0;                 // the release animation's timer
-    let frame = 0;
-    const root = document.documentElement;
+    let travel = 0;        // accumulated px: + = toward hidden, - = toward shown
+    let painted = 0;       // what is on screen right now (0…1)
+    let settleTimer = 0;   // the "gesture/momentum ended" timer
+    let settleAnim = 0;    // the snapping animation's rAF
+    let settling = false;
 
-    /** Пишет прогресс в переменные: хедер уезжает на shift·H, таб-бар приходит на shift·navH. */
-    const paint = (shift: number) => {
-      root.style.setProperty("--chrome-shift", shift.toFixed(3));
+    const paint = (v: number) => {
+      painted = v;
+      root.style.setProperty("--chrome-shift", v.toFixed(3));
     };
-    /** Диccrete доля скрытия 0…1 из аккумулятора поездки. */
-    const prog = () => Math.min(1, Math.max(0, (travel - shownTravel) / H));
+    /** Направление последних ~120 мс скролла, для выбора цели доводки (по скорости, не по порогу позиции). */
+    let recent: Array<{ dy: number; t: number }> = [];
 
-    /** Доводка после остановки скролла: скрыть или показать, с длительностью от остатка пути. */
-    const settleTo = (hide: boolean) => {
-      cancelAnimationFrame(frame);
-      const shift = hide ? 1 : 0;
-      const rest = Math.abs(shift - prog()) * H;
-      if (rest < 2 || reduce) {
-        paint(shift);
-        setHidden(hide);
+    /** Snap к resting point. easeOutCubic с коротким раз-гоном: velocity continuity со скроллом. */
+    const snapTo = (target: 0 | 1, withVelocity = 0) => {
+      cancelAnimationFrame(settleAnim);
+      settling = true;
+      const rest = Math.abs(target - painted) * H;
+      if (rest < 1.5 || reduce) {
+        paint(target);
+        setHidden(target === 1);
+        root.classList.remove("chrome-settling");
+        settling = false;
         return;
       }
-      // Чем быстрее последний скролл, тем короче доводка (в пределах 120–260 мс).
-      const dur = Math.round(Math.min(260, Math.max(120, rest / 0.55)));
-      const el = headerEl;
-      el.style.transition = `transform ${dur}ms cubic-bezier(0.25, 0.6, 0.3, 1)`;
+      // Время = остаток / скорость (px/ms): быстрый свайп — моментальный доезд, медленный — плавный.
+      const dur = Math.round(Math.min(320, Math.max(140, rest / Math.max(withVelocity, 0.45))));
       root.style.setProperty("--settle-ms", `${dur}ms`);
       root.classList.add("chrome-settling");
-      const from = prog();
+      const from = painted;
       const t0 = performance.now();
       const step = (now: number) => {
         const k = Math.min(1, (now - t0) / dur);
-        // easeOutQuad — плавный заезд без рывка скорости на стыке с жестом.
-        const e = 1 - (1 - k) * (1 - k);
-        paint(from + (shift - from) * e);
+        const e = 1 - Math.pow(1 - k, 3);
+        paint(from + (target - from) * e);
         if (k < 1) {
-          frame = requestAnimationFrame(step);
+          settleAnim = requestAnimationFrame(step);
         } else {
-          el.style.transition = "";
           root.classList.remove("chrome-settling");
-          setHidden(hide);
-          paint(hide ? 1 : 0);
+          settling = false;
+          setHidden(target === 1);
+          paint(target);
         }
       };
-      frame = requestAnimationFrame(step);
+      settleAnim = requestAnimationFrame(step);
+    };
+
+    const decide = () => {
+      // Куда snap: если жест заканчивается движением вверх (revealing) — показать; вниз или стоим глубоко — скрыть.
+      const now = performance.now();
+      recent = recent.filter((r) => now - r.t < 120);
+      const vel = recent.reduce((s, r) => s + r.dy, 0) / 120; // px/ms, + вниз
+      const depth = painted;
+      if (vel < -0.25) snapTo(0, Math.abs(vel));        // тянем вверх — показать
+      else if (vel > 0.25 || depth > 0.6) snapTo(1, Math.max(0.45, Math.abs(vel))); // вниз или уже глубоко
+      else snapTo(0, Math.abs(vel));                    // остановился недалеко от верха — показать
+      travel = 0;
     };
 
     const onScroll = () => {
@@ -453,44 +465,49 @@ export function Header() {
       last = y;
       const el = headerEl;
       if (y < 80 || (el && el.contains(document.activeElement) && document.activeElement !== document.body)) {
+        clearTimeout(settleTimer);
         travel = 0;
-        shownTravel = 0;
-        paint(0);
+        recent = [];
+        snapTo(0);
         setHidden(false);
         setAtEnd(false);
         return;
       }
       if (y < 0) return; // rubber band at the top
       if (y >= max - 2) {
+        clearTimeout(settleTimer);
         travel = 0;
-        shownTravel = 0;
+        recent = [];
         setAtEnd(true);
-        paint(1);
+        snapTo(1);
         setHidden(true);
         return;
       }
       setAtEnd(false);
-      // Накопление со сменой направления: микродрожь пальца не дёргает бары.
-      if (Math.sign(dy) === Math.sign(travel) || travel === 0) travel += dy;
-      else travel = dy;
-      // Ограничиваем и рисуем немедленно (без transition — след пальцу).
-      travel = Math.min(H * 1.2, Math.max(-(H * 1.4), travel));
-      paint(prog());
-      setHidden(prog() > 0.55);
-      // Конец жеста/инерции = пауза в скролл-событиях: тогда и решаем, докуда дожать барами.
-      clearTimeout(settle);
-      settle = setTimeout(() => {
-        if (prog() > 0.5) settleTo(true);
-        else settleTo(false);
-        travel = 0;
-        shownTravel = 0;
-      }, 140) as unknown as number;
+      // Палец вернулся к стеклу (или инерция продолжилась): доводка отменяется, дальше — прямой фолловинг.
+      if (settling) {
+        cancelAnimationFrame(settleAnim);
+        root.classList.remove("chrome-settling");
+        settling = false;
+      }
+      // Аккумулятор siempre растёт от того, что на экране: после snap'а painted=0|1, travel резюмуется оттуда.
+      if (recent.length === 0) travel = painted * H * Math.sign(dy); // первый тик после паузы: старт из текущего положения
+      // Накопление: встречное движение сначала гасит накопленное, потом едет обратно (как системные бары).
+      travel = Math.sign(dy) === Math.sign(travel) || travel === 0 ? travel + dy : travel + dy;
+      travel = Math.min(H * 1.25, Math.max(-(H * 1.5), travel));
+      const target = Math.min(1, Math.max(0, travel / H));
+      paint(target);
+      recent.push({ dy, t: performance.now() });
+      while (recent.length > 30) recent.shift();
+      // Пауза скролла = жест/инерция кончились: snaps к ближайшему устойчивому состоянию.
+      clearTimeout(settleTimer);
+      settleTimer = setTimeout(decide, 130) as unknown as number;
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       window.removeEventListener("scroll", onScroll);
-      cancelAnimationFrame(frame);
-      clearTimeout(settle);
+      cancelAnimationFrame(settleAnim);
+      clearTimeout(settleTimer);
       root.classList.remove("chrome-settling");
     };
   }, []);
@@ -506,8 +523,9 @@ export function Header() {
     const root = document.documentElement;
     root.style.setProperty("--header-offset", hidden || adminArea ? "0px" : "var(--header-h)");
     // The phone tab bar tucks away together with the header (globals.css, html[data-chrome-away]), but is back at the
-    // very end of the page.
-    root.toggleAttribute("data-chrome-away", hidden && !atEnd);
+    // very end of the page. Прячем «насовсем» (visibility) только когда shift дошёл до 1 — по ходу жеста бар
+    // остаётся видимым и уезжает трансформом, а не исчезает скачком.
+    root.toggleAttribute("data-chrome-away", hidden && !atEnd && root.style.getPropertyValue("--chrome-shift") === "1");
   }, [hidden, atEnd, adminArea]);
 
   return (

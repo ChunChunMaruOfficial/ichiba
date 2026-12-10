@@ -304,9 +304,15 @@ h1, h2 {
 
 /* The item page after a card's photo flew in (photo-flight.tsx): the photo lands first, the text fades in after it
    (staggered: страницы premium-сервисов показывают кадр раньше текста); the gallery frame itself doesn't fade. */
-/* The loading shell's gallery backdrop (item/[id]/(view)/loading): comes in as the flying photo lands. */
+/* The loading shell's gallery backdrop (item/[id]/(view)/loading): проявляется ТОЛЬКО когда летающее фото
+   село в кадр (photo-flight ставит data-flight-landed на <html> в settle()). Раньше фиксированный delay
+   260ms показывал блюр до прибытия фото — читалось как «второе фото» за ещё летящим. */
 .shell-backdrop {
-  animation: fade-in 200ms 260ms ease-out both;
+  opacity: 0;
+  transition: opacity 200ms ease-out;
+}
+html[data-flight-landed] .shell-backdrop {
+  opacity: 1;
 }
 .flight-in > :not(.flight-keep),
 .flight-in > .flight-keep > :not(:first-child) {
@@ -386,9 +392,9 @@ html[data-chrome="bottom-nav"] {
 html.chrome-settling [data-chrome="bottom-nav"] {
   transition: transform var(--settle-ms, 220ms) cubic-bezier(0.25, 0.6, 0.3, 1);
 }
+/* Прячем «насовсем» только когда бар уже полностью за экраном (shift=1) — иначе он исчезает средь жеста. */
 html[data-chrome-away] [data-chrome="bottom-nav"] {
   visibility: hidden;
-  transition: visibility 0s linear 300ms;
 }
 /*
  * Keyboard (lib/keyboard.ts). While a field has focus on a touch screen, the bars fixed to the bottom step aside: on
@@ -1379,13 +1385,13 @@ html[data-immersive] [data-chrome="main"] {
   .wm-wave .wm-seal { animation: none; }
 }
 
-/* Bars that stick under the header (feed chips, search filters, wardrobe tabs). They follow the header with a
-   transform, not by animating `top`: that re-laid the page out on every frame and stuttered on phones. */
+/* Bars that stick under the header (feed chips, search filters, wardrobe tabs). Они едут СОГЛАСОВАННО с хедером:
+   единственный источник движения — --chrome-shift (пишет header.tsx и во время жеста), так что строка чипов
+   больше не «живёт своей жизнью» на 300-мс собственных transition (они рассогласовывали с барами). */
 .under-header {
   position: sticky;
   top: var(--header-h, 57px);
-  transform: translateY(calc(var(--header-offset, var(--header-h, 57px)) - var(--header-h, 57px)));
-  transition: transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transform: translateY(calc(var(--chrome-shift, 0) * var(--header-h, 57px) * -1));
   will-change: transform;
 }
 /*
@@ -1401,7 +1407,7 @@ html[data-immersive] [data-chrome="main"] {
   pointer-events: none;
   /* Lined up with the page's still fibres while the row is stuck (no attachment: fixed, see body::before): this
      layer then starts at the top of the screen, or a header's height above it once the row has slid up. */
-  background: url("/brand/washi-texture.svg") 0 calc(var(--header-h, 57px) - var(--header-offset, var(--header-h, 57px))) / 320px, var(--paper);
+  background: url("/brand/washi-texture.svg") 0 calc(var(--chrome-shift, 0) * var(--header-h, 57px)) / 320px, var(--paper);
 }
 .under-header-still::before {
   background-position: 0 0;
@@ -1428,11 +1434,9 @@ html[data-immersive] [data-chrome="main"] {
    header like every .under-header row — otherwise the hidden header would leave its empty band above the row. */
 .under-header-still {
   transform: none;
-  transition: none;
 }
 .under-header-still[data-stuck] {
-  transform: translateY(calc(var(--header-offset, var(--header-h, 57px)) - var(--header-h, 57px)));
-  transition: transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transform: translateY(calc(var(--chrome-shift, 0) * var(--header-h, 57px) * -1));
   will-change: transform;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1660,8 +1664,9 @@ html[data-immersive] [data-chrome="main"] {
 }
 
 /* Native placeholder state also covers prefilled, uncontrolled and cleared fields.
-   Telegram-style fields: подпись ВСЕГДА сидит на верхней границе (в разрыве рамки), не внутри поля;
-   placeholder/native label не плавают — это статичная подпись на бордере, как в ТГ. */
+   Плавающие поля как в Telegram (см. /123.mp4): подпись стоит ВНУТРИ поля, пока пусто и без фокуса,
+   при фокусе или вводе выплывает на верхнюю границу (в разрыв рамки) и остаётся там. Обратно
+   возвращается, только если поле снова пустое и без фокуса. */
 .floating-field {
   display: inline-grid;
   position: relative;
@@ -1669,45 +1674,54 @@ html[data-immersive] [data-chrome="main"] {
   min-width: 0;
   width: 100%;
   vertical-align: middle;
-  /* Подпись выступает над рамкой наполовину своей высоты — border "разрывается" её фоном (см. .floating-caption). */
-  margin-top: 0.5em;
 }
 .floating-field > .floating-control {
   width: 100%;
   min-width: 0;
-  padding-block: 0.62rem;
-}
-.floating-field > textarea.floating-control {
-  padding-block: 0.72rem;
+  padding-block: 1.15rem 0.45rem;
+  /* Прозрачный контрол: поле показывает фон родителя (страницы/карточки), как в ТГ. Никакого своего фона. */
+  background: transparent;
+}.floating-field > textarea.floating-control {
+  padding-block: 1.35rem 0.6rem;
   resize: vertical;
 }
+/* Caption: один якорь слева, всегда fit-content; вертикаль меняется только топом (transform постоянный) —
+   поэтому на blur нет прыжков ширины и «двойного хода». */
 .floating-caption {
   pointer-events: none;
   position: absolute;
-  /* Над верхней границей: центр подписи лежит на линии рамки; фон = фон поверхности, чтобы разорвать рамку. */
-  top: 0;
+  top: 50%;
   transform: translateY(-50%);
-  inset-inline: 0.95rem;
-  display: inline-flex;
-  max-width: calc(100% - 1.9rem);
+  left: 0.85rem;
+  right: auto;
+  max-width: calc(100% - 1.7rem);
   padding-inline: 0.3rem;
-  background: var(--surface);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font: 500 0.75rem/1.3 var(--font-spectral), serif;
+  font: 500 .9375rem/1.25 var(--font-spectral), serif;
   letter-spacing: normal;
   text-align: start;
   text-transform: none;
   color: var(--muted);
-  transition: color 160ms ease;
+  background: transparent;
+  transition: top 180ms cubic-bezier(0.2, 0.8, 0.2, 1), font-size 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    color 160ms ease, background-color 180ms ease;
 }
-/* Autofill подсвечивает фон контролa: подпись на рамке остаётся читаемой поверх. */
+/* Textarea: подпись стоит на первой строке (тот же translateY, другой топ) — textarea-override больше не нужен. */
+.floating-field:has(> textarea.floating-control) > .floating-caption { top: 1.95rem; }
+/* Float на границу: прорезаем рамку фоном страницы. Ширина и якорь не меняются — максимум топ/шрифт/фон. */
+.floating-control:is(:focus, :not(:placeholder-shown), :autofill) + .floating-caption {
+  top: 0;
+  font-size: .75rem;
+  background: var(--paper);
+}
 .floating-control:focus + .floating-caption { color: var(--accent); }
 .floating-control[aria-invalid="true"] + .floating-caption { color: var(--danger); }
-.floating-control::placeholder { opacity: 0; }
-/* Пример поверх подписи при фокусе (example) сохраняется: подсказка появляется в поле, подпись остаётся на рамке. */
-.floating-control[data-example]:focus::placeholder { opacity: 1; }
+/* Placeholder внутри поля не дублирует подпись: примеров «в поле» больше нет (в ТГ их тоже нет).
+   Placeholder виден только пока подпись стоит внутри (пустое поле без фокуса) — и это одна и та же строка. */
+.floating-control::placeholder { opacity: 0; transition: opacity 180ms ease; }
+.floating-field:has(> .floating-control:is(:focus, :not(:placeholder-shown))) > .floating-control::placeholder { opacity: 0 !important; }
 .field:has(.floating-control) > label { display: none; }
 .floating-field:has(> .tier-caption),
 .floating-field:has(> .price-caption) { width: auto; }

@@ -331,11 +331,12 @@ export function Field({ label, error, hint, required, children, htmlFor }: {
 
 /**
  * Phones and tablets get 16 px: iOS Safari zooms the whole page into any field set smaller than that as soon as it is
- * focused (the sign-in sheet blew up past the screen edges).
+ * focused (the sign-in sheet blew up past the screen edges). Фокус — как в Telegram: без свечения-кольца, просто
+ * рамка на оттенок заметнее и чуть жирнее (1.5px).
  */
 export const inputClass = (error?: string) =>
   clsx(
-    "h-11 w-full rounded-xl border bg-surface px-3.5 text-[15px] outline-none pointer-coarse:text-base transition-[border-color,box-shadow] placeholder:text-muted hover:border-ink-2 focus-visible:border-indigo focus-visible:ring-3 focus-visible:ring-indigo/20",
+    "h-11 w-full rounded-xl border bg-transparent px-3.5 text-[15px] outline-none pointer-coarse:text-base transition-[border-color,border-width] placeholder:text-muted hover:border-ink-2 focus-visible:border-ink focus-visible:border-[1.5px]",
     error ? "border-danger border-2" : "border-line-control",
   );
 

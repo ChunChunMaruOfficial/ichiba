@@ -154,17 +154,17 @@ export function Select({
         onClick={() => (open ? close() : show())}
         onKeyDown={onKey}
         className={clsx(
-          "group/select inline-flex items-center justify-between gap-2 text-left outline-none transition-[border-color,box-shadow,background-color] disabled:cursor-not-allowed disabled:opacity-50",
+          "group/select inline-flex items-center justify-between gap-2 text-left outline-none transition-[border-color,border-width] disabled:cursor-not-allowed disabled:opacity-50",
           variant === "field"
-            ? ["h-11 w-full rounded-xl border bg-surface px-3.5 text-[15px] hover:border-ink-2 focus-visible:border-indigo focus-visible:ring-3 focus-visible:ring-indigo/20", error ? "border-2 border-danger" : "border-line-control"]
+            ? ["h-11 w-full rounded-xl border bg-transparent px-3.5 text-[15px] hover:border-ink-2 focus-visible:border-ink focus-visible:border-[1.5px]", error ? "border-2 border-danger" : "border-line-control"]
             : variant === "pill"
             ? clsx(
-                "chip h-9 shrink-0 px-4 text-sm font-medium focus-visible:ring-3 focus-visible:ring-indigo/25",
+                "chip h-9 shrink-0 px-4 text-sm font-medium focus-visible:border-[1.5px] focus-visible:border-ink",
                 // Мобильная иконка: квадратная кнопка с иконкой вместо надписи и шеврона.
                 iconOnly && "w-9 justify-center px-0",
               )
               : "-mx-1 h-9 shrink-0 rounded-lg px-1 text-[15px] font-semibold text-ink hover:text-indigo focus-visible:ring-3 focus-visible:ring-indigo/25",
-          open && variant === "field" && "border-indigo ring-3 ring-indigo/20",
+          open && variant === "field" && "border-ink border-[1.5px]",
           className,
         )}
       >
