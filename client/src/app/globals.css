@@ -393,28 +393,31 @@ html[data-immersive] [data-chrome="mobile-search"] {
  */
 :root {
   --chrome-shift: 0;
-  --chrome-move: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  /* out-expo: мгновенный отклик на палец и мягкое торможение в конце, как в iOS. */
+  --chrome-move: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 html[data-chrome-away] {
   --chrome-shift: 1;
 }
 [data-chrome="app-bar"],
-[data-chrome="bottom-nav"],
-.under-header,
-.under-header-still[data-stuck] {
+[data-chrome="bottom-nav"] {
   transition: var(--chrome-move);
-  /* Композитинг в WebKit WebView (Telegram iOS/Android): sticky-бар без promotion слоя мигает при скролле
-     поверх текстурного фона. will-change держит каждому бару заранее выделенный слой, translate3d
-     в трансформах исключает растеризацию заново на кадр. Раздутое хозяйство слоёв на длинных
-     страницах (каждый sticky-ряд чипов — отдельный слой) наоборот бьёт по слабым WebView:
-     «перманентный» will-change оставлен только двум одиночным барам, ряды компонуются по
-     требованию (transform достаточно). Скрытой обратной стороной гасим редкие артефакты отброса. */
+  will-change: transform;
+  /* Изоляция слоя (WebKit WebView/TG): 3D-трансформа ниже поднимает бар в композитор заранее,
+     backface гасит артефакты растеризации. contain: paint — только нижней панели: у шапки внутрь
+     вложены выпадающие меню за её габаритом (уведомления, подсказки поиска) — краска их обрезала бы. */
+  -webkit-transform: translateZ(0);
   -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
 }
-[data-chrome="app-bar"],
 [data-chrome="bottom-nav"] {
-  will-change: transform;
+  contain: paint;
+}
+.under-header,
+.under-header-still[data-stuck] {
+  transition: var(--chrome-move);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
 }
 [data-chrome="app-bar"] {
   transform: translate3d(0, calc(var(--chrome-shift, 0) * -100%), 0);
@@ -431,8 +434,25 @@ html[data-chrome-away] {
    анимации — обратное появление не требует ни одной растеризации. */
 html[data-chrome-away] [data-chrome="bottom-nav"] {
   opacity: 0;
-  transition: var(--chrome-move), opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: var(--chrome-move), opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
+/*
+ * Telegram In-App Browser (html[data-tg], ставит инлайн-скрипт в layout): его WebKit-known болезнь —
+ * backdrop-filter при динамическом скролле (рябь и просадки FPS у sticky-элементов). 60 FPS важнее
+ * размытия: глушим ВСЕ backdrop-фильтры, эрозионной полосе под sticky-рядами даём твердую градиентную
+ * замену, шапке — гарантированно плотный фон (текстура васи и так непрозрачна, фиксируем цветом).
+ */
+html[data-tg] * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html[data-tg] .under-header::after {
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--paper) 85%, transparent), transparent);
+}
+html[data-tg] [data-chrome="app-bar"] {
+  background-color: var(--paper);
+}
+/* Тень бару не полагается вовсе: граница у него уже есть (border-b/border-t, статичная, без анимации). */
 /*
  * Keyboard (lib/keyboard.ts). While a field has focus on a touch screen, the bars fixed to the bottom step aside: on
  * Android the page shrinks above the keyboard and they would sit on top of it, over the field being typed in.

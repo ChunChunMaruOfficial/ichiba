@@ -372,11 +372,10 @@ export function Header() {
   const showMobileSearch = pathname === "/" || pathname === "/resale";
   const resaleZone = pathname.startsWith("/resale") || pathname.startsWith("/wardrobes");
   const header = useRef<HTMLElement>(null);
-  const [hidden, setHidden] = useState(false);
-  /** Мгновенное зеркало hidden внутри scroll-эффекта: setState на каждый кадр не нужен, достаточно переворотов. */
-  const hiddenRef = useRef(false);
-  /** The page scrolled to its very end: the phone's tab bar comes back there (the footer stands on it), the header doesn't. */
-  const [atEnd, setAtEnd] = useState(false);
+  /** Последнее_known состояние баров и зоны админки — refs: скролл-хук пишет состояние в DOM сам,
+      без единого ре-рендера React (state на скролле = причина лагов в слабых WebView). */
+  const awayRef = useRef(false);
+  const adminRef = useRef(false);
 
   // Sticky bars below (the feed's chip bar) sit right under the header, whatever its height.
   useEffect(() => {
@@ -389,85 +388,93 @@ export function Header() {
     return () => ro.disconnect();
   }, []);
 
-  // Bar physics, as mobile browsers do: ~10 px of committed downward travel send the header and the phone's
-  // tab bar away; ANY committed upward travel brings them straight back. No geometry is ever read or written —
-  // the only moving part is a transform on the compositor (globals.css turns the html[data-chrome-away] flag
-  // into --chrome-shift), so scrolling costs no layout or reflow. The listener is passive and every event only
-  // computes its delta; the actual read-decide-write happens once per frame inside requestAnimationFrame.
-  // Flips are binary targets: a flip mid-flight simply retargets the one shared CSS transition, so fast
-  // gestures neither jitter nor queue events. Delta accumulates one-way: a reversal first cancels the pile-up,
-  // like Safari/Chrome. Past the top (the iOS rubber band dips scrollY below 0) both bars always stand; at the
-  // page's very end the tab bar comes back — the footer stands on it.
+  // Bar physics, exactly like mobile Safari/Chrome: committed one-way travel past a HYSTERESIS hides the bars
+  // (20 px down, and only below y>60 — at the very top they always stand), 12 px up brings them back instantly.
+  // Zero React renders on scroll: the rAF callback writes the html[data-chrome-away] state-class and the
+  // --header-offset custom property straight to the DOM; React never sees scroll at all. The listener is
+  // passive, one decision per frame, deltas only — no layout reads. Mid-flight flips merely retarget the one
+  // shared CSS transition (out-expo, ios-like), so fast gestures never queue or jitter. The iOS rubber band
+  // past the top forces the bars visible; at the page's very end the tab bar comes back (the footer stands on it).
   useEffect(() => {
     const headerEl = header.current;
     if (!headerEl) return;
-    const WAKE = 10; // px накопленного однонаправленного скролла до реакции баров
+    const root = document.documentElement;
+    const TOP = 10;    // у самой страницы (и в iOS bounce) бары всегда видны
+    const DEEP = 60;   // прятать только ниже этой отметки
+    const DOWN = 20;   // накопленный путь вниз до скрытия (гистерезис против дрожи)
+    const UP = 12;     // накопленный путь вверх до показа
     let last = window.scrollY;
-    let acc = 0; // накопление с последнего переворота: + = вниз (к скрытию), − = вверх (к показу)
+    let acc = 0; // однонаправленное накопление: + вниз, − вверх; разворот гасит его
     let raf = 0;
+
+    const setVisible = (visible: boolean) => {
+      if (awayRef.current === !visible) return;
+      awayRef.current = !visible;
+      // Прямая запись состояния: класс на <html> двигает бары (globals.css), var кормит тосты и sticky-ряды.
+      root.toggleAttribute("data-chrome-away", awayRef.current);
+      root.style.setProperty("--header-offset", visible && !adminRef.current ? "var(--header-h)" : "0px");
+    };
 
     const apply = () => {
       raf = 0;
       const y = window.scrollY;
       const dy = y - last;
       last = y;
-      const show = (visible: boolean) => {
-        if (hiddenRef.current === visible) return; // без смены — без setState: на скролле ни одного ре-рендера
-        hiddenRef.current = visible;
-        setHidden(visible); // переворотов мало (до двух за жест), остальное доделывает CSS-transition
-      };
       // Верхняя граница (iOS bounce гоняет scrollY в минус) или фокус в поле хедера: бары всегда видны.
-      if (y <= 0 || (headerEl.contains(document.activeElement) && document.activeElement !== document.body)) {
+      if (y <= TOP || (headerEl.contains(document.activeElement) && document.activeElement !== document.body)) {
         acc = 0;
-        show(false);
-        setAtEnd(false);
+        setVisible(true);
         return;
       }
       // Самый низ страницы: таб-панель возвращается (на ней стоит футер), хедер остаётся убранным.
       if (y >= document.documentElement.scrollHeight - window.innerHeight - 2) {
         acc = 0;
-        setAtEnd(true);
-        show(true);
+        setVisible(false);
         return;
       }
-      setAtEnd(false);
       // Разворот направления сначала гасит накопленное: считаем только однонаправленное движение.
       if ((dy > 0 && acc < 0) || (dy < 0 && acc > 0)) acc = 0;
       acc += dy;
-      if (acc > WAKE) { // вниз — плавно спрятать
+      if (acc > DOWN && y > DEEP) { // вниз, глубже шапки — спрятать
         acc = 0;
-        show(true);
-      } else if (acc < -WAKE) { // любое движение вверх — немедленно показать
+        setVisible(false);
+      } else if (acc < -UP) { // любое осмысленное движение вверх — немедленно показать
         acc = 0;
-        show(false);
+        setVisible(true);
       }
     };
 
     const onScroll = () => {
-      if (!raf) raf = requestAnimationFrame(apply); // один расчёт на кадр, события не копятся
+      if (!raf) raf = requestAnimationFrame(apply); // одно решение на кадр, события не копятся
     };
     window.addEventListener("scroll", onScroll, { passive: true });
+    // Начальное согласование (mount): бары видны, отступ — высоте хедера.
+    awayRef.current = false;
+    root.removeAttribute("data-chrome-away");
+    root.style.setProperty("--header-offset", adminRef.current ? "0px" : "var(--header-h)");
     return () => {
       window.removeEventListener("scroll", onScroll);
       if (raf) cancelAnimationFrame(raf);
     };
   }, []);
-  // Route change: show it again.
+  // Route change: show it again, in place, without a React re-render.
   const [prevPath, setPrevPath] = useState(pathname);
   if (pathname !== prevPath) {
     setPrevPath(pathname);
-    hiddenRef.current = false;
-    setHidden(false);
+    awayRef.current = false;
+    document.documentElement.removeAttribute("data-chrome-away");
+    document.documentElement.style.setProperty("--header-offset", "var(--header-h)");
   }
   // The admin area is a tool of its own: no site header there, its tab row is the only navigation.
   const adminArea = pathname.startsWith("/admin");
+  adminRef.current = adminArea;
   useEffect(() => {
     const root = document.documentElement;
-    root.style.setProperty("--header-offset", hidden || adminArea ? "0px" : "var(--header-h)");
-    // Телефонная таб-панель уезжает вместе с хедером (globals.css: html[data-chrome-away] → --chrome-shift),
-    // а у самого конца страницы возвращается — на ней стоит футер. Дальше всё делает CSS-transition.
-    root.toggleAttribute("data-chrome-away", hidden && !atEnd);
-  }, [hidden, atEnd, adminArea]);
+    if (!adminArea) return; // вне админки состояние баров ведёт скролл-хук
+    root.removeAttribute("data-chrome-away");
+    awayRef.current = false;
+    root.style.setProperty("--header-offset", "0px");
+  }, [adminArea]);
 
   return (
     <header

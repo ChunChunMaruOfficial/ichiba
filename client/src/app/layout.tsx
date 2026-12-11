@@ -101,6 +101,13 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="ru" className={`${spectral.variable} ${yuji.variable}`} suppressHydrationWarning>
       <head>
         {THEME_SCRIPT && <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />}
+        {/* Telegram In-App Browser: его WebKit рябит на backdrop-filter. Флаг ставится на <html> до первой
+            краски, чтобы блюр-поверхности не вспыхивали: globals.css читает html[data-tg]. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: "try{if((window.Telegram&&window.Telegram.WebApp)||/Telegram/i.test(navigator.userAgent))document.documentElement.setAttribute('data-tg','')}catch(e){}",
+          }}
+        />
         <script type="application/ld+json" dangerouslySetInnerHTML={organizationLd} />
       </head>
       <body className="min-h-dvh">
