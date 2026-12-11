@@ -336,7 +336,9 @@ export function Field({ label, error, hint, required, children, htmlFor }: {
  */
 export const inputClass = (error?: string) =>
   clsx(
-    "h-11 w-full rounded-xl border bg-transparent px-3.5 text-[15px] outline-none pointer-coarse:text-base transition-[border-color,border-width] placeholder:text-muted hover:border-ink-2 focus-visible:border-ink focus-visible:border-[1.5px]",
+    // Толщина рамки постоянна: фокус подсвечивается цветом + полупиксельной внутренней тенью (без reflow внутри поля),
+    // поэтому текст не «дёргается» при входе/выходе из поля.
+    "h-11 w-full rounded-xl border bg-transparent px-3.5 text-[15px] outline-none pointer-coarse:text-base transition-[border-color,box-shadow] placeholder:text-muted hover:border-ink-2 focus-visible:border-ink focus-visible:shadow-[inset_0_0_0_0.5px_var(--ink)]",
     error ? "border-danger border-2" : "border-line-control",
   );
 
@@ -355,7 +357,9 @@ export const Textarea = forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttrib
   return (
     <FloatingTextarea
       ref={ref}
-      className={clsx(inputClass(error), "h-auto min-h-28 py-3 leading-relaxed", className)}
+      // Геометрия многострочного поля (min-height, отступы, межстрочник) — в дефолтах компонента (globals.css):
+      // здесь остаются только классы-коррекции конкретного места.
+      className={clsx(inputClass(error), "h-auto", className)}
       aria-invalid={!!error || undefined}
       {...rest}
     />

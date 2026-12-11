@@ -378,7 +378,7 @@ export function PriceFields({
                     aria-label={auction ? "Стартовая цена, BYN" : "Цена, BYN"}
                     aria-invalid={!!errors.price}
                     style={{ width: `${Math.max(values.price.length, 1) + 0.4}ch` }}
-                    className="price-caption bg-transparent text-inherit outline-none placeholder:text-kraft-ink/30"
+                    className="price-caption min-h-0 bg-transparent px-0 text-inherit outline-none placeholder:text-kraft-ink/30"
                   />
                   <span className="text-[0.45em] opacity-70">BYN</span>
                 </span>
@@ -435,7 +435,7 @@ export function PriceFields({
       </div>
 
       {auction ? (
-        <div className="rise flex flex-col gap-6 rounded-2xl bg-surface p-4 md:p-5">
+        <div className="rise flex flex-col gap-6 [--field-bg:var(--surface)] rounded-2xl bg-surface p-4 md:p-5">
           <Field label="Длительность">
             <div className="flex flex-wrap gap-2">
               {(
@@ -464,7 +464,7 @@ export function PriceFields({
           </div>
         </div>
       ) : negotiable ? null : (
-        <div className="rounded-2xl bg-surface p-4 md:p-5">
+        <div className="[--field-bg:var(--surface)] rounded-2xl bg-surface p-4 md:p-5">
           <label className="flex items-center justify-between gap-4">
             <span>
               <span className="block font-medium">Готовы торговаться?</span>
@@ -495,7 +495,7 @@ export function PriceFields({
  */
 export function MadeToMeasureFields({ values, set, errors }: Pick<FieldsProps, "values" | "set" | "errors">) {
   return (
-    <div className="rounded-2xl bg-surface p-4 md:p-5">
+    <div className="[--field-bg:var(--surface)] rounded-2xl bg-surface p-4 md:p-5">
       <label className="flex items-center justify-between gap-4">
         <span>
           <span className="block font-medium">Шьёте эту модель по меркам?</span>

@@ -90,7 +90,7 @@ export function InlineText({
 
   if (editing) {
     const fieldClass = clsx(
-      "col-start-1 row-start-1 m-0 w-full min-w-0 resize-none appearance-none border-0 bg-transparent p-0 text-inherit caret-shu outline-none [font:inherit] [letter-spacing:inherit]",
+      "col-start-1 row-start-1 m-0 w-full min-h-0 min-w-0 resize-none appearance-none border-0 bg-transparent p-0 text-inherit caret-shu outline-none [font:inherit] [letter-spacing:inherit]",
       multiline && "overflow-hidden",
       busy && "opacity-60",
       textClassName,

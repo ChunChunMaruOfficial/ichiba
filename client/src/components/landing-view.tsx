@@ -83,6 +83,10 @@ export async function LandingPage({ root, params }: { root: Root; params: Params
       "@type": "ItemList",
       name: d.name,
       url,
+      // Гео-привязка выдачи: страница каталога обслуживает всю Беларусь, ядро спроса — Минск (ГЕО-ядро ichiba).
+      isPartOf: { "@type": "WebSite", name: "ichiba", url: SITE_URL },
+      about: { "@type": "Thing", name: "Одежда, обувь и аксессуары" },
+      locationCreated: { "@type": "Place", address: { "@type": "PostalAddress", addressLocality: "Минск", addressCountry: "BY" } },
       numberOfItems: d.total,
       itemListElement: items.map((c, i) => ({ "@type": "ListItem", position: i + 1, url: `${SITE_URL}${itemHref(c)}`, name: c.title })),
     },

@@ -11,7 +11,8 @@ import { PhotoFlight } from "@/components/photo-flight";
 import { EdgeBack } from "@/components/edge-back";
 import { Providers } from "@/components/providers";
 import { THEME_SCRIPT } from "@/lib/theme";
-import { SITE_DESCRIPTION } from "@/lib/site-copy";
+import { SITE_DESCRIPTION, HOME_OG_DESCRIPTION, HOME_OG_TITLE, HOME_TITLE } from "@/lib/site-copy";
+import { LEGAL } from "@/lib/legal";
 import { OG_IMAGE } from "@/lib/og";
 import "./globals.css";
 
@@ -28,14 +29,14 @@ const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").r
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: { default: "ichiba", template: "%s · ichiba" },
+  title: { default: HOME_TITLE, template: "%s · ichiba" },
   description: SITE_DESCRIPTION,
   applicationName: "ichiba",
   // No og:url here: every page that sets nothing would inherit the home page's address. Public pages build their own
   // block with lib/og.ts; this one only covers the rest (it never names an address). The image is named explicitly
   // (with its version query, lib/og.ts): the file route alone would serve it without ?v=, and messengers cache
   // pictures by their URL — the version is how they ever learn the artwork changed.
-  openGraph: { type: "website", siteName: "ichiba", locale: "ru_RU", title: "ichiba", description: SITE_DESCRIPTION, images: [OG_IMAGE] },
+  openGraph: { type: "website", siteName: "ichiba", locale: "ru_RU", title: HOME_OG_TITLE, description: HOME_OG_DESCRIPTION, images: [OG_IMAGE] },
   twitter: { card: "summary_large_image", images: [OG_IMAGE.url] },
   formatDetection: { telephone: false },
 };
@@ -66,8 +67,20 @@ const ORGANIZATION_LD = [
     url: SITE_URL,
     logo: { "@type": "ImageObject", url: `${SITE_URL}/icon.svg` },
     description: SITE_DESCRIPTION,
-    areaServed: { "@type": "Country", name: "Беларусь" },
-    contactPoint: { "@type": "ContactPoint", contactType: "customer support", url: `${SITE_URL}/contacts`, availableLanguage: "ru" },
+    // Юрисдикция и площадка: страна и операционный город — то, что поисковики и ассистенты читают как гео-привязку;
+    // доставка по областным городам — в areaServed списком (ГЕО-ядро: Минск + всю страну).
+    areaServed: [
+      { "@type": "Country", name: "Беларусь" },
+      ...["Минск", "Брест", "Витебск", "Гомель", "Гродно", "Могилёв"].map((city) => ({ "@type": "City", name: city })),
+    ],
+    address: { "@type": "PostalAddress", addressLocality: "Минск", addressCountry: "BY" },
+    contactPoint: {
+      "@type": "ContactPoint",
+      contactType: "customer support",
+      telephone: LEGAL.phone.href,
+      url: `${SITE_URL}/contacts`,
+      availableLanguage: ["ru"],
+    },
     ...(SOCIAL.length ? { sameAs: SOCIAL } : {}),
   },
   {

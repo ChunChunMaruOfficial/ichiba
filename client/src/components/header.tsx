@@ -373,6 +373,8 @@ export function Header() {
   const resaleZone = pathname.startsWith("/resale") || pathname.startsWith("/wardrobes");
   const header = useRef<HTMLElement>(null);
   const [hidden, setHidden] = useState(false);
+  /** Мгновенное зеркало hidden внутри scroll-эффекта: setState на каждый кадр не нужен, достаточно переворотов. */
+  const hiddenRef = useRef(false);
   /** The page scrolled to its very end: the phone's tab bar comes back there (the footer stands on it), the header doesn't. */
   const [atEnd, setAtEnd] = useState(false);
 
@@ -387,134 +389,74 @@ export function Header() {
     return () => ro.disconnect();
   }, []);
 
-  // Bar physics, as mobile browsers do: while the finger is on the glass the bars follow the scroll ONE TO ONE
-  // (deltas accumulate; no transitions — the gesture itself is the animation). Whenever scrolling stops for a
-  // moment (finger up OR the momentum ran out), the bars SNAP to the nearer of exactly two resting points —
-  // fully shown or fully away — with a short spring. They never linger half-way: that lingering was the shake
-  // the screen recording caught. Direction reversals dampen; the iOS rubber band past either end is ignored.
+  // Bar physics, as mobile browsers do: ~10 px of committed downward travel send the header and the phone's
+  // tab bar away; ANY committed upward travel brings them straight back. No geometry is ever read or written —
+  // the only moving part is a transform on the compositor (globals.css turns the html[data-chrome-away] flag
+  // into --chrome-shift), so scrolling costs no layout or reflow. The listener is passive and every event only
+  // computes its delta; the actual read-decide-write happens once per frame inside requestAnimationFrame.
+  // Flips are binary targets: a flip mid-flight simply retargets the one shared CSS transition, so fast
+  // gestures neither jitter nor queue events. Delta accumulates one-way: a reversal first cancels the pile-up,
+  // like Safari/Chrome. Past the top (the iOS rubber band dips scrollY below 0) both bars always stand; at the
+  // page's very end the tab bar comes back — the footer stands on it.
   useEffect(() => {
     const headerEl = header.current;
     if (!headerEl) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const root = document.documentElement;
-    const H = headerEl.offsetHeight || 57;
+    const WAKE = 10; // px накопленного однонаправленного скролла до реакции баров
     let last = window.scrollY;
-    let travel = 0;        // accumulated px: + = toward hidden, - = toward shown
-    let painted = 0;       // what is on screen right now (0…1)
-    let settleTimer = 0;   // the "gesture/momentum ended" timer
-    let settleAnim = 0;    // the snapping animation's rAF
-    let settling = false;
+    let acc = 0; // накопление с последнего переворота: + = вниз (к скрытию), − = вверх (к показу)
+    let raf = 0;
 
-    const paint = (v: number) => {
-      painted = v;
-      root.style.setProperty("--chrome-shift", v.toFixed(3));
-    };
-    /** Направление последних ~120 мс скролла, для выбора цели доводки (по скорости, не по порогу позиции). */
-    let recent: Array<{ dy: number; t: number }> = [];
-
-    /** Snap к resting point. easeOutCubic с коротким раз-гоном: velocity continuity со скроллом. */
-    const snapTo = (target: 0 | 1, withVelocity = 0) => {
-      cancelAnimationFrame(settleAnim);
-      settling = true;
-      const rest = Math.abs(target - painted) * H;
-      if (rest < 1.5 || reduce) {
-        paint(target);
-        setHidden(target === 1);
-        root.classList.remove("chrome-settling");
-        settling = false;
-        return;
-      }
-      // Время = остаток / скорость (px/ms): быстрый свайп — моментальный доезд, медленный — плавный.
-      const dur = Math.round(Math.min(320, Math.max(140, rest / Math.max(withVelocity, 0.45))));
-      root.style.setProperty("--settle-ms", `${dur}ms`);
-      root.classList.add("chrome-settling");
-      const from = painted;
-      const t0 = performance.now();
-      const step = (now: number) => {
-        const k = Math.min(1, (now - t0) / dur);
-        const e = 1 - Math.pow(1 - k, 3);
-        paint(from + (target - from) * e);
-        if (k < 1) {
-          settleAnim = requestAnimationFrame(step);
-        } else {
-          root.classList.remove("chrome-settling");
-          settling = false;
-          setHidden(target === 1);
-          paint(target);
-        }
-      };
-      settleAnim = requestAnimationFrame(step);
-    };
-
-    const decide = () => {
-      // Куда snap: если жест заканчивается движением вверх (revealing) — показать; вниз или стоим глубоко — скрыть.
-      const now = performance.now();
-      recent = recent.filter((r) => now - r.t < 120);
-      const vel = recent.reduce((s, r) => s + r.dy, 0) / 120; // px/ms, + вниз
-      const depth = painted;
-      if (vel < -0.25) snapTo(0, Math.abs(vel));        // тянем вверх — показать
-      else if (vel > 0.25 || depth > 0.6) snapTo(1, Math.max(0.45, Math.abs(vel))); // вниз или уже глубоко
-      else snapTo(0, Math.abs(vel));                    // остановился недалеко от верха — показать
-      travel = 0;
-    };
-
-    const onScroll = () => {
+    const apply = () => {
+      raf = 0;
       const y = window.scrollY;
-      const max = document.documentElement.scrollHeight - window.innerHeight;
       const dy = y - last;
       last = y;
-      const el = headerEl;
-      if (y < 80 || (el && el.contains(document.activeElement) && document.activeElement !== document.body)) {
-        clearTimeout(settleTimer);
-        travel = 0;
-        recent = [];
-        snapTo(0);
-        setHidden(false);
+      const show = (visible: boolean) => {
+        if (hiddenRef.current === visible) return; // без смены — без setState: на скролле ни одного ре-рендера
+        hiddenRef.current = visible;
+        setHidden(visible); // переворотов мало (до двух за жест), остальное доделывает CSS-transition
+      };
+      // Верхняя граница (iOS bounce гоняет scrollY в минус) или фокус в поле хедера: бары всегда видны.
+      if (y <= 0 || (headerEl.contains(document.activeElement) && document.activeElement !== document.body)) {
+        acc = 0;
+        show(false);
         setAtEnd(false);
         return;
       }
-      if (y < 0) return; // rubber band at the top
-      if (y >= max - 2) {
-        clearTimeout(settleTimer);
-        travel = 0;
-        recent = [];
+      // Самый низ страницы: таб-панель возвращается (на ней стоит футер), хедер остаётся убранным.
+      if (y >= document.documentElement.scrollHeight - window.innerHeight - 2) {
+        acc = 0;
         setAtEnd(true);
-        snapTo(1);
-        setHidden(true);
+        show(true);
         return;
       }
       setAtEnd(false);
-      // Палец вернулся к стеклу (или инерция продолжилась): доводка отменяется, дальше — прямой фолловинг.
-      if (settling) {
-        cancelAnimationFrame(settleAnim);
-        root.classList.remove("chrome-settling");
-        settling = false;
+      // Разворот направления сначала гасит накопленное: считаем только однонаправленное движение.
+      if ((dy > 0 && acc < 0) || (dy < 0 && acc > 0)) acc = 0;
+      acc += dy;
+      if (acc > WAKE) { // вниз — плавно спрятать
+        acc = 0;
+        show(true);
+      } else if (acc < -WAKE) { // любое движение вверх — немедленно показать
+        acc = 0;
+        show(false);
       }
-      // Аккумулятор siempre растёт от того, что на экране: после snap'а painted=0|1, travel резюмуется оттуда.
-      if (recent.length === 0) travel = painted * H * Math.sign(dy); // первый тик после паузы: старт из текущего положения
-      // Накопление: встречное движение сначала гасит накопленное, потом едет обратно (как системные бары).
-      travel = Math.sign(dy) === Math.sign(travel) || travel === 0 ? travel + dy : travel + dy;
-      travel = Math.min(H * 1.25, Math.max(-(H * 1.5), travel));
-      const target = Math.min(1, Math.max(0, travel / H));
-      paint(target);
-      recent.push({ dy, t: performance.now() });
-      while (recent.length > 30) recent.shift();
-      // Пауза скролла = жест/инерция кончились: snaps к ближайшему устойчивому состоянию.
-      clearTimeout(settleTimer);
-      settleTimer = setTimeout(decide, 130) as unknown as number;
+    };
+
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(apply); // один расчёт на кадр, события не копятся
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       window.removeEventListener("scroll", onScroll);
-      cancelAnimationFrame(settleAnim);
-      clearTimeout(settleTimer);
-      root.classList.remove("chrome-settling");
+      if (raf) cancelAnimationFrame(raf);
     };
   }, []);
   // Route change: show it again.
   const [prevPath, setPrevPath] = useState(pathname);
   if (pathname !== prevPath) {
     setPrevPath(pathname);
+    hiddenRef.current = false;
     setHidden(false);
   }
   // The admin area is a tool of its own: no site header there, its tab row is the only navigation.
@@ -522,18 +464,17 @@ export function Header() {
   useEffect(() => {
     const root = document.documentElement;
     root.style.setProperty("--header-offset", hidden || adminArea ? "0px" : "var(--header-h)");
-    // The phone tab bar tucks away together with the header (globals.css, html[data-chrome-away]), but is back at the
-    // very end of the page. Прячем «насовсем» (visibility) только когда shift дошёл до 1 — по ходу жеста бар
-    // остаётся видимым и уезжает трансформом, а не исчезает скачком.
-    root.toggleAttribute("data-chrome-away", hidden && !atEnd && root.style.getPropertyValue("--chrome-shift") === "1");
+    // Телефонная таб-панель уезжает вместе с хедером (globals.css: html[data-chrome-away] → --chrome-shift),
+    // а у самого конца страницы возвращается — на ней стоит футер. Дальше всё делает CSS-transition.
+    root.toggleAttribute("data-chrome-away", hidden && !atEnd);
   }, [hidden, atEnd, adminArea]);
 
   return (
     <header
       ref={header}
-      style={{ transform: "translateY(calc(var(--chrome-shift, 0) * -100%))" }}
+      data-chrome="app-bar"
       className={clsx(
-        "bg-washi sticky top-0 z-40 border-b border-line will-change-transform motion-reduce:!translate-y-0",
+        "bg-washi sticky top-0 z-40 border-b border-line",
         // A conversation on a phone or tablet is full screen, like a messenger: its own header has the way back.
         isThread(pathname) && "max-lg:hidden",
         adminArea && "hidden",
@@ -703,7 +644,7 @@ export function BottomNav() {
   };
 
   return (
-    <nav data-chrome="bottom-nav" aria-label="Основная навигация" className="fixed inset-x-0 bottom-0 z-40 flex h-[calc(var(--tabbar-h)+env(safe-area-inset-bottom))] border-t border-line bg-surface px-1 pb-[env(safe-area-inset-bottom)] transition-transform duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none md:hidden">
+    <nav data-chrome="bottom-nav" aria-label="Основная навигация" className="fixed inset-x-0 bottom-0 z-40 flex h-[calc(var(--tabbar-h)+env(safe-area-inset-bottom))] border-t border-line bg-surface px-1 pb-[env(safe-area-inset-bottom)] motion-reduce:transition-none md:hidden">
       {telegram ? <>
         {item("/telegram", "Сводка", IconChart)}
         {item("/wardrobe", "Гардероб", IconHanger)}

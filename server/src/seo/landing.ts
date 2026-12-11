@@ -304,14 +304,15 @@ export function landingText(p: Landing): LandingText {
   const mixed = s.fresh > 0 && s.used > 0;
   const usedOnly = s.used === s.total;
 
-  // «Куртки Carhartt — купить в Минске, новые и б/у, от 80 р.»: the item kind, then the words people add to a search.
+  // «Куртки Carhartt — купить в Минске | Каталог брендов и магазинов на ichiba»: the item kind, then the search
+  // words, then the marketplace frame. Resale qualifiers («б/у») stay OUT of the metadata: the SEO core sells
+  // brands and shops; the secondary market's wording lives only on /resale and in state-badged cards.
   const title = fit(
     [
       { text: p.name, rank: 100, sep: '' },
-      ...(usedOnly ? [{ text: 'б/у', rank: 90, sep: ' ' }] : []),
       ...(brandRu && p.kind === 'brand' ? [{ text: `(${cap(brandRu)})`, rank: 45, sep: ' ' }] : []),
       { text: `купить ${s.where}`, rank: 60, sep: ' — ' },
-      ...(mixed ? [{ text: 'новые и б/у', rank: 40, sep: ', ' }] : []),
+      { text: 'Каталог брендов и магазинов на ichiba', rank: 20, sep: ' | ' },
       ...(s.price ? [{ text: `от ${s.price.min} р.`, rank: 50, sep: ', ' }] : []),
     ],
     TITLE_MAX,
@@ -321,11 +322,11 @@ export function landingText(p: Landing): LandingText {
   const subject = p.kind === 'brand' ? `Сейчас на ichiba ${things(s.total)} ${p.brand!.name}${brandRu ? ` (${cap(brandRu)})` : ''}` : `В разделе «${p.name}» сейчас ${things(s.total)}`;
   intro.push(
     mixed && s.fresh + s.used === s.total
-      ? `${subject}: ${s.fresh} ${plural(s.fresh, ['новая', 'новых', 'новых'])} и ${s.used} б/у.`
+      ? `${subject}: ${s.fresh} ${plural(s.fresh, ['новая', 'новых', 'новых'])} от брендов и магазинов и ${s.used} от частных продавцов.`
       : usedOnly
-        ? `${subject}, все — б/у.`
+        ? `${subject}, всё — от частных продавцов.`
         : s.fresh === s.total
-          ? `${subject}, все новые.`
+          ? `${subject}, всё новое.`
           : `${subject}.`,
   );
   const range = s.price && (s.price.min === s.price.max ? `${s.price.min} р.` : `от ${s.price.min} до ${s.price.max} р.`);
@@ -362,10 +363,10 @@ export function landingText(p: Landing): LandingText {
   if (cities.length) intro.push(`Продают в ${listOf(cities)}${delivery ? `; ${delivery}` : ''}.`);
   else if (delivery) intro.push(`${cap(delivery)}.`);
 
-  // The description: the same facts, shortest first, as long as they fit.
-  const offer = mixed ? ', новые и б/у' : usedOnly ? ', б/у' : s.fresh === s.total ? ', новые' : '';
+  // The description: the same facts, shortest first, as long as they fit. Marketplace framing only (see the title
+  // above): the composition of the section is told by the intro on the page, not by the snippet.
   const facts = [
-    `${p.name}${brandRu && p.kind === 'brand' ? ` (${cap(brandRu)})` : ''} на ichiba: ${things(s.total)} ${s.where}${offer}.`,
+    `${p.name}${brandRu && p.kind === 'brand' ? ` (${cap(brandRu)})` : ''} на ichiba: ${things(s.total)} ${s.where}.`,
     s.price ? `${s.price.min === s.price.max ? `Цена ${s.price.min} р.` : `Цены от ${s.price.min} до ${s.price.max} р.`}${s.priced < s.total ? ', часть — по запросу.' : ''}` : null,
     brands.length ? `${brands.slice(0, 3).map(([b]) => b).join(', ')}.` : null,
     delivered ? 'Доставка по Беларуси.' : null,

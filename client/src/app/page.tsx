@@ -8,7 +8,7 @@ import { serverFetch } from "@/lib/server";
 import { homeChip, homeFeedKey } from "@/lib/home-feed";
 import { og } from "@/lib/og";
 import type { Card } from "@/lib/types";
-import { HOME_DESCRIPTION, HOME_TITLE, MARKETPLACE } from "@/lib/site-copy";
+import { HOME_DESCRIPTION, HOME_TITLE, HOME_OG_DESCRIPTION, HOME_OG_TITLE, MARKETPLACE } from "@/lib/site-copy";
 import HomeClient from "./home-client";
 
 // A server page to carry metadata (a client page can't export it) and the first screen of the feed.
@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   title: { absolute: HOME_TITLE },
   description: HOME_DESCRIPTION,
   alternates: { canonical: "/" },
-  openGraph: og("/", { title: HOME_TITLE, description: HOME_DESCRIPTION }),
+  openGraph: og("/", { title: HOME_OG_TITLE, description: HOME_OG_DESCRIPTION }),
 };
 
 /**

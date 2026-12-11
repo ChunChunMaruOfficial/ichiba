@@ -383,18 +383,54 @@ html[data-immersive] [data-chrome="footer"],
 html[data-immersive] [data-chrome="mobile-search"] {
   display: none;
 }
-/* Бары следуют пальцу непрерывно (--chrome-shift 0…1 пишет header.tsx): во время жеста — без transition,
-   на доводке header.tsx включает .chrome-settling-переход. visibility прячем только по полном уходе
-   (Safari on iOS 26 tints its bottom bar with a fixed element at the bottom edge). */
-html[data-chrome="bottom-nav"] {
-  transform: translateY(calc(var(--chrome-shift, 0) * 100%));
+/*
+ * Шапка (header.tsx) и телефонная таб-панель прячутся и возвращаются одним переключателем: html[data-chrome-away].
+ * Единственная движущаяся величина — transform, и живёт он целиком в композиторе: бары стоят на своих top/bottom,
+ * геометрия не пересчитывается никогда. Атрибут лишь дёргает --chrome-shift (0 ↔ 1), consume-еры ниже переводят его
+ * в translateY, а transition доводит до цели — поэтому один переход общий на ВСЕ бары (шапка, табы, sticky-ряды
+ * под шапкой): они едут строго синхронно, и повторный переворот состояния посреди движения просто перецеливает
+ * текущую интерполяцию браузера — никаких очередей событий и рывков на быстрых жестах.
+ */
+:root {
+  --chrome-shift: 0;
+  --chrome-move: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
-html.chrome-settling [data-chrome="bottom-nav"] {
-  transition: transform var(--settle-ms, 220ms) cubic-bezier(0.25, 0.6, 0.3, 1);
+html[data-chrome-away] {
+  --chrome-shift: 1;
 }
-/* Прячем «насовсем» только когда бар уже полностью за экраном (shift=1) — иначе он исчезает средь жеста. */
+[data-chrome="app-bar"],
+[data-chrome="bottom-nav"],
+.under-header,
+.under-header-still[data-stuck] {
+  will-change: transform;
+  transition: var(--chrome-move);
+  /* Композитинг в WebKit WebView (Telegram iOS/Android, WKWebView): sticky-элемент без собственного слоя
+     перекрашивается по кускам синхронно со страницей — на скролле с бэкграунд-текстурой это выглядит как
+     «рябь» и несинхронные кадры. Форсируем каждому бару выделенный GPU-слой: заранее поднятая 3D-
+     трансформация, скрытая обратная сторона, заданная перспектива — классическая связка стабилизации.
+     Для максимально старых WebKit дублируем -webkit- форму transform. */
+  -webkit-transform: translateZ(0);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  -webkit-perspective: 1000px;
+  perspective: 1000px;
+}
+[data-chrome="app-bar"] {
+  transform: translate3d(0, calc(var(--chrome-shift, 0) * -100%), 0);
+  /* Telegram WebView рисует свою адресную строку НАД страницей (viewport-fit: cover): safe-inset отдаёт
+     высоту статус-бара, и содержимое шапки не уезжает под него. Высота меряется с ним же (ResizeObserver
+     в header.tsx пишет --header-h от фактического размера) — sticky-родичи остаются в потоке без скачков. */
+  padding-top: env(safe-area-inset-top, 0px);
+}
+[data-chrome="bottom-nav"] {
+  transform: translate3d(0, calc(var(--chrome-shift, 0) * 100%), 0);
+}
+/* Полностью убранный бар можно снять и с растеризации — но с задержкой в длину перехода, иначе visibility убил бы
+   сам отъезд (Safari on iOS 26 tints its bottom bar with a fixed element at the bottom edge). Обратное включение,
+   при снятии атрибута, действует мгновенно: бар въезжает на экран уже видимым. */
 html[data-chrome-away] [data-chrome="bottom-nav"] {
   visibility: hidden;
+  transition: var(--chrome-move), visibility 0s linear 0.3s;
 }
 /*
  * Keyboard (lib/keyboard.ts). While a field has focus on a touch screen, the bars fixed to the bottom step aside: on
@@ -1385,14 +1421,13 @@ html[data-immersive] [data-chrome="main"] {
   .wm-wave .wm-seal { animation: none; }
 }
 
-/* Bars that stick under the header (feed chips, search filters, wardrobe tabs). Они едут СОГЛАСОВАННО с хедером:
-   единственный источник движения — --chrome-shift (пишет header.tsx и во время жеста), так что строка чипов
-   больше не «живёт своей жизнью» на 300-мс собственных transition (они рассогласовывали с барами). */
+/* Bars that stick under the header (feed chips, search filters, wardrobe tabs). Едут СОГЛАСОВАННО с шапкой и табами:
+   единственный источник движения — тот же --chrome-shift (см. блок html[data-chrome-away] выше) и тот же transition,
+   так что строка чипов не «живёт своей жизнью» и доезжает одновременно с барами. */
 .under-header {
   position: sticky;
   top: var(--header-h, 57px);
-  transform: translateY(calc(var(--chrome-shift, 0) * var(--header-h, 57px) * -1));
-  will-change: transform;
+  transform: translate3d(0, calc(var(--chrome-shift, 0) * var(--header-h, 57px) * -1), 0);
 }
 /*
  * What scrolls up under the chips disappears into the page itself (the same washi, so no band shows), through a thin
@@ -1424,6 +1459,14 @@ html[data-immersive] [data-chrome="main"] {
   height: 14px;
   z-index: -1;
   pointer-events: none;
+  /* Blur живёт в изолированном псевдоэлементе вне потока контента, и даже он поднят в собственный слой:
+     WebKit WebView (Telegram) плохо пересэмплирует backdrop-filter внутри транформируемого sticky-предка
+     во время скролла — полоса размазывается вслед за прокруткой. Свой слой + скрытая обратная сторона
+     фиксируют его картинку; эрозию края даёт маска, а не положение элемента. */
+  -webkit-transform: translateZ(0);
+  transform: translateZ(0);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   -webkit-mask-image: linear-gradient(to bottom, #000, transparent);
@@ -1436,12 +1479,18 @@ html[data-immersive] [data-chrome="main"] {
   transform: none;
 }
 .under-header-still[data-stuck] {
-  transform: translateY(calc(var(--chrome-shift, 0) * var(--header-h, 57px) * -1));
-  will-change: transform;
+  transform: translate3d(0, calc(var(--chrome-shift, 0) * var(--header-h, 57px) * -1), 0);
 }
 @media (prefers-reduced-motion: reduce) {
+  /* Без анимаций бары вообще не уезжают: трансформа-скрытие выключается, слой удерживают
+     will-change/backface (см. блок [data-chrome] выше) — http-композиция не нужна. */
+  [data-chrome="app-bar"],
+  [data-chrome="bottom-nav"],
   .under-header,
-  .under-header-still[data-stuck] { transition: none; }
+  .under-header-still[data-stuck] {
+    transition: none;
+    transform: none;
+  }
 }
 
 /* «Купить» and «В корзину» on the item page (buy-buttons.tsx): small, quiet motions. */
@@ -1664,75 +1713,102 @@ html[data-immersive] [data-chrome="main"] {
 }
 
 /* Native placeholder state also covers prefilled, uncontrolled and cleared fields.
-   Плавающие поля как в Telegram (см. /123.mp4): подпись стоит ВНУТРИ поля, пока пусто и без фокуса,
+   Плавающие поля как в Telegram: подпись стоит ВНУТРИ поля, пока пусто и без фокуса,
    при фокусе или вводе выплывает на верхнюю границу (в разрыв рамки) и остаётся там. Обратно
-   возвращается, только если поле снова пустое и без фокуса. */
-.floating-field {
-  display: inline-grid;
-  position: relative;
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-  width: 100%;
-  vertical-align: middle;
+   возвращается, только если поле снова пустое и без фокуса.
+   Подложка (--field-bg) = фон карточки, НА КОТОРОЙ стоит поле: им красятся и интерьер контрола,
+   и вырез подписи на верхней границе — стык получается 1-в-1 без «не того» цвета. Дефолт — бумага
+   страницы; карточки с собственной подложкой (bg-surface, панельные шеллы) переопределяют переменную
+   у себя утилитой [--field-bg:var(--surface)]. Всё структурное живёт в @layer components: экземплярные
+   утилиты Tailwind (bg-transparent, p-0, resize-none, leading-*, min-h-*) всегда сильнее дефолтов. */
+:root {
+  --field-bg: var(--paper);
 }
-.floating-field > .floating-control {
-  width: 100%;
-  min-width: 0;
-  padding-block: 1.15rem 0.45rem;
-  /* Интерьер поля = бумага страницы: и подпись на границе красится тем же — стык 1в1 (bg задаётся ниже). */
-  background: var(--paper);
-}.floating-field > textarea.floating-control {
-  padding-block: 1.35rem 0.6rem;
-  resize: vertical;
+.panel {
+  --field-bg: var(--surface);
 }
-/* Caption: один якорь слева, всегда fit-content; вертикаль меняется только топом (transform постоянный) —
-   поэтому на blur нет прыжков ширины и «двойного хода». */
-.floating-caption {
-  pointer-events: none;
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  left: 0.85rem;
-  right: auto;
-  max-width: calc(100% - 1.7rem);
-  padding-inline: 0.3rem;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font: 500 .9375rem/1.25 var(--font-spectral), serif;
-  letter-spacing: normal;
-  text-align: start;
-  text-transform: none;
-  color: var(--muted);
-  background: transparent;
-  transition: top 180ms cubic-bezier(0.2, 0.8, 0.2, 1), font-size 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    color 160ms ease, background-color 180ms ease;
-}
-/* Textarea: подпись стоит на первой строке (тот же translateY, другой топ) — textarea-override больше не нужен. */
-.floating-field:has(> textarea.floating-control) > .floating-caption { top: 1.95rem; }
-/* Float на границу — ЕДИНОЕ правило для инпутов и textarea (специфичность 0,3,1 — не ниже :has-override):
-   подпись поднимается на верхнюю границу и режет её фоном бумаги страницы. Инпут не двигался,
-   потому что top уехал в textarea-частный блок. Здесь держим всё вместе. */
-.floating-control:is(:focus, :not(:placeholder-shown), :autofill) + .floating-caption,
-.floating-field:has(> textarea.floating-control) > .floating-control:is(:focus, :not(:placeholder-shown), :autofill) + .floating-caption {
-  top: 0;
-  transform: translateY(-50%);
-  font-size: .75rem;
-  background: var(--paper);
-}
-.floating-control:focus + .floating-caption { color: var(--accent); }
-.floating-control[aria-invalid="true"] + .floating-caption { color: var(--danger); }
-/* Placeholder внутри поля не дублирует подпись: примеров «в поле» больше нет (в ТГ их тоже нет).
-   Placeholder виден только пока подпись стоит внутри (пустое поле без фокуса) — и это одна и та же строка. */
-.floating-control::placeholder { opacity: 0; transition: opacity 180ms ease; }
-.floating-field:has(> .floating-control:is(:focus, :not(:placeholder-shown))) > .floating-control::placeholder { opacity: 0 !important; }
-.field:has(.floating-control) > label { display: none; }
-.floating-field:has(> .tier-caption),
-.floating-field:has(> .price-caption) { width: auto; }
-.floating-field > .tier-caption { min-width: 3.6rem; }
-.floating-field > .price-caption { min-width: 8rem; }
-.price-caption + .floating-caption { color: inherit; }
-.floating-control.col-start-1 { grid-column: 1; }
-@media (prefers-reduced-motion: reduce) {
-  .floating-caption { transition: none; }
+@layer components {
+  .floating-field {
+    display: inline-grid;
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    width: 100%;
+    vertical-align: middle;
+  }
+  .floating-field > .floating-control {
+    width: 100%;
+    min-width: 0;
+    /* Однострочный инпут: фиксированная базовая высота 52px, боковые 16px, line-height normal —
+       строка центрируется самим браузером, никаких ручных асимметричных padding-block. */
+    min-height: 3.25rem;
+    padding: 0 1rem;
+    line-height: normal;
+    background: var(--field-bg);
+  }
+  .floating-field > textarea.floating-control {
+    height: auto;
+    min-height: 7rem;
+    /* Многострочное поле: подпись закреплена НАД первой строкой (padding-top держит воздух),
+       текст никогда не наезжает на верхнюю рамку; расти можно только вниз. */
+    padding: 2rem 1rem 0.75rem;
+    line-height: 1.625;
+    resize: vertical;
+  }
+  /* Подпись: один якорь слева, всегда fit-content; вертикаль меняется только топом (transform постоянный) —
+     поэтому на blur нет прыжков ширины и «двойного хода». Цвет выреза = интерьер поля (одна переменная). */
+  .floating-caption {
+    pointer-events: none;
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    left: 1rem;
+    right: auto;
+    max-width: calc(100% - 2rem);
+    padding-inline: 0.3rem;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font: 500 .9375rem/1.25 var(--font-spectral), serif;
+    letter-spacing: normal;
+    text-align: start;
+    text-transform: none;
+    color: var(--muted);
+    background: var(--field-bg);
+    transition: top 180ms cubic-bezier(0.2, 0.8, 0.2, 1), font-size 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      color 160ms ease, background-color 180ms ease;
+  }
+  /* Textarea: подпись покоится на уровне первой строки (padding-top 2rem + половина строки). */
+  .floating-field:has(> textarea.floating-control) > .floating-caption { top: 2.6rem; }
+  /* Float на границу — ЕДИНОЕ правило для инпутов и textarea (специфичность 0,3,1 — не ниже :has-override):
+     подпись поднимается на верхнюю границу и режет её фоном --field-bg, который и красит интерьер. */
+  .floating-control:is(:focus, :not(:placeholder-shown), :autofill) + .floating-caption,
+  .floating-field:has(> textarea.floating-control) > .floating-control:is(:focus, :not(:placeholder-shown), :autofill) + .floating-caption {
+    top: 0;
+    transform: translateY(-50%);
+    font-size: .75rem;
+    background: var(--field-bg);
+  }
+  .floating-control:focus + .floating-caption { color: var(--accent); }
+  .floating-control[aria-invalid="true"] + .floating-caption { color: var(--danger); }
+  /* Фокус рамки: цвет усиливается, толщина НЕ меняется (без reflow внутри поля) — добор полупикселя
+     идёт внутренней тенью той же краски. */
+  .floating-field:focus-within > .floating-control {
+    border-color: var(--ink);
+    box-shadow: inset 0 0 0 0.5px var(--ink);
+  }
+  /* Placeholder внутри поля не дублирует подпись: примеров «в поле» больше нет (в ТГ их тоже нет).
+     Placeholder виден только пока подпись стоит внутри (пустое поле без фокуса) — и это одна и та же строка. */
+  .floating-control::placeholder { opacity: 0; transition: opacity 180ms ease; }
+  .floating-field:has(> .floating-control:is(:focus, :not(:placeholder-shown))) > .floating-control::placeholder { opacity: 0 !important; }
+  .field:has(.floating-control) > label { display: none; }
+  .floating-field:has(> .tier-caption),
+  .floating-field:has(> .price-caption) { width: auto; }
+  .floating-field > .tier-caption { min-width: 3.6rem; }
+  .floating-field > .price-caption { min-width: 8rem; }
+  .price-caption + .floating-caption { color: inherit; }
+  .floating-control.col-start-1 { grid-column: 1; }
+  @media (prefers-reduced-motion: reduce) {
+    .floating-caption { transition: none; }
+  }
 }

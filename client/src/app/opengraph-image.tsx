@@ -37,8 +37,8 @@ export default async function Image() {
           </div>
         </div>
         <div style={{ display: "flex", flexDirection: "column" }}>
-          <span style={{ fontSize: 76, fontWeight: 600, lineHeight: 1.05 }}>Одежда, обувь и аксессуары</span>
-          <span style={{ marginTop: 20, fontSize: 38, fontWeight: 400, color: "#6b6459", lineHeight: 1.3 }}>Маркетплейс в Беларуси</span>
+          <span style={{ fontSize: 76, fontWeight: 600, lineHeight: 1.05 }}>Всё, что тебе идёт</span>
+          <span style={{ marginTop: 20, fontSize: 38, fontWeight: 400, color: "#6b6459", lineHeight: 1.3 }}>Маркетплейс брендов и магазинов в Беларуси</span>
         </div>
         <div style={{ display: "flex", height: 6, background: "#1c1a17", borderRadius: 3, width: 220 }} />
       </div>

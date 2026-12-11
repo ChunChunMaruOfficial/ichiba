@@ -616,7 +616,7 @@ function TierNumber({ label, value, onChange, suffix }: { label: string; value: 
         onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, 2))}
         onFocus={(e) => e.currentTarget.select()}
         style={{ width: `${Math.max(1, value.length)}ch` }}
-        className="tier-caption tabular min-w-[1ch] appearance-none border-0 border-b-2 border-dotted border-ink/30 bg-transparent p-0 text-center font-display text-2xl font-bold text-ink caret-shu outline-none transition-colors hover:border-ink/60 focus:border-solid focus:border-shu"
+        className="tier-caption min-h-0 tabular min-w-[1ch] appearance-none border-0 border-b-2 border-dotted border-ink/30 bg-transparent p-0 text-center font-display text-2xl font-bold text-ink caret-shu outline-none transition-colors hover:border-ink/60 focus:border-solid focus:border-shu"
       />
       {suffix && <span className="ml-0.5 font-display text-2xl font-bold">{suffix}</span>}
     </span>

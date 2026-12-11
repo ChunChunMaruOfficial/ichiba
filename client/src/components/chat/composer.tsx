@@ -416,7 +416,7 @@ export const Composer = forwardRef<
             }
           }}
           placeholder={editing ? "Изменить сообщение…" : items.length ? "Подпись…" : "Сообщение…"}
-          className="max-h-40 min-h-11 flex-1 resize-none rounded-[22px] border border-line-strong bg-transparent px-4 py-2.5 text-[15px] leading-snug outline-none pointer-coarse:text-base focus-visible:border-[1.5px] focus-visible:border-ink"
+          className="max-h-40 min-h-11 flex-1 resize-none rounded-[22px] border border-line-strong bg-transparent px-4 py-2.5 text-[15px] leading-snug outline-none pointer-coarse:text-base focus-visible:border-ink focus-visible:shadow-[inset_0_0_0_0.5px_var(--ink)]"
         />
         {/* The send button appears only once there is something to send: it slides in, growing and turning
             into place, and leaves the same way when the field is cleared. */}
