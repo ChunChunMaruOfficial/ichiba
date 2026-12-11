@@ -515,7 +515,7 @@ function Editor({ me }: { me: Me }) {
                       <label htmlFor="a-rubric-own" className="sr-only">
                         Название своей рубрики
                       </label>
-                      <div className="[--field-bg:var(--surface)] flex items-center gap-2 rounded-2xl bg-surface px-4 shadow-[inset_0_0_0_1px_var(--line-strong)] transition-shadow focus-within:shadow-[inset_0_0_0_1.5px_var(--ink)]">
+                      <div className="[--field-cut:var(--surface)] flex items-center gap-2 rounded-2xl bg-surface px-4 shadow-[inset_0_0_0_1px_var(--line-strong)] transition-shadow focus-within:shadow-[inset_0_0_0_1.5px_var(--ink)]">
                         <span aria-hidden className="font-brush text-sm text-shu">
                           読
                         </span>
@@ -582,7 +582,7 @@ function Editor({ me }: { me: Me }) {
                 {errors.description && <p className="text-sm text-danger">{errors.description}</p>}
               </div>
 
-              <div className="[--field-bg:var(--surface)] rounded-3xl bg-surface shadow-[var(--shadow-paper)] ring-1 ring-line">
+              <div className="[--field-cut:var(--surface)] rounded-3xl bg-surface shadow-[var(--shadow-paper)] ring-1 ring-line">
                 {/* Stays under the site header (which slides away on the way down) through a long text. `top`, not the chips
                     row's transform: a transform moved the toolbar up off the text block while it was not stuck yet, leaving a
                     gap; an unstuck sticky element ignores `top`. */}

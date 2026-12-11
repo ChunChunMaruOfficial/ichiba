@@ -402,18 +402,19 @@ html[data-chrome-away] {
 [data-chrome="bottom-nav"],
 .under-header,
 .under-header-still[data-stuck] {
-  will-change: transform;
   transition: var(--chrome-move);
-  /* Композитинг в WebKit WebView (Telegram iOS/Android, WKWebView): sticky-элемент без собственного слоя
-     перекрашивается по кускам синхронно со страницей — на скролле с бэкграунд-текстурой это выглядит как
-     «рябь» и несинхронные кадры. Форсируем каждому бару выделенный GPU-слой: заранее поднятая 3D-
-     трансформация, скрытая обратная сторона, заданная перспектива — классическая связка стабилизации.
-     Для максимально старых WebKit дублируем -webkit- форму transform. */
-  -webkit-transform: translateZ(0);
+  /* Композитинг в WebKit WebView (Telegram iOS/Android): sticky-бар без promotion слоя мигает при скролле
+     поверх текстурного фона. will-change держит каждому бару заранее выделенный слой, translate3d
+     в трансформах исключает растеризацию заново на кадр. Раздутое хозяйство слоёв на длинных
+     страницах (каждый sticky-ряд чипов — отдельный слой) наоборот бьёт по слабым WebView:
+     «перманентный» will-change оставлен только двум одиночным барам, ряды компонуются по
+     требованию (transform достаточно). Скрытой обратной стороной гасим редкие артефакты отброса. */
   -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
-  -webkit-perspective: 1000px;
-  perspective: 1000px;
+}
+[data-chrome="app-bar"],
+[data-chrome="bottom-nav"] {
+  will-change: transform;
 }
 [data-chrome="app-bar"] {
   transform: translate3d(0, calc(var(--chrome-shift, 0) * -100%), 0);
@@ -425,12 +426,12 @@ html[data-chrome-away] {
 [data-chrome="bottom-nav"] {
   transform: translate3d(0, calc(var(--chrome-shift, 0) * 100%), 0);
 }
-/* Полностью убранный бар можно снять и с растеризации — но с задержкой в длину перехода, иначе visibility убил бы
-   сам отъезд (Safari on iOS 26 tints its bottom bar with a fixed element at the bottom edge). Обратное включение,
-   при снятии атрибута, действует мгновенно: бар въезжает на экран уже видимым. */
+/* Ушедший бар гасим прозрачностью, не visibility: смена visibility пересоздаёт слой и ловит тинт
+   (Safari on iOS 26 paints its bottom edge fixed tint), а непрозрачность живёт в той же композитной
+   анимации — обратное появление не требует ни одной растеризации. */
 html[data-chrome-away] [data-chrome="bottom-nav"] {
-  visibility: hidden;
-  transition: var(--chrome-move), visibility 0s linear 0.3s;
+  opacity: 0;
+  transition: var(--chrome-move), opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 /*
  * Keyboard (lib/keyboard.ts). While a field has focus on a touch screen, the bars fixed to the bottom step aside: on
@@ -1716,16 +1717,16 @@ html[data-immersive] [data-chrome="main"] {
    Плавающие поля как в Telegram: подпись стоит ВНУТРИ поля, пока пусто и без фокуса,
    при фокусе или вводе выплывает на верхнюю границу (в разрыв рамки) и остаётся там. Обратно
    возвращается, только если поле снова пустое и без фокуса.
-   Подложка (--field-bg) = фон карточки, НА КОТОРОЙ стоит поле: им красятся и интерьер контрола,
-   и вырез подписи на верхней границе — стык получается 1-в-1 без «не того» цвета. Дефолт — бумага
-   страницы; карточки с собственной подложкой (bg-surface, панельные шеллы) переопределяют переменную
-   у себя утилитой [--field-bg:var(--surface)]. Всё структурное живёт в @layer components: экземплярные
-   утилиты Tailwind (bg-transparent, p-0, resize-none, leading-*, min-h-*) всегда сильнее дефолтов. */
+   Вырез подписи (--field-cut) повторяет фон того места, где стоит поле. Дефолт — композиция страницы:
+   текстура васи с БЕСКОНЕЧНОЙ привязкой (background-attachment: fixed, те же 320px и 0 0, что у
+   body::before) поверх бумаги — на текстурной странице заплатка совпадает пиксель-в-пиксель. Плоские
+   контексты (панели, карточки bg-surface) перекрывают переменную плоским цветом: [--field-cut:var(--surface)].
+   Интерьер самого поля прозрачен всегда: светится настоящая подложка, никакого «своего» цвета. */
 :root {
-  --field-bg: var(--paper);
+  --field-cut: url("/brand/washi-texture.svg") 0 0 / 320px fixed, var(--paper);
 }
 .panel {
-  --field-bg: var(--surface);
+  --field-cut: var(--surface);
 }
 @layer components {
   .floating-field {
@@ -1744,7 +1745,7 @@ html[data-immersive] [data-chrome="main"] {
     min-height: 3.25rem;
     padding: 0 1rem;
     line-height: normal;
-    background: var(--field-bg);
+    background: transparent;
   }
   .floating-field > textarea.floating-control {
     height: auto;
@@ -1756,7 +1757,8 @@ html[data-immersive] [data-chrome="main"] {
     resize: vertical;
   }
   /* Подпись: один якорь слева, всегда fit-content; вертикаль меняется только топом (transform постоянный) —
-     поэтому на blur нет прыжков ширины и «двойного хода». Цвет выреза = интерьер поля (одна переменная). */
+     поэтому на blur нет прыжков ширины и «двойного хода». Заплатка под текстом = --field-cut: на странице
+     она неотличима от фона (та же фиксированная текстура), на карточках — их цвет. */
   .floating-caption {
     pointer-events: none;
     position: absolute;
@@ -1774,20 +1776,19 @@ html[data-immersive] [data-chrome="main"] {
     text-align: start;
     text-transform: none;
     color: var(--muted);
-    background: var(--field-bg);
+    background: var(--field-cut);
     transition: top 180ms cubic-bezier(0.2, 0.8, 0.2, 1), font-size 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
       color 160ms ease, background-color 180ms ease;
   }
   /* Textarea: подпись покоится на уровне первой строки (padding-top 2rem + половина строки). */
   .floating-field:has(> textarea.floating-control) > .floating-caption { top: 2.6rem; }
   /* Float на границу — ЕДИНОЕ правило для инпутов и textarea (специфичность 0,3,1 — не ниже :has-override):
-     подпись поднимается на верхнюю границу и режет её фоном --field-bg, который и красит интерьер. */
+     подпись поднимается на верхнюю границу и режет её заплаткой --field-cut. */
   .floating-control:is(:focus, :not(:placeholder-shown), :autofill) + .floating-caption,
   .floating-field:has(> textarea.floating-control) > .floating-control:is(:focus, :not(:placeholder-shown), :autofill) + .floating-caption {
     top: 0;
     transform: translateY(-50%);
     font-size: .75rem;
-    background: var(--field-bg);
   }
   .floating-control:focus + .floating-caption { color: var(--accent); }
   .floating-control[aria-invalid="true"] + .floating-caption { color: var(--danger); }
@@ -1806,7 +1807,7 @@ html[data-immersive] [data-chrome="main"] {
   .floating-field:has(> .price-caption) { width: auto; }
   .floating-field > .tier-caption { min-width: 3.6rem; }
   .floating-field > .price-caption { min-width: 8rem; }
-  .price-caption + .floating-caption { color: inherit; }
+  .price-caption + .floating-caption { color: inherit; background: transparent; }
   .floating-control.col-start-1 { grid-column: 1; }
   @media (prefers-reduced-motion: reduce) {
     .floating-caption { transition: none; }

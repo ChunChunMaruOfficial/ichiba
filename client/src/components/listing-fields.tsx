@@ -435,7 +435,7 @@ export function PriceFields({
       </div>
 
       {auction ? (
-        <div className="rise flex flex-col gap-6 [--field-bg:var(--surface)] rounded-2xl bg-surface p-4 md:p-5">
+        <div className="rise flex flex-col gap-6 [--field-cut:var(--surface)] rounded-2xl bg-surface p-4 md:p-5">
           <Field label="Длительность">
             <div className="flex flex-wrap gap-2">
               {(
@@ -464,7 +464,7 @@ export function PriceFields({
           </div>
         </div>
       ) : negotiable ? null : (
-        <div className="[--field-bg:var(--surface)] rounded-2xl bg-surface p-4 md:p-5">
+        <div className="[--field-cut:var(--surface)] rounded-2xl bg-surface p-4 md:p-5">
           <label className="flex items-center justify-between gap-4">
             <span>
               <span className="block font-medium">Готовы торговаться?</span>
@@ -495,7 +495,7 @@ export function PriceFields({
  */
 export function MadeToMeasureFields({ values, set, errors }: Pick<FieldsProps, "values" | "set" | "errors">) {
   return (
-    <div className="[--field-bg:var(--surface)] rounded-2xl bg-surface p-4 md:p-5">
+    <div className="[--field-cut:var(--surface)] rounded-2xl bg-surface p-4 md:p-5">
       <label className="flex items-center justify-between gap-4">
         <span>
           <span className="block font-medium">Шьёте эту модель по меркам?</span>
