@@ -572,18 +572,25 @@ function initialFocus(panel: HTMLElement): HTMLElement | null {
 export function Modal({
   open,
   onClose,
+  onBack,
+  backLabel,
+  mobileClose = false,
   title,
   children,
   width = "max-w-md",
 }: {
   open: boolean;
   onClose: () => void;
+  onBack?: () => void;
+  backLabel?: string;
+  mobileClose?: boolean;
   title?: string;
   children: React.ReactNode;
   width?: string;
 }) {
   // Parents pass a fresh arrow each render; the effects below must not re-run for it (that used to steal focus from a
   // field after every keystroke), so they read the latest onClose through a ref.
+  const titleId = useId();
   const onCloseRef = useRef(onClose);
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -619,7 +626,7 @@ export function Modal({
         ref={panel}
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-labelledby={title ? titleId : undefined}
         onMouseDown={(e) => e.stopPropagation()}
         className={clsx(
           "sheet-up relative isolate max-h-[90%] w-full overflow-y-auto overscroll-contain rounded-t-[28px] bg-surface p-6 pt-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-[var(--shadow-float)] md:rounded-[28px] md:pb-6 md:pt-6",
@@ -628,9 +635,10 @@ export function Modal({
       >
         <div {...grab} className="-mx-6 touch-none px-6 pb-4 md:touch-auto">
           <SheetHandle />
-          <div className="flex items-start justify-between gap-4">
-            {title ? <h2 className="text-[22px] font-bold leading-tight">{title}</h2> : <span />}
-            <button data-modal-close aria-label="Закрыть" onClick={onClose} className="-m-2 hidden rounded-full p-2 text-ink-2 hover:bg-ink/5 md:block">
+          <div className="relative flex items-center justify-between gap-3">
+            {onBack && <button type="button" aria-label={backLabel} onClick={onBack} className="-m-2 grid size-12 shrink-0 place-items-center rounded-full text-2xl hover:bg-ink/5">←</button>}
+            {title ? <h2 id={titleId} className="flex-1 text-[22px] font-bold leading-tight">{title}</h2> : <span />}
+            <button type="button" data-modal-close aria-label="Закрыть" onClick={onClose} className={clsx("-m-2 shrink-0 rounded-full text-ink-2 hover:bg-ink/5", mobileClose ? "grid size-12 place-items-center" : "hidden p-2 md:block")}>
               <IconX />
             </button>
           </div>

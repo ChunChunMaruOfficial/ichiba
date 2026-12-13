@@ -497,6 +497,7 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
       } else {
         next.widget = await this.drawWidget(chatId, r, note, state, route, !!opts.fresh);
       }
+      next.reportPhoto = await this.panel.preview(chatId, state.reportPhoto, r.kind === 'ask' ? undefined : r.photo);
       await this.store.saveState(chatId, next);
       return;
     }
@@ -512,6 +513,7 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
     // new screen landed in another message (the old one couldn't be edited), the old one is hidden at once.
     const pending = await this.store.takeExpiry(chatId);
     next.panel = await this.panel.show(chatId, screenToShow, state, { note, fresh: opts.fresh });
+    next.reportPhoto = await this.panel.preview(chatId, state.reportPhoto, screenToShow.photo);
     await this.store.saveState(chatId, next);
     if (pending && pending !== next.panel) await this.hide(chatId, pending);
     if (r.kind !== 'ask' && r.expireMs) await this.store.addExpiry(chatId, next.panel, Date.now() + r.expireMs);

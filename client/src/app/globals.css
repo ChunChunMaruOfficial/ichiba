@@ -1852,3 +1852,16 @@ html[data-immersive] [data-chrome="main"] {
     .floating-caption { transition: none; }
   }
 }
+
+@keyframes auth-enter {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .auth-step { animation: auth-enter 160ms ease-out; }
+}
+.auth-step :is(button, a, input:not(.floating-control)):focus-visible,
+.auth-step .floating-field:has(.floating-control:focus-visible) {
+  outline: 2px solid var(--indigo);
+  outline-offset: 2px;
+}

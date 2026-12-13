@@ -1,5 +1,6 @@
 "use client";
 
+import { SellerCta } from "./SellerCta";
 import { SakuraBranch } from "./shop/sakura-branch";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -139,6 +140,7 @@ export function Footer() {
             <p className="mt-3 text-[15px] leading-relaxed text-ink-2">
               {MARKETPLACE}. {ASSORTMENT}
             </p>
+            <SellerCta />
             {/* On «Вторичка» the call to sell one's own things; everywhere else how many things the whole site has on sale. */}
             {pathname.startsWith("/resale") ? (
               <Link href="/sell" onClick={onClick} rel="nofollow" className="btn-wa btn-wa-shu mt-6 inline-flex h-11 items-center rounded-xl px-5 text-[15px] font-semibold">

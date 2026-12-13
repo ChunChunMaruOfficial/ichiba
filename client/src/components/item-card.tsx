@@ -1,13 +1,11 @@
 "use client";
 
-import { BlurBackdrop } from "./blur-backdrop";
+import { ItemPhoto } from "./item-photo";
 import clsx from "clsx";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
 import { reportZoom, useImpression } from "@/lib/engagement";
 import { useFavorite } from "@/lib/hooks";
-import { usePinchZoom } from "@/lib/pinch-zoom";
 import { conditionLabel, shownSize, PRICE_ON_REQUEST } from "@/lib/labels";
 import { useMoney } from "@/lib/money";
 import type { Card } from "@/lib/types";
@@ -19,58 +17,6 @@ import { usePrefs } from "@/lib/prefs";
 import { OwnerActions } from "./owner-stats";
 import { Nefuda } from "./shop/nefuda";
 import { Hanko, IconHeart, Seal, StatusBadge } from "./ui";
-
-/**
- * Photo that fades in when loaded and keeps its real aspect ratio (no forced crop). Two fingers lift it out of the
- * card for a closer look (lib/pinch-zoom.ts); `onZoom` hears of it.
- */
-function ItemPhoto({ card, sizes = "(min-width: 1024px) 25vw, 50vw", className, eager, uniform, onZoom }: { card: Pick<Card, "cover" | "title" | "status">; sizes?: string; className?: string; eager?: boolean; uniform?: number; onZoom?: () => void }) {
-  const [loaded, setLoaded] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const img = useRef<HTMLImageElement>(null);
-  const pinch = usePinchZoom<HTMLDivElement>({ hiRes: card.cover?.urls.l, onZoom, enabled: !!card.cover && !failed });
-  // A server-rendered photo can finish loading before React attaches onLoad: it would then stay invisible.
-  useEffect(() => {
-    const el = img.current;
-    if (!el?.complete) return;
-    const t = setTimeout(() => (el.naturalWidth ? setLoaded(true) : setFailed(true)), 0);
-    return () => clearTimeout(t);
-  }, []);
-  // Masonry keeps each photo's own shape; rows (`uniform`: the row's height-to-width) use one frame, as tall as
-  // the row's tallest photo, and fit the whole photo inside it.
-  const ratio = uniform ? `1 / ${uniform}` : card.cover ? `${card.cover.width} / ${card.cover.height}` : "4 / 5";
-  return (
-    <div ref={pinch} className={clsx("relative overflow-hidden bg-skeleton", card.cover && !loaded && !failed && "item-placeholder", className)} style={{ aspectRatio: ratio }}>
-      {/* A fixed frame (rows) leaves bands around the photo: they get its own blurred colours. Masonry keeps the
-          photo's shape, so there is nothing to fill. */}
-      {uniform && card.cover && !failed && <BlurBackdrop src={card.cover.urls.s} />}
-      {card.cover && !failed ? (
-        // eslint-disable-next-line @next/next/no-img-element -- variants are pre-sized WebP from our own storage
-        <img
-          ref={img}
-          src={card.cover.urls.m}
-          srcSet={`${card.cover.urls.s} 320w, ${card.cover.urls.m} 640w, ${card.cover.urls.l} 1280w`}
-          sizes={sizes}
-          alt={card.title}
-          loading={eager ? "eager" : "lazy"}
-          // The first cards are the page's largest paint: fetched first and shown at once, without the fade-in that waits
-          // for scripts (a server-rendered photo would stay invisible until hydration).
-          fetchPriority={eager ? "high" : undefined}
-          decoding={eager ? "sync" : "async"}
-          onLoad={() => setLoaded(true)}
-          onError={() => setFailed(true)}
-          className={clsx(
-            "absolute inset-0 size-full object-contain transition-[opacity,transform] duration-300",
-            loaded || eager ? "opacity-100" : "opacity-0",
-            card.status === "SOLD" && "opacity-60 grayscale-[30%]",
-          )}
-        />
-      ) : (
-        <div className="absolute inset-0 grid place-items-center text-xs text-ink-2">Нет фото</div>
-      )}
-    </div>
-  );
-}
 
 function BuyButton({ card, className }: { card: Card; className?: string }) {
   const router = useRouter();
@@ -121,6 +67,8 @@ function HeartButton({ card, source, className }: { card: Card; source: "feed" |
 
 /** Seal on the photo for sold/reserved items; other non-live statuses keep the word badge. */
 function StatusMark({ card, className }: { card: Card; className?: string }) {
+  // The visual stamp lives inside ItemPhoto, which is aria-hidden in the detailed layout.
+  if (card.status === "HIDDEN") return <span className="sr-only">Скрыто</span>;
   if (card.status === "SOLD") return <Hanko kind="sold" className={className} />;
   if (card.status === "RESERVED") return <Hanko kind="reserved" className={className} />;
   if (card.status !== "PUBLISHED") return <StatusBadge status={card.status} className={className} />;
@@ -141,7 +89,7 @@ const TILTS = [7, -4, 5, -6];
 function CardSeal({ card, stuck }: { card: Card; stuck?: boolean }) {
   const list = seals(card);
   return list.length ? (
-    <span className={clsx("pointer-events-none absolute z-10 flex flex-row-reverse items-start gap-1 transition-opacity md:group-focus-within:opacity-0 md:group-hover:opacity-0", stuck ? "right-3 top-3.5" : "-bottom-3 -right-2 items-end")}>
+    <span className={clsx("pointer-events-none z-10 flex flex-row-reverse items-start gap-1 transition-opacity md:group-focus-within:opacity-0 md:group-hover:opacity-0", stuck ? "mr-0.5 mt-1" : "absolute -bottom-3 -right-2 items-end")}>
       {list.map((kind, i) => (
         <Seal key={kind} kind={kind} stuck={stuck} tilt={stuck ? TILTS[i % TILTS.length] : -TILTS[i % TILTS.length]} />
       ))}
@@ -170,8 +118,8 @@ function PriceTag({ price, previous, className }: { price: string; previous?: st
 function CardMarks({ card, discount, sealsBelow }: { card: Card; discount: number; sealsBelow?: boolean }) {
   if (!discount && !card.hasVideo) return null;
   return (
-    // Where the seals take the bottom-right corner (rows), the marks move to the left one.
-    <span className={clsx("pointer-events-none absolute bottom-2.5 flex gap-1", sealsBelow && hasSeal(card) ? "left-2.5" : "right-2.5")}>
+    // Detailed cards reserve the top right for the heart. Feed cards stack marks above seals.
+    <span className={clsx("pointer-events-none flex items-center gap-1", sealsBelow && ["absolute bottom-2.5", hasSeal(card) ? "left-2.5" : "right-2.5"])}>
       {card.hasVideo && (
         <span className="on-photo grid size-7 place-items-center rounded-full text-ink" title="Есть видео">
           <svg viewBox="0 0 24 24" className="ml-0.5 size-3.5" fill="currentColor" aria-label="Есть видео">
@@ -220,11 +168,11 @@ export function ItemCard({ card, source = "search", eager, uniform }: { card: Ca
         <Link href={itemHref(card)} className="relative block overflow-hidden rounded-[18px]">
           <ItemPhoto card={card} eager={eager} uniform={uniform} onZoom={onZoom} className="rounded-[18px] transition-transform duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:scale-[1.03]" />
           {!negotiable && <PriceTag price={price} previous={referenceShown} className="absolute bottom-2.5 left-0 transition-opacity md:group-hover:opacity-0 md:[@media(hover:none)]:opacity-0" />}
-          <span className="transition-opacity md:group-hover:opacity-0 md:[@media(hover:none)]:opacity-0">
+          <span className="pointer-events-none absolute right-2.5 top-2.5 flex flex-col items-end gap-1 transition-opacity md:group-hover:opacity-0 md:[@media(hover:none)]:opacity-0">
             <CardMarks card={card} discount={discount} />
+            <CardSeal card={card} stuck />
           </span>
           <StatusMark card={card} className="absolute left-3 top-3" />
-          <CardSeal card={card} stuck />
         </Link>
         {/* Desktop hover / keyboard focus panel; on tablets (no hover) it is always shown, else Buy and ♡ are out of reach. */}
         <div className="panel pointer-events-none absolute inset-x-2 bottom-2 hidden translate-y-1 rounded-[20px] p-3 opacity-0 transition-[opacity,transform] duration-200 group-focus-within:pointer-events-auto group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100 md:block [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:translate-y-0 [@media(hover:none)]:opacity-100">

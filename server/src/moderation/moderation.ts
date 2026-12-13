@@ -24,6 +24,7 @@ import { ADMIN_COOKIE, AuthUser, CurrentUser, forgetSessionStatus, fromLoopback 
 import { ZodPipe } from '../common/zod.js';
 import type { Prisma, ReportStatus } from '../generated/prisma/client.js';
 import { cardInclude, serializeCard } from '../listings/listing.serializer.js';
+import { photoUrls } from '../media/media.service.js';
 import { ListingsService, marketOf } from '../listings/listings.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -164,6 +165,19 @@ export class AdminController {
     };
   }
 
+  @Get('reports/:id/history')
+  async reportHistory(@Param('id', ParseUUIDPipe) id: string) {
+    const report = await this.prisma.report.findUnique({ where: { id }, select: { targetId: true, targetType: true } });
+    if (!report) throw new NotFoundException();
+    const targetType: Prisma.ReportWhereInput['targetType'] = report.targetType === 'APPEAL' || report.targetType === 'LISTING'
+      ? { in: ['LISTING', 'APPEAL'] } : report.targetType;
+    return this.prisma.report.findMany({
+      where: { targetId: report.targetId, targetType, id: { not: id } },
+      orderBy: { createdAt: 'desc' }, take: 3,
+      select: { targetType: true, source: true, reason: true, comment: true, details: true, createdAt: true, status: true, resolution: true },
+    });
+  }
+
   @Get('reports')
   async reports(@Query('status') raw = 'OPEN') {
     const status: ReportStatus = (['OPEN', 'RESOLVED', 'REJECTED'] as const).find((s) => s === raw) ?? 'OPEN';
@@ -179,11 +193,18 @@ export class AdminController {
     const reviews = await this.prisma.review.findMany({ where: { id: { in: reviewIds } }, include: { author: { select: { username: true } }, seller: { select: { username: true } } } });
     const R = new Map(reviews.map((r) => [r.id, { id: r.id, rating: r.rating, text: r.text, reply: r.reply, hidden: r.hidden, author: r.author.username, seller: r.seller.username }]));
     const [listings, users, counts] = await Promise.all([
-      this.prisma.listing.findMany({ where: { id: { in: listingIds } }, include: cardInclude }),
+      this.prisma.listing.findMany({ where: { id: { in: listingIds } }, include: { ...cardInclude, photos: { orderBy: { order: 'asc' } } } }),
       this.prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, username: true, blockedAt: true, createdAt: true } }),
-      this.prisma.report.groupBy({ by: ['targetId'], where: { targetId: { in: [...listingIds, ...userIds] } }, _count: true }),
+      this.prisma.report.groupBy({ by: ['targetId'], where: { targetId: { in: [...listingIds, ...userIds, ...reviewIds] } }, _count: true }),
     ]);
-    const L = new Map(listings.map((l) => [l.id, { ...serializeCard(l), blockedReason: l.blockedReason }]));
+    const L = new Map(listings.map((l) => {
+      const cover = l.photos.find(p => p.isCover) ?? l.photos[0];
+      return [l.id, {
+        ...serializeCard({ ...l, photos: cover ? [cover] : [] }),
+        blockedReason: l.blockedReason,
+        photoUrls: l.photos.map(p => photoUrls(p).l),
+      }] as const;
+    }));
     const U = new Map(users.map((u) => [u.id, u]));
     const C = new Map(counts.map((c) => [c.targetId, c._count]));
     return {

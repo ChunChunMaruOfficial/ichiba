@@ -72,3 +72,17 @@ test('ensemble switched off entirely: same rule', async () => {
   assert.equal(v.decision, 'reject');
   assert.equal(v.retry, true);
 });
+
+test('unchanged listings retain review reasons and photo fields', async () => {
+  const m = moderator(() => { throw new Error('unexpected recheck'); });
+  const keys = photos(3);
+  const moderation = {
+    status: 'review', hash: m.contentHash(listing, keys), reasons: ['Неприемлемые фото (фото 3)'],
+    fields: { photos: 'Проверьте фото' }, votes: 2, providers: ['p1', 'p2'],
+  };
+  const cached = await m.check({ ...listing, moderation }, keys);
+  assert.equal(cached.decision, 'review');
+  assert.deepEqual(cached.reasons, moderation.reasons);
+  assert.deepEqual(cached.fields, moderation.fields);
+  assert.equal(cached.votes, 2);
+});

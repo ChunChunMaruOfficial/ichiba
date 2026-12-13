@@ -45,7 +45,7 @@ test('session length is bounded and the Telegram allowlist is a second gate', ()
 });
 
 test('journal notifications: on for everything until changed', () => {
-  assert.deepEqual(logPrefsOf({}), { mode: 'instant', off: [], digestAt: null });
+  assert.deepEqual(logPrefsOf({}), { mode: 'instant', off: [], muted: [], digestAt: null });
   assert.equal(logPrefsOf({ log: { mode: 'bogus' as 'off', off: [] } }).mode, 'instant');
   assert.equal(groupOf('listing_published'), 'listings');
   assert.equal(groupOf('deal_completed'), 'sales');
@@ -192,4 +192,56 @@ test('every panel screen fits the widget whatever its text', async () => {
   const rows = Array.from({ length: 12 }, (_, i) => [btn(`Очень длинная кнопка номер ${i} с названием вещи и ником продавца`, 'x', { i })]);
   const { model } = toModel({ text: `Заголовок\n${'Ж'.repeat(4000)}\n${'<b>Ключ</b>: значение\n'.repeat(80)}`, rows }, 123456789);
   assert.doesNotThrow(() => split(model));
+});
+
+test('moderation deduplicates AI explanations and pages through flagged photos in listing order', async () => {
+  const comment = 'Неприемлемые фото (фото 3, 5) (1 из 1)';
+  const report = {
+    source: 'ai', reason: 'Автомодерация', targetType: 'LISTING', createdAt: new Date().toISOString(),
+    comment, details: { reasons: [comment, 'Вторая причина'], votes: [{ reason: comment }] },
+    listing: { title: 'Худи', price: 210, seller: { username: 'seller' }, photoUrls: [1, 2, 3, 4, 5].map(n => 'https://example.com/' + n) },
+  };
+  const show = async (photo: number) => {
+    const result = await ROUTES.reports({
+      p: { photo }, admin: { id: '1', username: 'admin', role: 'ADMIN', sessionVersion: 1 },
+      api: async <T>() => ({ items: [report] } as T),
+    });
+    assert.ok(result.kind !== 'ask' && result.kind !== 'toast');
+    return result;
+  };
+  const first = await show(0);
+  assert.equal(first.text.split(comment).length, 2);
+  assert.equal(first.text.split('Автомодерация').length, 2);
+  assert.match(first.text, /Вторая причина/);
+  assert.equal(first.photo?.url, 'https://example.com/3');
+  assert.equal((await show(1)).photo?.url, 'https://example.com/5');
+  report.comment = 'Чужое фото';
+  report.details = { reasons: [], votes: [] };
+  assert.equal((await show(0)).photo?.url, 'https://example.com/1');
+  report.comment = 'Неверная цена';
+  assert.equal((await show(0)).photo, undefined);
+});
+
+test('moderation keeps earlier decisions separate from the current reason', async () => {
+  const current = {
+    id: 'current', source: 'ai', status: 'OPEN', targetType: 'LISTING', createdAt: new Date().toISOString(),
+    reason: 'Автомодерация', comment: '', reportsOnTarget: 2, details: { fields: { title: 'Проверить название' } },
+  };
+  const earlier = { ...current, source: 'user', reason: 'Подделка', comment: '<тест>', status: 'REJECTED', resolution: 'dismiss' };
+  const show = async () => {
+    const result = await ROUTES.reports({
+      p: {}, admin: { id: '1', username: 'admin', role: 'ADMIN', sessionVersion: 1 },
+      api: async <T>(_method: string, path: string) => (path === '/admin/reports/current/history' ? [earlier] : { items: [current] }) as T,
+    });
+    assert.ok(result.kind !== 'ask' && result.kind !== 'toast');
+    return result.text;
+  };
+  const text = await show();
+  assert.match(text, /Название — Проверить название/);
+  assert.match(text, /Другие обращения \(1\)/);
+  assert.match(text, /Отклонена/);
+  assert.match(text, /Подделка · &lt;тест&gt;/);
+  assert.doesNotMatch(text, /dismiss/);
+  current.details.fields.title = '';
+  assert.match(await show(), /Причина не сохранена/);
 });

@@ -5,6 +5,7 @@ import type { Go } from './ui.js';
 /** What a chat is in the middle of: the panel message to edit, and the question waiting for a typed answer. */
 export interface ChatState {
   panel?: number;
+  reportPhoto?: number;
   /** `mode: 'widget'`: the answer goes back into the widget, and the question is a message of its own (`prompt`). */
   ask?: { then: Go; back: Go; secret?: boolean; text: string; skip?: string; mode?: 'widget' };
   /** The interactive panel (an HTML widget message): its message, the drawn revision, its buttons, its route. */

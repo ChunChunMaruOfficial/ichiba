@@ -18,6 +18,7 @@ export interface Btn {
   on?: boolean;
 }
 export interface Screen {
+  photo?: { url: string; caption: string };
   kind?: 'screen';
   text: string;
   rows: Btn[][];

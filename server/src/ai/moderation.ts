@@ -152,10 +152,14 @@ export class ListingModerator {
   /** `allowUnchecked`: an import may go live while no model answers (re-checked by cron); a seller's listing may not. */
   async check(l: ModeratedListing, photoKeys: string[], opts: { allowUnchecked?: boolean } = {}): Promise<ModerationVerdict> {
     const hash = this.contentHash(l, photoKeys);
-    const prev = l.moderation as { hash?: string; status?: string } | null | undefined;
+    const prev = l.moderation as Partial<ModerationVerdict> & { status?: string } | null | undefined;
     // Unchanged content that already passed (or is already in review) isn't checked again.
     if (prev?.hash === hash && (prev.status === 'passed' || prev.status === 'review')) {
-      return { decision: prev.status === 'passed' ? 'allow' : 'review', fields: {}, reasons: [], votes: 0, providers: [], hash, checked: true };
+      return { decision: prev.status === 'passed' ? 'allow' : 'review',
+        fields: prev.fields && typeof prev.fields === 'object' && !Array.isArray(prev.fields) ? prev.fields : {},
+        reasons: Array.isArray(prev.reasons) ? prev.reasons.filter(x => typeof x === 'string' && x.trim()) : [],
+        votes: typeof prev.votes === 'number' ? prev.votes : 0,
+        providers: Array.isArray(prev.providers) ? prev.providers : [], hash, checked: true };
     }
 
     const fields: Record<string, string> = {};
@@ -322,7 +326,7 @@ export class ListingModerator {
     const status = verdict.decision === 'review' ? 'review' : verdict.decision === 'reject' ? 'rejected' : verdict.checked ? 'passed' : 'unchecked';
     await this.prisma.listing.update({
       where: { id: l.id },
-      data: { moderation: { status, hash: verdict.hash, reasons: verdict.reasons, votes: verdict.votes, providers: verdict.providers, checkedAt: new Date().toISOString() } },
+      data: { moderation: { status, hash: verdict.hash, fields: verdict.fields, reasons: verdict.reasons, votes: verdict.votes, providers: verdict.providers, checkedAt: new Date().toISOString() } },
     });
     if (status === 'review') await this.queueForReview(l.id, verdict);
   }
@@ -331,6 +335,8 @@ export class ListingModerator {
     const open = await this.prisma.report.findFirst({ where: { targetType: 'LISTING', targetId: listingId, source: 'ai', status: 'OPEN' } });
     const details = { reasons: verdict.reasons, votes: verdict.votes, providers: verdict.providers, fields: verdict.fields } as Prisma.InputJsonValue;
     if (open) {
+      // Older cached verdicts may lack the explanation still present in the report.
+      if (!verdict.reasons.length && !Object.keys(verdict.fields).length) return;
       await this.prisma.report.update({ where: { id: open.id }, data: { comment: verdict.reasons.join('; ').slice(0, 1000), details } });
       return;
     }

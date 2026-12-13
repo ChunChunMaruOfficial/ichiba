@@ -34,6 +34,22 @@ export class Panel {
     return { text: `${note}${a.text}\n\n<i>✍️ Ответьте сообщением в этот чат.</i>`, rows };
   }
 
+  /** Keep a single preview beside either panel. The URL button also works if Telegram cannot fetch the image. */
+  async preview(chatId: string, previous?: number, photo?: Screen['photo']) {
+    if (previous && photo) {
+      try {
+        await this.call('editMessageMedia', { chat_id: chatId, message_id: previous, media: { type: 'photo', media: photo.url, caption: photo.caption } });
+        return previous;
+      } catch (e) {
+        if (e instanceof TelegramError && /not modified/i.test(e.description)) return previous;
+      }
+    }
+    if (previous) await this.call('deleteMessage', { chat_id: chatId, message_id: previous }).catch(() => undefined);
+    if (!photo) return;
+    const sent = await this.call('sendPhoto', { chat_id: chatId, photo: photo.url, caption: photo.caption, protect_content: true }).catch(() => null);
+    return (sent as { message_id: number } | null)?.message_id;
+  }
+
   /** Shows a screen in the panel; returns the message id it ended up in. */
   async show(chatId: string, s: Screen, state: ChatState, opts: { note?: string; fresh?: boolean } = {}) {
     const text = fit(`${opts.note ?? ''}${s.text}`);
