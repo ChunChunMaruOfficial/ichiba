@@ -51,6 +51,7 @@ export function serializeCard(l: CardListing, favoriteIds?: Set<string>) {
     hasTags: l.hasTags,
     brand: l.brand,
     category: l.category,
+    subcategory: l.subcategory,
     status: l.status,
     cover: cover ? { width: cover.width, height: cover.height, urls: photoUrls(cover) } : null,
     /** `brand`: a «Бренд» seller's name, which the card shows instead of the nickname; null for everyone else. */

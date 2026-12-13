@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useSWRInfinite from "swr/infinite";
 import { qs } from "@/lib/api";
 import type { Review } from "@/lib/types";
@@ -18,8 +18,6 @@ interface Results {
   avg: number | null;
   responsible: boolean;
   variants?: { size: string | null; color: string | null; variantId: string | null }[];
-  /** The seller-review endpoint adds responsiveness metrics; the product one does not. */
-  metric?: { responseRate: number; avgHours: number | null } | null;
 }
 
 const SORTS = [
@@ -44,12 +42,12 @@ const PAGE_SIZE = 20;
  * shouting from the page with eight selects. «Показать ещё» accumulates pages (useSWRInfinite),
  * a filter change starts the series over.
  */
-export function ProductReviews({ id }: { id?: string }) {
+export function ProductReviews({ id }: { id: string }) {
   const [query, setQuery] = useState<Record<string, string>>({});
   const [filtersOpen, setFiltersOpen] = useState(false);
   /** Открытый по тапу фото покупателей: картинка + отзыв под ней. */
   const [openPhoto, setOpenPhoto] = useState<{ src: string; review: Review } | null>(null);
-  const base = id ? "/listings/" + id + "/reviews" : "/seller/reviews";
+  const base = "/listings/" + id + "/reviews";
   const key = (index: number, prev: Results | null) => {
     // Последняя неполная страница значит, что дальше ничего нет: серию можно закончить.
     if (prev && prev.items.length < PAGE_SIZE) return null;
@@ -59,14 +57,13 @@ export function ProductReviews({ id }: { id?: string }) {
   const first = pages?.[0];
   // Подкачка на живых данных может дважды вернуть один отзыв (список шевелится между листами): уникализируем по id,
   // иначе и карточки задвоятся, и ключи фото детей совпадут.
-  const items: Review[] = [];
-  const seen = new Set<string>();
-  for (const p of pages ?? [])
-    for (const r of p.items)
-      if (!seen.has(r.id)) {
-        seen.add(r.id);
-        items.push(r);
-      }
+  const items = useMemo(() => {
+    const unique = new Map<string, Review>();
+    for (const page of pages ?? []) {
+      for (const review of page.items) if (!unique.has(review.id)) unique.set(review.id, review);
+    }
+    return [...unique.values()];
+  }, [pages]);
   const canLoadMore = first ? pages!.length * PAGE_SIZE < first.total : false;
   // Вся лента фото (для листания в попапе) собирается из загруженных отзывов, порядок — как в ленте выше.
   const gallery = useMemo(
@@ -76,21 +73,11 @@ export function ProductReviews({ id }: { id?: string }) {
         .flatMap((r) => r.photos.map((p) => ({ review: r, src: "/api/review-photos/" + p }))),
     [items],
   );
-  const openIdx = Math.max(0, gallery.findIndex((g) => g.src === openPhoto?.src && g.review.id === openPhoto?.review.id));
-  void openIdx;
   // Загрузки ещё не было — блок не рисуем вовсе (скелет здесь дёргает страницу продавца).
   if (!first && !error) return null;
   // Нет отзывов о товаре — блока нет: пустая секция на карточке товара не нужна.
-  if (first && id && first.count === 0) return null;
+  if (first?.count === 0) return null;
 
-  const update = (key: string, value: string) => {
-    setQuery((prev) => {
-      const next = { ...prev };
-      if (value) next[key] = value;
-      else delete next[key];
-      return next;
-    });
-  };
   const activeCount = Object.keys(query).filter((k) => query[k]).length;
   const clearAll = () => setQuery({});
   const noMatch = first && first.count > 0 && items.length === 0;
@@ -100,7 +87,7 @@ export function ProductReviews({ id }: { id?: string }) {
     <section className="mt-14 md:mt-20" aria-labelledby="product-reviews-title">
       <div className="mb-5 flex items-baseline justify-between gap-4">
         <h2 id="product-reviews-title" className="text-xl font-semibold tracking-tight md:text-2xl">
-          {id ? "Отзывы о товаре" : "Отзывы покупателей"}
+          Отзывы о товаре
           {first && first.count > 0 && <span className="ml-2 text-base font-normal text-muted">{first.count}</span>}
         </h2>
         {first && first.count > 0 && (
@@ -185,9 +172,9 @@ export function ProductReviews({ id }: { id?: string }) {
       {openPhoto && <PhotoPopup photo={openPhoto} gallery={gallery} onClose={() => setOpenPhoto(null)} />}
       {/* The filters live in a dialog: on phones a bottom sheet (привычный по фильтрам каталога), on a desktop a
           centered popup. The panel itself is shared. */}
-      {filtersOpen && id && <FilterSheet id={id} query={query} setQuery={setQuery} first={first} onClose={() => setFiltersOpen(false)} />}
+      {filtersOpen && <FilterSheet query={query} setQuery={setQuery} first={first} onClose={() => setFiltersOpen(false)} />}
 
-/* The reviews themselves. */
+
       {error ? (
         <p role="alert" className="mt-5 rounded-2xl bg-danger-soft px-4 py-3 text-sm text-danger">{error.message}</p>
       ) : !first ? (
@@ -217,15 +204,6 @@ export function ProductReviews({ id }: { id?: string }) {
         </>
       )}
 
-      {!id && first && (
-        <div className="mt-5 flex flex-col gap-2 text-sm text-ink-2">
-          <Link href="/settings" className="w-fit underline underline-offset-4 hover:text-ink">Настроить уведомления в Telegram</Link>
-          <p>
-            Ответы за 30 дней · {Math.round((first.metric?.responseRate ?? 0) * 100)}% · Среднее время ответа{" "}
-            {first.metric?.avgHours != null ? first.metric.avgHours.toFixed(1) + " ч" : "—"}
-          </p>
-        </div>
-      )}
     </section>
   );
 }
@@ -241,9 +219,9 @@ function PhotoPopup({ photo, gallery, onClose }: { photo: { src: string; review:
   const { panel, grab } = useSheetDrag(onClose);
   const start = Math.max(0, gallery.findIndex((g) => g.src === photo.src && g.review.id === photo.review.id));
   const [idx, setIdx] = useState(start);
-  const go = (i: number) => {
+  const go = useCallback((i: number) => {
     if (i >= 0 && i < gallery.length) setIdx(i);
-  };
+  }, [gallery.length]);
   // Свайп по фото: ≥40px по горизонтали — к соседнему кадру.
   const touch = useRef<{ x: number } | null>(null);
   useEffect(() => {
@@ -254,7 +232,7 @@ function PhotoPopup({ photo, gallery, onClose }: { photo: { src: string; review:
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [idx, gallery.length, onClose]);
+  }, [idx, go, onClose]);
   const cur = gallery[idx] ?? photo;
   return (
     <div className="fade-in fixed inset-0 z-[80] flex items-center justify-center p-4" onMouseDown={onClose}>
@@ -334,7 +312,7 @@ function PhotoPopup({ photo, gallery, onClose }: { photo: { src: string; review:
   );
 }
 
-function FilterSheet({ id, query, setQuery, first, onClose }: { id: string; query: Record<string, string>; setQuery: (fn: (prev: Record<string, string>) => Record<string, string>) => void; first?: Results; onClose: () => void }) {
+function FilterSheet({ query, setQuery, first, onClose }: { query: Record<string, string>; setQuery: (fn: (prev: Record<string, string>) => Record<string, string>) => void; first?: Results; onClose: () => void }) {
   const { panel, grab } = useSheetDrag(onClose);
   const update = (key: string, value: string) => {
     setQuery((prev) => {

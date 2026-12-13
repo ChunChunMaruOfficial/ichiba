@@ -515,8 +515,8 @@ function Editor({ me }: { me: Me }) {
                       <label htmlFor="a-rubric-own" className="sr-only">
                         Название своей рубрики
                       </label>
-                      <div className="flex items-center gap-2 rounded-2xl bg-surface px-4 shadow-[inset_0_0_0_1px_var(--line-strong)] transition-shadow focus-within:shadow-[inset_0_0_0_1.5px_var(--ink)]">
-                        <span aria-hidden className="font-brush text-sm text-shu">
+                      <div className="adorned-field relative rounded-2xl bg-surface [--field-end:4rem]">
+                        <span aria-hidden className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-brush text-sm text-shu">
                           読
                         </span>
                         <FloatingInput caption="Название рубрики"
@@ -529,9 +529,9 @@ function Editor({ me }: { me: Me }) {
                             set("rubric", e.target.value);
                           }}
                           placeholder="Например: Обувь своими руками"
-                          className="min-h-11 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-ink/30"
+                          className="rounded-2xl border text-[15px] outline-none transition-colors"
                         />
-                        <span className="shrink-0 text-xs text-muted tabular">
+                        <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-xs text-muted tabular">
                           {ownName.length}/{OWN_RUBRIC[1]}
                         </span>
                       </div>

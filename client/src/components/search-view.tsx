@@ -510,9 +510,7 @@ export function FeedToolbar({ children, swipeMode = false }: { children: React.R
             <div className="flex shrink-0 items-center justify-end gap-3">
               <Chip onClick={() => setDrawer(true)} className="relative max-md:w-9 max-md:justify-center max-md:px-0" aria-label={`Фильтры${chips.length ? `, активно: ${chips.length}` : ""}`}>
                 <IconFilter className="size-5" />
-                <span className="max-md:sr-only">
-                  Фильтры{chips.length ? ` · ${chips.length}` : ""}
-                </span>
+                <span className="max-md:sr-only">Фильтры</span>
                 {chips.length > 0 && <span className="tabular grid min-w-4.5 place-items-center rounded-full bg-shu px-1 text-[10px] font-semibold leading-4 text-on-shu max-md:absolute max-md:-right-0.5 max-md:-top-1">{chips.length}</span>}
               </Chip>
               <SearchSort />

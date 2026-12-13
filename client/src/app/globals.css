@@ -1384,9 +1384,24 @@ html[data-immersive] [data-chrome="main"] {
   mix-blend-mode: screen;
   pointer-events: none;
 }
-.aizome-fade-in::before {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 45%);
-  mask-image: linear-gradient(to bottom, transparent 0%, #000 45%);
+/* One shallow crest per seigaiha tile. Only the top strip needs a shaped mask. */
+.footer-waves {
+  --crest: radial-gradient(circle 96px at 50% 96px, #000 95px, transparent 96px);
+  mask:
+    var(--crest) center top / 96px 16px repeat-x,
+    linear-gradient(transparent 15px, #000 15px);
+}
+.footer-waves::before {
+  background-position: center top;
+  mask-image: linear-gradient(to bottom, #000 0, transparent 56px, #000 45%);
+}
+.footer-waves::after {
+  content: "";
+  position: absolute;
+  inset: 4px 0 auto;
+  height: 16px;
+  pointer-events: none;
+  background: radial-gradient(circle 96px at 50% 96px, transparent 94px, var(--line-strong) 95px, transparent 96px) center top / 96px 16px repeat-x;
 }
 .aizome-fade-r::before {
   -webkit-mask-image: linear-gradient(to left, #000 0%, transparent 75%);
@@ -1784,6 +1799,10 @@ html[data-immersive] [data-chrome="main"] {
     line-height: normal;
     background: transparent;
   }
+  .floating-field > :is(button, select).floating-control + .floating-caption {
+    max-width: calc(100% - var(--caption-left) - 2.75rem);
+  }
+  .floating-field > :disabled + .floating-caption { opacity: .55; }
   .floating-field > textarea.floating-control {
     height: auto;
     min-height: 7rem;
@@ -1816,15 +1835,15 @@ html[data-immersive] [data-chrome="main"] {
   /* Textarea: подпись покоится на уровне первой строки (padding-top 2rem + половина строки). */
   .floating-field:has(> textarea.floating-control) > .floating-caption { top: 2.6rem; }
   /* Вырезаем только верх рамки и внутреннюю тень. Под прозрачной подписью виден настоящий фон. */
-  .floating-control:is(:focus, :not(:placeholder-shown), :autofill) {
+  .floating-control:is(:focus, :is(input, textarea):not(:placeholder-shown), :autofill, [data-filled], [aria-expanded="true"]) {
     --caption-right: calc(var(--caption-left) + var(--caption-width, 0px));
     clip-path: polygon(
       0 0, var(--caption-left) 0, var(--caption-left) 3px,
       var(--caption-right) 3px, var(--caption-right) 0, 100% 0, 100% 100%, 0 100%
     );
   }
-  .floating-control:is(:focus, :not(:placeholder-shown), :autofill) + .floating-caption,
-  .floating-field:has(> textarea.floating-control) > .floating-control:is(:focus, :not(:placeholder-shown), :autofill) + .floating-caption {
+  .floating-control:is(:focus, :is(input, textarea):not(:placeholder-shown), :autofill, [data-filled], [aria-expanded="true"]) + .floating-caption,
+  .floating-field:has(> textarea.floating-control) > .floating-control:is(:focus, :is(input, textarea):not(:placeholder-shown), :autofill, [data-filled], [aria-expanded="true"]) + .floating-caption {
     top: 0;
     transform: translateY(-50%);
     font-size: .75rem;
@@ -1833,9 +1852,27 @@ html[data-immersive] [data-chrome="main"] {
   .floating-control[aria-invalid="true"] + .floating-caption { color: var(--danger); }
   /* Фокус рамки: цвет усиливается, толщина НЕ меняется (без reflow внутри поля) — добор полупикселя
      идёт внутренней тенью той же краски. */
-  .floating-field:focus-within > .floating-control {
+  /* Keep the only frame on the clipped control, even with a leading icon and trailing action. */
+  .adorned-field > .floating-field {
+    --caption-left: 2.75rem;
+  }
+  .adorned-field .floating-control {
+    padding-inline: var(--caption-left) var(--field-end, 2.75rem);
+    border-color: var(--line-strong);
+  }
+  .adorned-field .floating-caption {
+    max-width: calc(100% - var(--caption-left) - var(--field-end, 2.75rem));
+  }
+  .floating-field:focus-within > .floating-control:where(.border, .border-2) {
     border-color: var(--ink);
     box-shadow: inset 0 0 0 0.5px var(--ink);
+  }
+  .adorned-field .floating-control[aria-invalid="true"] {
+    border-color: var(--danger);
+    box-shadow: inset 0 0 0 0.5px var(--danger);
+  }
+  .floating-control:focus-visible:not(.border, .border-2, .tier-caption) {
+    box-shadow: inset 0 -2px var(--ink);
   }
   /* Placeholder внутри поля не дублирует подпись: примеров «в поле» больше нет (в ТГ их тоже нет).
      Placeholder виден только пока подпись стоит внутри (пустое поле без фокуса) — и это одна и та же строка. */
@@ -1843,7 +1880,9 @@ html[data-immersive] [data-chrome="main"] {
   .floating-field:has(> .floating-control:is(:focus, :not(:placeholder-shown))) > .floating-control::placeholder { opacity: 0 !important; }
   .field:has(.floating-control) > label { display: none; }
   .floating-field:has(> .tier-caption),
-  .floating-field:has(> .price-caption) { width: auto; }
+  .floating-field:has(> .price-caption) { width: auto; --caption-left: 0px; }
+  .tier-caption + .floating-caption,
+  .price-caption + .floating-caption { padding-inline: 0; }
   .floating-field > .tier-caption { min-width: 3.6rem; }
   .floating-field > .price-caption { min-width: 8rem; }
   .price-caption + .floating-caption { color: inherit; }
@@ -1860,8 +1899,26 @@ html[data-immersive] [data-chrome="main"] {
 @media (prefers-reduced-motion: no-preference) {
   .auth-step { animation: auth-enter 160ms ease-out; }
 }
-.auth-step :is(button, a, input:not(.floating-control)):focus-visible,
-.auth-step .floating-field:has(.floating-control:focus-visible) {
+/* Standalone native selectors retain their external labels and mobile pickers. */
+@layer components {
+  select:not(.floating-control) {
+    min-height: 3.25rem;
+    border: 1px solid var(--line-control);
+    border-radius: .75rem;
+    background-color: transparent;
+    padding-inline: 1rem;
+    font-size: .9375rem;
+  }
+  select:not(.floating-control):focus {
+    outline: none;
+    border-color: var(--ink);
+    box-shadow: inset 0 0 0 .5px var(--ink);
+  }
+  select option { background: var(--surface); color: var(--ink); }
+}
+
+/* Inputs already highlight their own border. An outline on the wrapper crosses the floating label. */
+.auth-step :is(button, a):focus-visible {
   outline: 2px solid var(--indigo);
   outline-offset: 2px;
 }

@@ -4,7 +4,7 @@ import clsx from "clsx";
 import Link from "next/link";
 import { DragRow } from "./drag-row";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useDebounced } from "@/lib/hooks";
 import useSWR from "swr";
 import { api, ApiError } from "@/lib/api";
@@ -57,13 +57,34 @@ export function LookHighlights({ username, owner, onCreate }: { username: string
   );
 }
 
+const lookGroups = new Map([
+  ["jeans", "Брюки и джинсы"], ["trousers", "Брюки и джинсы"],
+  ["outerwear", "Верхняя одежда"], ["shoes", "Обувь"], ["shorts", "Шорты"],
+  ["skirts", "Юбки"], ["dresses", "Платья"], ["bags", "Сумки"], ["headwear", "Головные уборы"],
+]);
+
+function repeatedPieces(items: Card[]) {
+  const groups = new Map<string, number[]>();
+  items.forEach(({ category, subcategory }, i) => {
+    // Layers and small accessories can be combined freely.
+    if (!category || subcategory === "vest" || subcategory === "leggings") return;
+    const group = lookGroups.get(category);
+    if (group) groups.set(group, [...(groups.get(group) ?? []), i + 1]);
+  });
+  return [...groups].filter(([, positions]) => positions.length > 1);
+}
+
 /** Create or edit a look: a name and 2–8 items from anywhere on the site (favourites, own wardrobe, search). */
 export function LookEditor({ username, open, onClose, look, initial, onSaved }: { username: string; open: boolean; onClose: () => void; look?: Look; initial?: Card[]; onSaved: (l: Look) => void }) {
   const toast = useToast();
   const router = useRouter();
   const [title, setTitle] = useState(look?.title ?? "");
+  const titleRef = useRef<HTMLInputElement>(null);
+  const [attempted, setAttempted] = useState(false);
+  const titleError = attempted && !title.trim() ? "Введите название образа" : undefined;
   // Picked items in the order they were tapped, with their cards so they stay visible across tabs.
   const [picked, setPicked] = useState<Card[]>(look?.items ?? initial ?? []);
+  const repeats = repeatedPieces(picked);
   const [source, setSource] = useState<"favorites" | "mine" | "search">("favorites");
   const [q, setQ] = useState("");
   const query = useDebounced(q.trim());
@@ -83,10 +104,16 @@ export function LookEditor({ username, open, onClose, look, initial, onSaved }: 
   const toggle = (c: Card) => setPicked((p) => (p.some((x) => x.id === c.id) ? p.filter((x) => x.id !== c.id) : p.length >= 8 ? p : [...p, c]));
 
   const save = async () => {
-    setBusy(true);
+    setAttempted(true);
     setError(null);
+    if (!title.trim()) {
+      titleRef.current?.focus();
+      return;
+    }
+    if (picked.length < 2 || busy) return;
+    setBusy(true);
     try {
-      const body = { title, listingIds: picked.map((c) => c.id) };
+      const body = { title: title.trim(), listingIds: picked.map((c) => c.id) };
       const saved = look ? await api<Look>(`/looks/${look.id}`, { method: "PATCH", body }) : await api<Look>("/looks", { body });
       toast(look ? "Образ сохранён" : "Образ создан", look ? undefined : { action: { label: "Открыть", onClick: () => router.push(`/looks/${saved.id}`) } });
       onSaved(saved);
@@ -101,21 +128,21 @@ export function LookEditor({ username, open, onClose, look, initial, onSaved }: 
   return (
     <Modal open={open} onClose={onClose} title={look ? "Изменить образ" : "Новый образ"} width="max-w-2xl">
       <div className="flex flex-col gap-4">
-        <Field label="Название" htmlFor="look-title" error={error ?? undefined}>
-          <Input id="look-title" value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} placeholder="Например: «Осень в городе»" />
+        <Field label="Название" htmlFor="look-title" required error={titleError}>
+          <Input ref={titleRef} id="look-title" error={titleError} value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} placeholder="Например: «Осень в городе»" />
         </Field>
 
         {/* What's in the look so far; a tap takes a piece out. */}
         {picked.length > 0 && (
           <div>
-            <ul className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
+            <ul className="flex flex-wrap gap-2" aria-label="Выбранные вещи">
               {picked.map((c, i) => (
                 <li key={c.id} className="relative shrink-0">
-                  <button type="button" onClick={() => toggle(c)} aria-label={`Убрать «${c.title}»`} className="block h-20 w-16 overflow-hidden rounded-lg bg-skeleton ring-2 ring-shu">
+                  <button type="button" onClick={() => toggle(c)} aria-label={`Убрать «${c.title}»`} className="block h-20 w-16 rounded-xl bg-skeleton p-1 transition-opacity hover:opacity-80">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    {c.cover && <img src={c.cover.urls.s} alt="" className="size-full object-cover" />}
+                    {c.cover && <img src={c.cover.urls.s} alt="" className="size-full object-contain" />}
                   </button>
-                  <span className="absolute -left-1 -top-1 grid size-5 place-items-center rounded-full bg-shu text-[11px] font-bold text-on-shu">{i + 1}</span>
+                  <span className="pointer-events-none absolute left-1 top-1 grid size-5 place-items-center rounded-full bg-ink text-[11px] font-bold text-accent-ink">{i + 1}</span>
                 </li>
               ))}
             </ul>
@@ -154,10 +181,10 @@ export function LookEditor({ username, open, onClose, look, initial, onSaved }: 
               const n = picked.findIndex((x) => x.id === c.id);
               return (
                 <li key={c.id}>
-                  <button type="button" aria-pressed={n >= 0} onClick={() => toggle(c)} title={c.title} className={clsx("relative block aspect-[4/5] w-full overflow-hidden rounded-xl bg-skeleton ring-offset-2 ring-offset-surface transition", n >= 0 ? "ring-2 ring-shu" : "hover:opacity-90")}>
+                  <button type="button" aria-pressed={n >= 0} onClick={() => toggle(c)} title={c.title} className="relative block aspect-[4/5] w-full rounded-xl bg-skeleton p-1 transition-opacity hover:opacity-90 focus-visible:-outline-offset-2">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    {c.cover && <img src={c.cover.urls.s} alt={c.title} className="size-full object-cover" />}
-                    <span className={clsx("absolute right-1.5 top-1.5 grid size-6 place-items-center rounded-full text-xs font-bold", n >= 0 ? "bg-shu text-on-shu" : "bg-black/35 text-white")}>{n >= 0 ? n + 1 : ""}</span>
+                    {c.cover && <img src={c.cover.urls.s} alt={c.title} className="size-full object-contain" />}
+                    {n >= 0 && <span className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded-full bg-ink text-xs font-bold text-accent-ink">{n + 1}</span>}
                     {!c.priceNegotiable && <span className="absolute bottom-1.5 left-1.5 rounded bg-kraft/95 px-1 text-[10px] font-bold tabular text-kraft-ink">{listingPrice(c)}</span>}
                   </button>
                 </li>
@@ -166,11 +193,20 @@ export function LookEditor({ username, open, onClose, look, initial, onSaved }: 
           </ul>
         )}
 
+        {repeats.length > 0 && (
+          <div role="status" className="rounded-2xl bg-amber/10 px-4 py-3 text-sm leading-relaxed text-ink-2">
+            <p className="font-semibold text-ink">В образе есть похожие вещи</p>
+            {repeats.map(([group, positions]) => <p key={group}>{group} · № {positions.join(", ")}</p>)}
+            <p className="mt-1">Если так задумано, можно сохранить образ как есть.</p>
+          </div>
+        )}
+        {attempted && picked.length < 2 && <p role="alert" className="text-sm text-danger">Выберите хотя бы две вещи</p>}
+        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
             Отмена
           </Button>
-          <Button loading={busy} disabled={!title.trim() || picked.length < 2} onClick={save}>
+          <Button loading={busy} onClick={save}>
             {look ? "Сохранить" : "Создать образ"}
           </Button>
         </div>

@@ -1,5 +1,7 @@
 "use client";
 
+import { FloatingSelect } from "@/components/floating-field";
+
 import { useDialog } from "@/components/dialog";
 import clsx from "clsx";
 import Link from "next/link";
@@ -242,10 +244,10 @@ function UserPanel({ id, onClose, onChanged }: { id: string; onClose: () => void
               <Textarea id="u-bio" rows={2} value={values.bio} onChange={(e) => setForm({ ...values, bio: e.target.value })} />
             </Field>
             <Field label="Роль" htmlFor="u-role">
-              <select id="u-role" className="h-11 rounded-xl border border-line bg-surface px-3" value={values.role} onChange={(e) => setForm({ ...values, role: e.target.value })}>
+              <FloatingSelect id="u-role" value={values.role} onChange={(e) => setForm({ ...values, role: e.target.value })}>
                 <option value="USER">Пользователь</option>
                 <option value="ADMIN">Админ</option>
-              </select>
+              </FloatingSelect>
             </Field>
             <div className="flex items-center gap-2 sm:col-span-2">
               <Button type="submit" loading={busy === "save"} disabled={!form}>

@@ -1,7 +1,8 @@
 "use client";
 
 import clsx from "clsx";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { FieldCaption, useCaption } from "./floating-field";
 import { createPortal } from "react-dom";
 import { usePresence } from "@/lib/presence";
 import { IconCheck, IconChevronDown, IconSort } from "./ui";
@@ -29,6 +30,7 @@ export function Select({
   placeholder,
   id,
   "aria-label": ariaLabel,
+  "aria-describedby": describedBy,
   variant = "field",
   iconOnly,
   error,
@@ -41,6 +43,7 @@ export function Select({
   placeholder?: string;
   id?: string;
   "aria-label"?: string;
+  "aria-describedby"?: string;
   variant?: "field" | "pill" | "text";
   /** Иконка вместо надписи+шеврона (квадратный pill): мобильная строка фидов экономит место. */
   iconOnly?: boolean;
@@ -58,6 +61,10 @@ export function Select({
   const pop = usePresence(open, 120);
   const selected = options.findIndex((o) => o.value === value);
   const current = options[selected];
+  const field = useContext(FieldCaption);
+  const floating = variant === "field" && !!field;
+  const caption = useCaption({ id, caption: ariaLabel, required: field?.required && (!ariaLabel || ariaLabel === field.label) }, floating);
+  const name = ariaLabel ?? field?.label;
 
   const place = useCallback(() => {
     const b = button.current?.getBoundingClientRect();
@@ -137,14 +144,15 @@ export function Select({
     e.preventDefault();
   };
 
-  return (
-    <>
+  const trigger = (
       <button
         ref={button}
         id={id}
         type="button"
         role="combobox"
-        aria-label={ariaLabel}
+        aria-label={name}
+        aria-describedby={describedBy ?? field?.note}
+        data-filled={floating && !!value || undefined}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
@@ -156,7 +164,7 @@ export function Select({
         className={clsx(
           "group/select inline-flex items-center justify-between gap-2 text-left outline-none transition-[border-color,border-width] disabled:cursor-not-allowed disabled:opacity-50",
           variant === "field"
-            ? ["h-11 w-full rounded-xl border bg-transparent px-3.5 text-[15px] hover:border-ink-2 focus-visible:border-ink focus-visible:border-[1.5px]", error ? "border-2 border-danger" : "border-line-control"]
+            ? [floating && "floating-control", "h-[3.25rem] min-w-0 w-full rounded-xl border bg-transparent px-4 text-[15px] hover:border-ink-2 focus:border-ink focus:shadow-[inset_0_0_0_0.5px_var(--ink)]", error ? "border-2 border-danger" : "border-line-control"]
             : variant === "pill"
             ? clsx(
                 "chip h-9 shrink-0 px-4 text-sm font-medium focus-visible:border-[1.5px] focus-visible:border-ink",
@@ -164,13 +172,17 @@ export function Select({
                 iconOnly && "w-9 justify-center px-0",
               )
               : "-mx-1 h-9 shrink-0 rounded-lg px-1 text-[15px] font-semibold text-ink hover:text-indigo focus-visible:ring-3 focus-visible:ring-indigo/25",
-          open && variant === "field" && "border-ink border-[1.5px]",
+          open && variant === "field" && "border-ink",
           className,
         )}
       >
-        <span className={clsx("min-w-0 truncate", !current?.value && variant === "field" && "text-muted", iconOnly && "sr-only")}>{current?.label ?? placeholder ?? "Выберите"}</span>
+        <span className={clsx("min-w-0 truncate", !current?.value && variant === "field" && "text-muted", iconOnly && "sr-only")}>{floating && !value ? null : current?.label ?? placeholder ?? "Выберите"}</span>
         {iconOnly ? <IconSort className="size-5 shrink-0" /> : <IconChevronDown className={clsx("size-4 shrink-0 text-ink-2 transition-transform duration-200", open && "rotate-180")} />}
       </button>
+  );
+  return (
+    <>
+      {floating ? <span className={caption.shell}>{trigger}{caption.label}</span> : trigger}
       {pop.mounted &&
         pos &&
         createPortal(
@@ -178,7 +190,7 @@ export function Select({
             ref={list}
             id={listId}
             role="listbox"
-            aria-label={ariaLabel}
+            aria-label={name}
             data-closing={pop.closing || undefined}
             style={{ left: pos.left, top: pos.top, bottom: pos.bottom, minWidth: pos.width, maxHeight: pos.maxHeight, transformOrigin: pos.up ? "bottom left" : "top left" }}
             className="panel menu-pop fixed z-[90] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-2xl p-1.5"

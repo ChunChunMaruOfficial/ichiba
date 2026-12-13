@@ -182,6 +182,7 @@ export interface Card {
   condition: Condition | null;
   brand: string | null;
   category: string | null;
+  subcategory?: string | null;
   status: ListingStatus;
   cover: Cover | null;
   /** `brand`: a «Бренд» seller's name, shown instead of the nickname (missing from an older server). */

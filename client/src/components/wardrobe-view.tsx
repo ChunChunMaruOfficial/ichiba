@@ -10,7 +10,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { plural } from "@/lib/labels";
-import { readDevicePrefs, usePrefsLive } from "@/lib/prefs";import { useListingActions } from "@/lib/listing-actions";
+import { usePrefsLive } from "@/lib/prefs";
+import { useListingActions } from "@/lib/listing-actions";
 import { usePresence } from "@/lib/presence";
 import type { Card, Deal, Offer, SellerSummary } from "@/lib/types";
 import { DealCard } from "./deal-actions";
@@ -220,6 +221,7 @@ export function WardrobeView({ username, initial }: { username: string; initial?
   const setSort = (s: string) => setQuery({ sort: s });
   // Server-rendered first page (default section and sort) makes the wardrobe indexable and paints instantly.
   // The server copy is anonymous (no owner tools), so the session request is always sent and replaces it.
+  const prefs = usePrefsLive();
   const live = useSWR<WardrobeData>(`/wardrobes/${username}?section=${section}&sort=${sort}`);
   const { error, mutate } = live;
   const data = live.data ?? (section === "all" && sort === "new" ? (initial ?? undefined) : undefined);
@@ -252,9 +254,16 @@ export function WardrobeView({ username, initial }: { username: string; initial?
   // A «Бренд» account goes by its brand name everywhere on its page; everyone else by the nickname.
   const name = s?.brand || s?.username || username;
   const owner = !!data?.isOwner;
+  const reviewsLink = owner && me?.username === s?.username && (s?.rating?.count ?? 0) > 0 && (
+    <Link href="/seller/reviews" aria-label="Кабинет отзывов" title="Кабинет отзывов"
+      className="grid size-11 shrink-0 place-items-center rounded-full text-ink-2 transition-colors hover:bg-ink/10 hover:text-ink max-md:bg-surface max-md:flex-none! max-md:shadow-[inset_0_0_0_1px_var(--line-strong)] md:size-10">
+      <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
+        <path d="M6 3h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-8l-5 4v-4a3 3 0 0 1-2-3V6a3 3 0 0 1 3-3Z" />
+        <path d="m12 6 1.4 2.9 3.2.5-2.3 2.2.5 3.2-2.8-1.5-2.8 1.5.5-3.2-2.3-2.2 3.2-.5Z" fill="currentColor" stroke="none" />
+      </svg>
+    </Link>
+  );
   // Приватность профиля хозяина обложки (uiPrefs): что скрыто от чужих глаз. Свои metrics видны всегда.
-  // Hook unconditional: owner flips when the data arrives, and a hook appearing/disappearing between renders crashes.
-  const prefs = usePrefsLive();
   const hide = owner ? {} : prefs;
   const hideReg = !!hide.hideRegistrationDate;
   const onFollow = (v: boolean) => mutate((d) => d && { ...d, seller: { ...d.seller, isFollowing: v, followers: d.seller.followers + (v ? 1 : -1) } }, { revalidate: false });
@@ -292,6 +301,7 @@ export function WardrobeView({ username, initial }: { username: string; initial?
                 <FollowButton seller={s} onChange={onFollow} />
               </span>
             )}
+            {reviewsLink}
             {owner && (
               <Link href="/settings#profile" aria-label="Настройки" title="Настройки" className="grid size-10 place-items-center rounded-full text-ink-2 transition-[color,background-color,transform] duration-300 hover:rotate-45 hover:bg-ink/10 hover:text-ink">
                 <IconSettings className="size-5" />
@@ -370,10 +380,11 @@ export function WardrobeView({ username, initial }: { username: string; initial?
               <>
                 {/* On phones the settings and the share live here, above «Добавить вещь»; the corner icons are a desktop affair. */}
                 <span className="flex gap-2 max-md:[&>*]:flex-1 md:hidden">
-                  <ButtonLink href="/settings#profile" variant="secondary">
+                  {reviewsLink}
+                  <ButtonLink href="/settings#profile" variant="secondary" className="max-md:px-2">
                     Настройки
                   </ButtonLink>
-                  <Button variant="secondary" onClick={share}>
+                  <Button variant="secondary" className="max-md:px-2" onClick={share}>
                     Поделиться
                   </Button>
                 </span>
@@ -401,7 +412,6 @@ export function WardrobeView({ username, initial }: { username: string; initial?
 
       <div className="mt-8">{owner && <ActionRequired onChange={() => mutate()} />}</div>
 
-      {owner && <Link href="/seller/reviews" className="text-sm underline">Кабинет отзывов</Link>}
       {tab === "reviews" ? (
         <div className="mt-8">
           <button onClick={() => setQuery({ tab: undefined })} className="mb-4 text-sm text-ink-2 hover:text-ink">

@@ -1,7 +1,9 @@
 "use client";
 
 import { PreferredSizeFields } from "@/components/preferred-size-fields";
-import { FloatingInput } from "@/components/floating-field";
+import { Select } from "@/components/select";
+import { useHydrated } from "@/lib/countdown";
+import { FloatingSelect, FloatingInput } from "@/components/floating-field";
 import { NotifyEmailSection } from "@/components/notify-email";
 import { TelegramSection, Switch } from "@/components/telegram-settings";
 import { TitleWithKanji } from "@/components/sections";
@@ -186,7 +188,7 @@ function Settings({ me }: { me: Me }) {
       />
       <div className="flex min-w-0 max-w-3xl flex-col gap-10">
       <ProfileSection me={me} />
-      <PrivacySection me={me} />
+      <PrivacySection />
       <AppearanceSection me={me} />
       <CurrencySection />
       <PhoneSection me={me} />
@@ -308,18 +310,16 @@ function CurrencySection() {
   const { prefs, set } = usePrefs();
   const { currency, ratesNote, format } = useMoney();
   const rates = useRates();
-  const [native, setNative] = useState(false);
-  useEffect(() => setNative(true), []);
+  const native = useHydrated();
   const example = format(1000);
   const peek: CurrencyCode[] = prefs.peekCurrencies ?? ["USD", "RUB"];
   const togglePeek = (code: CurrencyCode, on: boolean) =>
     void set({ peekCurrencies: on ? [...peek, code] : peek.filter((c) => c !== code) });
   return (
     <Section id="currency" title="Валюта" hint={ratesNote ?? "Курс подтянется после открытия сайта"}>
-      <div className="flex flex-col gap-1">
+      <div className="flex max-w-xs flex-col gap-1">
         {/* До гидрации — честный select: сервер не знает выбора устройства. */}
-        <select
-          className="w-full max-w-xs rounded-xl border border-line bg-surface px-3 py-2 text-[15px]"
+        <FloatingSelect
           value={currency}
           onChange={(e) => void set({ currency: e.target.value as UiPrefs["currency"] })}
           aria-label="Валюта цен"
@@ -330,7 +330,7 @@ function CurrencySection() {
               {`${c.name} (${c.symbol})`}
             </option>
           ))}
-        </select>
+        </FloatingSelect>
         {native && currency !== "BYN" && <p className="text-sm text-ink-2">Так будет выглядеть цена 1 000 BYN: {example}</p>}
       </div>
       <div className="mt-2 flex flex-col">
@@ -438,23 +438,16 @@ function ProfileSection({ me }: { me: Me }) {
           <div className="grid grid-cols-2 gap-4">
             {!me.isBrand && (
               <Field label="Ник" htmlFor="profile-username" hint="Латиница, цифры и _ — по нему вас находят" error={fields.username}>
-                <Input id="profile-username" plain value={username} onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))} maxLength={24} autoComplete="username" spellCheck={false} />
+                <Input id="profile-username" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))} maxLength={24} autoComplete="username" spellCheck={false} />
               </Field>
             )}
             <Field label="Город" htmlFor="profile-city" hint="Показываем рядом с именем">
-              <select
+              <Select
                 id="profile-city"
-                className="h-11 w-full rounded-xl border border-line bg-surface px-3.5 text-[15px]"
                 value={city}
-                onChange={(e) => setCity(e.target.value)}
-              >
-                <option value="">Не указан</option>
-                {(meta?.cities ?? []).map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+                onChange={setCity}
+                options={[{ value: "", label: "Не указан" }, ...(meta?.cities ?? []).map((c) => ({ value: c, label: c }))]}
+              />
             </Field>
           </div>
           <Field label="О себе" htmlFor="profile-bio" hint={`${bio.length}/160 · виден всем в гардеробе`}>
@@ -492,7 +485,7 @@ const HIDES: Array<{ key: "hideListingsCount" | "hideSoldCount" | "hideFollowers
   { key: "hideRegistrationDate", label: "Скрывать дату регистрации", hint: "Строка «на ichiba с июня 2026» исчезнет из профиля" },
 ];
 
-function PrivacySection({ me }: { me: Me }) {
+function PrivacySection() {
   const { prefs, set } = usePrefs();
   return (
     <Section id="privacy" title="Приватность профиля" hint="Что из статистики гардероба видят другие посетители. Чипы пропадают и со страницы вещи тоже.">
@@ -523,30 +516,27 @@ function PhoneSection({ me }: { me: Me }) {
         }}
       >
         <div className="min-w-0 flex-1">
-          <label
-            className={clsx(
-              "flex h-14 items-center gap-3 rounded-2xl bg-paper px-4 transition-shadow focus-within:shadow-[inset_0_0_0_1.5px_var(--indigo)]",
-              fields.phone ? "shadow-[inset_0_0_0_1.5px_var(--danger)]" : "shadow-[inset_0_0_0_1px_var(--line-strong)]",
-            )}
-          >
-            <IconPhone className="size-5 shrink-0 text-ink-2" />
+          <div className="adorned-field relative rounded-2xl bg-paper">
+            <IconPhone className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-ink-2" />
             <FloatingInput
               type="tel"
               autoComplete="tel"
               inputMode="tel"
               aria-label="Телефон"
+              aria-invalid={!!fields.phone}
+              aria-describedby={fields.phone ? "settings-phone-error" : undefined}
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="+375 29 123-45-67"
-              className="h-full min-w-0 flex-1 bg-transparent text-[17px] tabular outline-none placeholder:text-muted"
+              className="h-14 rounded-2xl border text-[17px] tabular outline-none transition-colors"
             />
             {phone && (
-              <button type="button" aria-label="Очистить" onClick={() => setPhone("")} className="-mr-1 rounded-full p-1 text-muted hover:bg-ink/5 hover:text-ink">
+              <button type="button" aria-label="Очистить" onClick={() => setPhone("")} className="absolute right-2 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full text-muted hover:bg-ink/5 hover:text-ink">
                 <IconX className="size-4" />
               </button>
             )}
-          </label>
-          {fields.phone && <p className="mt-1.5 text-sm text-danger">{fields.phone}</p>}
+          </div>
+          {fields.phone && <p id="settings-phone-error" className="mt-1.5 text-sm text-danger">{fields.phone}</p>}
         </div>
         <Button type="submit" loading={saving} disabled={phone === (me.phone ?? "")} className="h-14 shrink-0 px-6">
           Сохранить
