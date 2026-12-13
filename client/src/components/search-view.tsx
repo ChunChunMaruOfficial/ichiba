@@ -11,7 +11,8 @@ import { useBrandSuggestions } from "@/components/brand-picker";
 import { Masonry, MasonrySkeleton } from "@/components/masonry";
 import { CardRow, SectionHeader } from "@/components/sections";
 import { useMeta, useSession } from "@/components/session";
-import { Button, Chip, EmptyState, ErrorState, IconChevronLeft, IconFilter, IconHanger, IconX, Input, Modal, SheetHandle, Spinner, useSheetDrag } from "@/components/ui";
+import { Button, Chip, EmptyState, ErrorState, IconChevronLeft, IconFilter, IconHanger, IconX, Input, Modal, SheetHandle, useSheetDrag } from "@/components/ui";
+import { brandLogo } from "@/lib/brand-logos";
 import { api, qs } from "@/lib/api";
 import { useInfiniteCards, useSentinel } from "@/lib/hooks";
 import { CONDITION_LABEL, items as itemsLabel } from "@/lib/labels";
@@ -336,7 +337,7 @@ function FilterDrawerPanel({ open, onClose, initial, onApply, q, meta, scope, cl
 
 /** The sorting of the search in the address, for the right end of a feed page's chip row. On phones — a square icon
     button (places are tight in the row), on desktop the full pill with the label and the chevron. */
-export function SearchSort() {
+function SearchSort() {
   const router = useRouter();
   const sp = useSearchParams();
   const base = useBase();
@@ -361,11 +362,6 @@ export function SearchSort() {
   );
 }
 
-/** Классический pill-сорт для мест, где место есть (например, результаты поиска на десктопе). */
-function SortMenu({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  return <Select variant="pill" aria-label="Сортировка" value={value} onChange={onChange} options={SORTS.map(([v, l]) => ({ value: v, label: l }))} />;
-}
-
 /** Into a search from the feed: a new page, so Back returns to the feed; within a search: the same page. */
 function useFeedNavigate() {
   const router = useRouter();
@@ -383,7 +379,7 @@ function useFeedNavigate() {
 
 /**
  * The «Мой размер» chip of a feed page's control row: it toggles the my-size filter (opens the sizes modal when none
- * are set yet). Sits in the scrolling row of chips; «Фильтры» (FiltersChip) is pinned at the row's right end.
+ * are set yet). Sits in the scrolling row of chips; «Фильтры» is pinned at the row's right end.
  * A choice turns the page into a search (the address gains the query, the results take the feed's place); the feed's
  * own chips bring it back.
  */
@@ -458,8 +454,8 @@ export function MySizeChip() {
   );
 }
 
-/** The «Фильтры» chip of a feed page's control row, pinned at its right end: it opens the filters drawer. */
-export function FiltersChip() {
+/** Equal desktop side columns keep the selection centered even when the controls have different widths. */
+export function FeedToolbar({ children, swipeMode = false }: { children: React.ReactNode; swipeMode?: boolean }) {
   const navigate = useFeedNavigate();
   const sp = useSearchParams();
   const base = useBase();
@@ -467,14 +463,11 @@ export function FiltersChip() {
   const filters = useFilters(sp, base);
   const chips = activeChips(filters, meta);
   const q = sp.get("q") ?? "";
-  const [drawer, setDrawer] = useState(sp.get("filters") === "1");
+  const [drawer, setDrawer] = useState(false);
   // The footer's «Поиск и фильтры» is a link to /?filters=1: whenever the flag appears in the address (fresh arrival
   // or a click while already on this page), the drawer opens; closing takes the flag out again, so the link — its
   // job done once — still works on the next click. The integrated history.replaceState keeps useSearchParams true.
   const flagged = sp.get("filters") === "1";
-  useEffect(() => {
-    if (flagged) setDrawer(true);
-  }, [flagged]);
   const close = () => {
     setDrawer(false);
     if (flagged) {
@@ -483,16 +476,51 @@ export function FiltersChip() {
       window.history.replaceState(null, "", url.pathname + url.search);
     }
   };
+  const selected = chips.filter((c) => c.key !== "my_size");
+  const showSelection = !swipeMode && selected.length > 0;
   return (
     <>
-      <Chip onClick={() => setDrawer(true)} className="relative max-md:w-9 max-md:justify-center max-md:px-0" aria-label={`Фильтры${chips.length ? `, активно: ${chips.length}` : ""}`}>
-        <IconFilter className="size-5" />
-        <span className="max-md:sr-only">
-          Фильтры{chips.length ? ` · ${chips.length}` : ""}
-        </span>
-        {chips.length > 0 && <span className="tabular grid min-w-4.5 place-items-center rounded-full bg-shu px-1 text-[10px] font-semibold leading-4 text-on-shu max-md:absolute max-md:-right-0.5 max-md:-top-1">{chips.length}</span>}
-      </Chip>
-      {meta && <FilterDrawer open={drawer} onClose={close} initial={filters} onApply={(f) => navigate(f)} q={q} meta={meta} />}
+      <div className="under-header z-30 -mx-4 px-4 pb-3 pt-4 md:-mx-6 md:px-6">
+        <div className={clsx("flex items-center gap-3", showSelection && "lg:grid lg:grid-cols-[minmax(18rem,1fr)_minmax(0,auto)_minmax(18rem,1fr)]")}>
+          {children}
+          {showSelection && (
+            <div className="hidden min-w-0 items-center gap-2 lg:flex">
+              <DragRow viewportClassName="min-w-0" className="items-center gap-2 py-1">
+                {selected.map((c) => {
+                  const logo = c.key.startsWith("b:") && brandLogo(c.label);
+                  const solo = logo && chips.length === 1;
+                  return (
+                    <Chip key={c.key} onClick={() => navigate(c.remove(filters))} aria-label={`Убрать фильтр ${c.label}`}
+                      title={c.label} className={clsx("pr-3", solo && "h-11", logo && "gap-3")}>
+                      {logo ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={logo} alt="" className={clsx("object-contain", solo ? "h-7 w-24" : "h-5 w-16")} />
+                      ) : c.label}
+                      <IconX className="size-3.5 text-ink-2" />
+                    </Chip>
+                  );
+                })}
+              </DragRow>
+              <button className="shrink-0 px-2 text-sm text-ink-2 underline underline-offset-4" onClick={() => navigate(cleared(filters))}>
+                Сбросить всё
+              </button>
+            </div>
+          )}
+          {!swipeMode && (
+            <div className="flex shrink-0 items-center justify-end gap-3">
+              <Chip onClick={() => setDrawer(true)} className="relative max-md:w-9 max-md:justify-center max-md:px-0" aria-label={`Фильтры${chips.length ? `, активно: ${chips.length}` : ""}`}>
+                <IconFilter className="size-5" />
+                <span className="max-md:sr-only">
+                  Фильтры{chips.length ? ` · ${chips.length}` : ""}
+                </span>
+                {chips.length > 0 && <span className="tabular grid min-w-4.5 place-items-center rounded-full bg-shu px-1 text-[10px] font-semibold leading-4 text-on-shu max-md:absolute max-md:-right-0.5 max-md:-top-1">{chips.length}</span>}
+              </Chip>
+              <SearchSort />
+            </div>
+          )}
+        </div>
+      </div>
+      {meta && <FilterDrawer open={drawer || flagged} onClose={close} initial={filters} onApply={(f) => navigate(f)} q={q} meta={meta} />}
     </>
   );
 }
@@ -554,7 +582,7 @@ export function SearchResults() {
     <>
       <h1 className="sr-only">{phrase ? `Поиск: ${phrase}` : "Поиск вещей"}</h1>
       {shownChips.length > 0 && (
-        <DragRow viewportClassName="-mx-4 md:-mx-6" className="items-center gap-2 px-4 pb-4 pt-1 md:px-6">
+        <DragRow viewportClassName="-mx-4 md:-mx-6 lg:hidden" className="items-center gap-2 px-4 pb-4 pt-1 md:px-6">
           {/* A chosen filter is a plain chip with a cross, not a pressed one: the pressed look (indigo, the cinnabar
               seal on the corner) is for a choice among chips, and its seal stuck out of the row. */}
           {shownChips.map((c) => (
@@ -609,9 +637,9 @@ export function SearchResults() {
         </>
       ) : (
         <div className={clsx("transition-opacity", results.isValidating && !results.loadingMore && "opacity-50")}>
-          <Masonry items={results.items} source="search" />
+          <Masonry items={results.items} source="search" pending={results.loadingMore ? "row" : 0} />
           <div ref={sentinel} className="flex h-24 flex-col items-center justify-center gap-2 text-sm text-muted">
-            {results.loadingMore ? <Spinner /> : `Показано ${results.items.length} из ${results.total}`}
+            {!results.loadingMore && `Показано ${results.items.length} из ${results.total}`}
           </div>
         </div>
       )}
@@ -780,9 +808,9 @@ export function PhotoResults({ id }: { id: string }) {
           <>
             {result.notClothing && !refined && <p className="mb-4 text-sm text-muted">Не получилось точно понять, что за вещь, — показываем похожие по виду. Лучше всего работает фото вещи целиком при хорошем свете.</p>}
             <div className={clsx("transition-opacity", results.isValidating && !results.loadingMore && "opacity-50")}>
-              <Masonry items={results.items} source="search" />
+              <Masonry items={results.items} source="search" pending={results.loadingMore ? "row" : 0} />
               <div ref={sentinel} className="flex h-24 flex-col items-center justify-center gap-2 text-sm text-muted">
-                {results.loadingMore ? <Spinner /> : `Показано ${results.items.length} из ${results.total}`}
+                {!results.loadingMore && `Показано ${results.items.length} из ${results.total}`}
               </div>
             </div>
           </>

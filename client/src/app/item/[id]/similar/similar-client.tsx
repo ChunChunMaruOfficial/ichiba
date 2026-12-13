@@ -8,7 +8,7 @@ import { itemIdFrom } from "@/lib/item-path";
 import type { ItemLandings } from "@/lib/landing";
 import type { Zone } from "@/lib/market";
 import { Masonry, MasonrySkeleton } from "@/components/masonry";
-import { ButtonLink, EmptyState, ErrorState, Spinner } from "@/components/ui";
+import { ButtonLink, EmptyState, ErrorState } from "@/components/ui";
 import { useInfiniteCards, useSentinel } from "@/lib/hooks";
 import type { Card } from "@/lib/types";
 
@@ -44,10 +44,8 @@ export default function SimilarPage({ source: src }: { source: SimilarSource | n
           </EmptyState>
         ) : (
           <>
-            <Masonry items={list.items} source="search" />
-            <div ref={sentinel} className="flex justify-center py-8 text-muted">
-              {list.loadingMore && <Spinner />}
-            </div>
+            <Masonry items={list.items} source="search" pending={list.loadingMore ? "row" : 0} />
+            <div ref={sentinel} className="h-16" />
           </>
         )}
       </div>

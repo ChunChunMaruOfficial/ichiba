@@ -10,8 +10,8 @@ import { fullCollage, SectionHeader, SellBand, WardrobeCards } from "@/component
 import { useSession } from "@/components/session";
 import { DragRow } from "@/components/drag-row";
 import { PhotoResults, SearchResults, SwipeDeck } from "@/components/search-results-lazy";
-import { DEFAULT_SORT, FiltersChip, MySizeChip, SearchSort, useSearching } from "@/components/search-view";
-import { ButtonLink, Chip, EmptyState, ErrorState, Spinner } from "@/components/ui";
+import { DEFAULT_SORT, FeedToolbar, MySizeChip, useSearching } from "@/components/search-view";
+import { ButtonLink, Chip, EmptyState, ErrorState } from "@/components/ui";
 import { useInfiniteCards, useSentinel } from "@/lib/hooks";
 import { RESALE_PAGE, RESALE_SIDE_CHIPS, RESALE_WARDROBES, resaleChip, resaleFeedKey } from "@/lib/resale-feed";
 import type { Card, Cover, SellerSummary } from "@/lib/types";
@@ -104,9 +104,7 @@ function ResaleFeed() {
   const sections = chip === "new" && feed.items.length > 0;
   return (
     <div className="mx-auto max-w-[1440px] px-4 md:px-6">
-      <div className="under-header z-30 -mx-4 px-4 pb-3 pt-4 md:-mx-6 md:px-6">
-        {/* The control row: the mode switch, then «Мой размер», with «Аукционы» и «До 50 BYN» right of it; «Фильтры» is pinned at the right end. */}
-        <div className="flex items-center gap-3">
+      <FeedToolbar>
         <DragRow viewportClassName="-my-2 -ml-4 min-w-0 flex-1 md:-ml-6" className="items-center gap-3 px-4 py-2 md:px-6">
           {modeSwitch}
           <MySizeChip />
@@ -118,15 +116,7 @@ function ResaleFeed() {
             ))}
           </div>
         </DragRow>
-        {/* «Фильтры» at the right end of the row; sorting always beside it — the feed is ordered too («Для вас» first). */}
-        <div className="shrink-0">
-          <FiltersChip />
-        </div>
-        <div className="shrink-0">
-          <SearchSort />
-        </div>
-        </div>
-      </div>
+      </FeedToolbar>
 
       {searching ? (
         <SearchResults key={params.toString()} />
@@ -162,15 +152,13 @@ function ResaleFeed() {
             </div>
           )}
 
-          {rest.length > 0 && (
+          {(rest.length > 0 || feed.loadingMore) && (
             <div className={sections ? "pt-16 md:pt-24" : "pt-4"}>
               {sections && <SectionHeader kanji="品々" title="Ещё вещи" />}
-              <Masonry items={rest} source="feed" eager={false} />
+              <Masonry items={rest} source="feed" eager={false} pending={feed.loadingMore ? "row" : 0} />
             </div>
           )}
-          <div ref={sentinel} className="flex h-24 items-center justify-center">
-            {feed.loadingMore && <Spinner className="text-muted" />}
-          </div>
+          <div ref={sentinel} className="h-24" />
         </>
         </ModeSwap>
       )}

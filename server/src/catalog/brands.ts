@@ -66,6 +66,9 @@ for (const b of BRANDS) for (const a of b.aliases) if (!BY_KEY.has(a)) BY_KEY.se
 /** Most common brands, for chips on the search page. */
 export const POPULAR_BRANDS = BRANDS.slice(0, 40).map((b) => b.name);
 
+/** Full directory in catalogue order, including alternative spellings for local search. */
+export const BRAND_DIRECTORY = BRANDS.map(({ name, aliases }) => [name, ...aliases]);
+
 /** Damerau-free Levenshtein with an early exit once the distance exceeds max. */
 function within(a: string, b: string, max: number) {
   if (Math.abs(a.length - b.length) > max) return false;

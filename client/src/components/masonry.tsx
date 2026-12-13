@@ -6,7 +6,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useHydrated } from "@/lib/countdown";
 import type { Card } from "@/lib/types";
 import { ItemCard } from "./item-card";
-import { Skeleton } from "./ui";
 
 /** Columns for a list this wide: the last breakpoint it reaches. */
 const columnsFor = (breakpoints: [number, number][], width: number) => breakpoints.filter(([min]) => width >= min).at(-1)?.[1] ?? breakpoints[0][1];
@@ -39,10 +38,12 @@ const CSS_COLUMNS = "columns-2 @[700px]:columns-3 @[1000px]:columns-4 @[1400px]:
 const cssColumns = (breakpoints: [number, number][]) => (breakpoints === DEFAULT_BREAKPOINTS ? CSS_COLUMNS : undefined);
 
 /** Items dealt to the columns: each goes to the currently shortest one (photos keep their proportions). */
-function dealColumns(items: Card[], cols: number, extra: number): Card[][] {
-  const columns = Array.from({ length: cols }, () => ({ items: [] as Card[], h: 0 }));
-  for (const item of items) {
-    const ratio = item.cover ? item.cover.height / item.cover.width : 1.25;
+function dealColumns(items: Card[], cols: number, extra: number, pending: number) {
+  const columns = Array.from({ length: cols }, () => ({ items: [] as (Card | number)[], h: 0 }));
+  // Append placeholder indices after real cards so loading another page never moves an existing item.
+  for (let i = 0; i < items.length + pending; i++) {
+    const item = i < items.length ? items[i] : i - items.length;
+    const ratio = typeof item === "number" ? previewRatio(item) : item.cover ? item.cover.height / item.cover.width : 1.25;
     const target = columns.reduce((min, c) => (c.h < min.h ? c : min), columns[0]);
     target.items.push(item);
     target.h += ratio + extra;
@@ -73,6 +74,7 @@ export function Masonry({
   overlay,
   overlayPos = "tr",
   eager = true,
+  pending = 0,
 }: {
   items: Card[];
   source?: "feed" | "search" | "wardrobe";
@@ -84,6 +86,8 @@ export function Masonry({
   overlayPos?: "tr" | "tl";
   /** The first cards of each column load first and at high priority. Off for a list that starts below the fold. */
   eager?: boolean;
+  /** One row for pagination or a fixed count for the initial grid. */
+  pending?: number | "row";
 }) {
   const { ref, cols } = useColumns(breakpoints);
   const hydrated = useHydrated();
@@ -95,7 +99,8 @@ export function Masonry({
   // Server HTML and hydration: the first breakpoint's count, laid out by container queries; then the measured one.
   const responsive = !hydrated && !!cssColumns(breakpoints);
   const count = hydrated ? cols : breakpoints[0][1];
-  const columns = useMemo(() => dealColumns(items, count, extra), [items, count, extra]);
+  const placeholders = pending === "row" ? count : pending;
+  const columns = useMemo(() => dealColumns(items, count, extra, placeholders), [items, count, extra, placeholders]);
   const card = (item: Card, eager: boolean) =>
     overlay ? (
       <div className="relative">
@@ -107,17 +112,20 @@ export function Masonry({
     );
   return (
     <div ref={ref} className="@container">
-      <div className={responsive ? CSS_COLUMNS : undefined} style={{ columnGap: gap, columnCount: responsive ? undefined : count }}>
+      {placeholders > 0 && <span role="status" className="sr-only">Загружаем вещи…</span>}
+      <div aria-busy={placeholders > 0} className={responsive ? CSS_COLUMNS : undefined} style={{ columnGap: gap, columnCount: responsive ? undefined : count }}>
         {/* One flat list: keys only hold inside their own array, so a card moving to another column's array would be
             created anew (photo downloaded and painted again) when the column count changes after hydration. */}
         {columns.flatMap((column, c) =>
           column.map((item, j) => (
             <div
-              key={item.id}
+              key={typeof item === "number" ? `placeholder-${item}` : item.id}
               className={clsx("break-inside-avoid", c > 0 && j === 0 && (responsive ? "masonry-break-narrow" : "masonry-break"))}
               style={{ marginBottom: rowGap }}
             >
-              {card(item, eager && j < 2)}
+              {typeof item === "number" ? (
+                <CardSkeleton index={item} column={c} detailed={detailed} />
+              ) : card(item, eager && j < 2)}
             </div>
           )),
         )}
@@ -126,34 +134,43 @@ export function Masonry({
   );
 }
 
-const SKELETON_RATIOS = [1.33, 1, 1.25, 1.4, 1.1, 1.33, 1.25, 1, 1.4, 1.2, 1.33, 1.1];
+// Common portrait and square covers, fixed across server render and hydration.
+const RATIOS = [5 / 4, 1, 4 / 3, 9 / 8, 4 / 3, 5 / 4, 1, 5 / 4, 9 / 8, 4 / 3, 5 / 4, 1];
+const previewRatio = (index: number) => RATIOS[index % RATIOS.length];
 
-export function MasonrySkeleton({ count = 12, breakpoints = DEFAULT_BREAKPOINTS }: { count?: number; breakpoints?: [number, number][] }) {
-  const { ref, cols } = useColumns(breakpoints);
-  const hydrated = useHydrated();
-  // Server HTML: the same container-query columns as Masonry, so the skeleton doesn't jump from 2 to 4 columns.
-  if (!hydrated) {
-    return (
-      <div ref={ref} role="status" className="@container" aria-busy aria-label="Загружаем вещи">
-        <div className={clsx("gap-4", cssColumns(breakpoints))} style={{ columnCount: cssColumns(breakpoints) ? undefined : breakpoints[0][1] }}>
-          {SKELETON_RATIOS.slice(0, count).map((r, i) => (
-            <Skeleton key={i} className="mb-4 w-full break-inside-avoid rounded-2xl" style={{ aspectRatio: `1 / ${r}` }} />
-          ))}
-        </div>
-      </div>
-    );
-  }
+function CardSkeleton({ index, column, detailed }: { index: number; column: number; detailed: boolean }) {
+  const titleWidth = ["72%", "57%", "84%", "65%"][index % 4];
   return (
-    <div ref={ref} role="status" className="flex items-start gap-4" aria-busy aria-label="Загружаем вещи">
-      {Array.from({ length: cols }, (_, c) => (
-        <div key={c} className="flex flex-1 flex-col gap-4">
-          {SKELETON_RATIOS.slice(0, count)
-            .filter((_, i) => i % cols === c)
-            .map((r, i) => (
-              <Skeleton key={i} className="w-full rounded-2xl" style={{ aspectRatio: `1 / ${r}` }} />
-            ))}
+    <div aria-hidden="true">
+      <div
+        className="item-placeholder relative overflow-hidden rounded-[18px]"
+        style={{ aspectRatio: `1 / ${previewRatio(index)}`, "--sweep-delay": `${column * 140}ms` } as React.CSSProperties}
+      >
+        {detailed ? (
+          <span className="absolute right-2.5 top-2.5 size-10 rounded-full bg-surface/60" />
+        ) : (
+          <span className="placeholder-tag" style={{ width: [82, 68, 92][index % 3] }} />
+        )}
+      </div>
+      {detailed ? (
+        <div className="mt-1.5 flex h-[calc(1lh+3.625rem)] flex-col gap-2 px-1 pt-2 text-[15px]">
+          <div className="h-3 w-1/3 rounded-full bg-line-strong/70" />
+          <div className="h-2.5 rounded-full bg-line-strong/55" style={{ width: titleWidth }} />
+          <div className="h-2 w-2/5 rounded-full bg-line-strong/40" />
+          <div className="flex justify-between">
+            <span className="h-2 w-1/4 rounded-full bg-line-strong/40" />
+            <span className="h-2 w-1/5 rounded-full bg-line-strong/40" />
+          </div>
         </div>
-      ))}
+      ) : (
+        <div className="mt-1 flex h-[calc(1lh+0.25rem)] items-center px-1 text-[13px] md:hidden">
+          <span className="h-2.5 rounded-full bg-line-strong/60" style={{ width: titleWidth }} />
+        </div>
+      )}
     </div>
   );
+}
+
+export function MasonrySkeleton({ count = 12, breakpoints = DEFAULT_BREAKPOINTS }: { count?: number; breakpoints?: [number, number][] }) {
+  return <Masonry items={[]} breakpoints={breakpoints} pending={count} />;
 }

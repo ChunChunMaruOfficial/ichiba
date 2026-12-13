@@ -581,6 +581,7 @@ model Notification {
   type      String
   payload   Json
   readAt    DateTime?
+  deletedAt DateTime?
   createdAt DateTime  @default(now())
 
   @@index([userId, createdAt])

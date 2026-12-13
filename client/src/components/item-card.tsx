@@ -40,7 +40,7 @@ function ItemPhoto({ card, sizes = "(min-width: 1024px) 25vw, 50vw", className, 
   // the row's tallest photo, and fit the whole photo inside it.
   const ratio = uniform ? `1 / ${uniform}` : card.cover ? `${card.cover.width} / ${card.cover.height}` : "4 / 5";
   return (
-    <div ref={pinch} className={clsx("relative overflow-hidden bg-skeleton", className)} style={{ aspectRatio: ratio }}>
+    <div ref={pinch} className={clsx("relative overflow-hidden bg-skeleton", card.cover && !loaded && !failed && "item-placeholder", className)} style={{ aspectRatio: ratio }}>
       {/* A fixed frame (rows) leaves bands around the photo: they get its own blurred colours. Masonry keeps the
           photo's shape, so there is nothing to fill. */}
       {uniform && card.cover && !failed && <BlurBackdrop src={card.cover.urls.s} />}

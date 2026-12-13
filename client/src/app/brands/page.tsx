@@ -1,3 +1,4 @@
+import { BrandDirectory } from "./brand-directory";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -34,18 +35,10 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-/** «A», «Б», «#»: the brand's first letter for the index. */
-const letterOf = (name: string) => {
-  const c = name.trim()[0]?.toUpperCase() ?? "#";
-  return /[A-ZА-ЯЁ]/.test(c) ? c : "#";
-};
-
-export default async function BrandsPage() {
-  const brands = await load();
-  // API trouble: the error boundary offers a retry, and nothing broken is cached.
-  if (!brands) throw new Error("Страница временно недоступна");
-  const letters = new Map<string, LandingEntry[]>();
-  for (const b of brands) letters.set(letterOf(b.brand!), [...(letters.get(letterOf(b.brand!)) ?? []), b]);
+export default async function BrandsPage({ searchParams }: { searchParams: Promise<{ market?: string }> }) {
+  const [brands, directory, params] = await Promise.all([load(), serverFetch<string[][]>("/brands/directory", 3600), searchParams]);
+  const resale = params.market === "resale";
+  const live = brands ?? [];
 
   const ld = [
     {
@@ -53,8 +46,8 @@ export default async function BrandsPage() {
       "@type": "ItemList",
       name: "Бренды на ichiba",
       url: `${SITE_URL}/brands`,
-      numberOfItems: brands.length,
-      itemListElement: brands.map((b, i) => ({ "@type": "ListItem", position: i + 1, url: `${SITE_URL}${landingHref(b.path)}`, name: b.brand })),
+      numberOfItems: live.length,
+      itemListElement: live.map((b, i) => ({ "@type": "ListItem", position: i + 1, url: `${SITE_URL}${landingHref(b.path)}`, name: b.brand })),
     },
     {
       "@context": "https://schema.org",
@@ -69,27 +62,14 @@ export default async function BrandsPage() {
   return (
     <div className="mx-auto max-w-[1280px] px-4 pb-12 pt-4 md:px-6">
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(ld)} />
-      <nav aria-label="Хлебные крошки" className="mb-3 text-sm text-muted">
-        <Link href="/" className="hover:text-ink">Главная</Link> / <span className="text-ink-2">Бренды</span>
+      <nav aria-label="Хлебные крошки" className="mb-5 text-sm text-muted">
+        <Link href={resale ? "/resale" : "/"} className="hover:text-ink">{resale ? "Вторичка" : "Главная"}</Link> / <span className="text-ink-2">Бренды</span>
       </nav>
-      <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">Бренды</h1>
-
-      <div className="mt-6 grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:grid-cols-5">
-        {[...letters].map(([l, list]) => (
-          <section key={l} id={`letter-${l}`} className="scroll-mt-24" aria-label={l}>
-            <h2 className="mb-2 font-display text-2xl font-semibold text-ink">{l}</h2>
-            <ul className="flex flex-col gap-1.5">
-              {list.map((b) => (
-                <li key={b.path}>
-                  <Link href={landingHref(b.path)} className="text-[15px] text-ink-2 hover:text-ink hover:underline">
-                    {b.brand} <span className="text-sm text-muted">{b.count}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-      </div>
+      <BrandDirectory
+        directory={directory ?? []}
+        live={live.map((b) => ({ name: b.brand!, href: landingHref(b.path), count: b.count }))}
+        resale={resale}
+      />
     </div>
   );
 }

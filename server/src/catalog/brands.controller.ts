@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { Public } from '../auth/auth.guard.js';
 import { ZodPipe } from '../common/zod.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { brandKey, findBrandInText, searchBrands } from './brands.js';
+import { BRAND_DIRECTORY, brandKey, findBrandInText, searchBrands } from './brands.js';
 
 const SuggestQuery = z.object({ q: z.string().max(60).default(''), limit: z.coerce.number().int().min(1).max(30).default(10) });
 const DetectQuery = z.object({ text: z.string().max(200).default('') });
@@ -15,6 +15,12 @@ export class BrandsController {
   private usage = { at: 0, counts: new Map<string, number>() };
 
   constructor(private readonly prisma: PrismaService) {}
+
+  @Public()
+  @Get('directory')
+  directory() {
+    return BRAND_DIRECTORY;
+  }
 
   private async counts() {
     if (Date.now() - this.usage.at > 10 * 60_000) {

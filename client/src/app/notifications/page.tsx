@@ -5,10 +5,12 @@ import { Chochin } from "@/components/shop/chochin";
 import clsx from "clsx";
 import Link from "next/link";
 import { useState } from "react";
+import { useSWRConfig } from "swr";
 import useSWRInfinite from "swr/infinite";
 import { RequireAuth } from "@/components/require-auth";
 import { useSession } from "@/components/session";
-import { Button, Chip, EmptyState, ErrorState, Skeleton } from "@/components/ui";
+import { useToast } from "@/components/toast";
+import { Button, Chip, EmptyState, ErrorState, IconX, Skeleton } from "@/components/ui";
 import { api } from "@/lib/api";
 import { timeAgo } from "@/lib/labels";
 import { notificationHref, notificationText, type NotificationRow } from "@/lib/notifications";
@@ -24,12 +26,41 @@ const GROUPS: Array<[string, string, (t: string) => boolean]> = [
   ["saved", "Избранное и подписки", (t) => t.startsWith("item_") || t === "price_drop" || t === "follow_new_item"],
 ];
 
+type NotificationPage = { items: NotificationRow[]; hasMore: boolean };
+
+function DeleteNotification({ id, onDeleted }: { id: string; onDeleted: () => void }) {
+  const [pending, setPending] = useState(false);
+  const toast = useToast();
+  return (
+    <button
+      type="button"
+      aria-label="Удалить уведомление"
+      title="Удалить уведомление"
+      disabled={pending}
+      className="grid size-11 shrink-0 place-items-center rounded-full text-muted transition hover:bg-danger/10 hover:text-danger disabled:opacity-50 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+      onClick={async () => {
+        setPending(true);
+        try {
+          await api(`/notifications/${id}`, { method: "DELETE" });
+          onDeleted();
+        } catch {
+          setPending(false);
+          toast("Не удалось удалить уведомление. Попробуйте ещё раз.", { tone: "error" });
+        }
+      }}
+    >
+      <IconX className="size-5" />
+    </button>
+  );
+}
+
 /** Activity page (frame 15): every notification, newest first, with a link to act on it. */
 function Notifications() {
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [group, setGroup] = useState("all");
   const { refresh } = useSession();
-  const { data, error, size, setSize, mutate, isValidating } = useSWRInfinite<{ items: NotificationRow[]; hasMore: boolean }>((i, prev) => {
+  const { mutate: updateCache } = useSWRConfig();
+  const { data, error, size, setSize, mutate, isValidating } = useSWRInfinite<NotificationPage>((i, prev) => {
     if (prev && !prev.hasMore) return null;
     const before = prev?.items.at(-1)?.createdAt;
     return `/notifications?limit=30${unreadOnly ? "&unread=1" : ""}${before ? `&before=${encodeURIComponent(before)}` : ""}`;
@@ -37,6 +68,18 @@ function Notifications() {
   const items = (data ?? []).flatMap((p) => p.items).filter((n) => GROUPS.find(([k]) => k === group)![2](n.type));
   const hasMore = data?.at(-1)?.hasMore;
   const unread = (data ?? []).flatMap((p) => p.items).some((n) => !n.readAt);
+
+  function onDeleted(id: string) {
+    const withoutDeleted = (page: NotificationPage) => ({ ...page, items: page.items.filter((item) => item.id !== id) });
+    // Refresh the bell and cached pages, including the other unread-filter setting.
+    void updateCache<NotificationPage>(
+      (key) => typeof key === "string" && key.startsWith("/notifications?"),
+      (page) => page && withoutDeleted(page),
+      { revalidate: false },
+    );
+    void mutate((pages) => pages?.map(withoutDeleted));
+    void refresh();
+  }
 
   return (
     <div className="mx-auto max-w-[1280px] px-4 py-6 md:px-6 md:py-10">
@@ -84,11 +127,11 @@ function Notifications() {
         ) : (
           <ul className="rise flex flex-col divide-y divide-line">
             {items.map((n) => (
-              <li key={n.id}>
+              <li key={n.id} className="group flex items-center rounded-2xl transition-colors hover:bg-surface focus-within:bg-surface">
                 <Link
                   href={notificationHref(n)}
                   onClick={() => !n.readAt && void api(`/notifications/${n.id}/read`, { method: "POST" }).then(() => refresh())}
-                  className="flex items-start gap-3 rounded-2xl px-3 py-3.5 transition-colors hover:bg-surface"
+                  className="flex min-w-0 flex-1 items-start gap-3 rounded-2xl py-3.5 pl-3"
                 >
                   <span className={clsx("mt-2 size-2 shrink-0 rounded-full", n.readAt ? "bg-transparent" : "bg-danger")} aria-label={n.readAt ? undefined : "Новое"} />
                   <span className="min-w-0 flex-1">
@@ -102,6 +145,7 @@ function Notifications() {
                     </span>
                   )}
                 </Link>
+                <DeleteNotification id={n.id} onDeleted={() => onDeleted(n.id)} />
               </li>
             ))}
           </ul>

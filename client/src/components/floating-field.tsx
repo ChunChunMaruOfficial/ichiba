@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, forwardRef, useContext, useId } from "react";
+import { createContext, forwardRef, useContext, useId, useLayoutEffect, useRef } from "react";
 import clsx from "clsx";
 
 export const FieldCaption = createContext<{ label: string; required?: boolean; note?: string } | null>(null);
@@ -10,6 +10,17 @@ type Props = Pick<React.InputHTMLAttributes<HTMLInputElement>, "id" | "aria-labe
 function useCaption(props: Props) {
   const field = useContext(FieldCaption);
   const id = useId();
+  const labelRef = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const label = labelRef.current!;
+    const shell = label.parentElement!;
+    // Follow font loading, the float animation and truncation in narrow fields.
+    const measure = () => shell.style.setProperty("--caption-width", `${label.offsetWidth}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(label, { box: "border-box" });
+    return () => observer.disconnect();
+  }, []);
   const caption = props.caption || field?.label || props["aria-label"] || "Текст";
   const required = props.required || field?.required;
   const classes = (props.className ?? "").split(/\s+/);
@@ -27,7 +38,7 @@ function useCaption(props: Props) {
       "aria-describedby": props["aria-describedby"] ?? field?.note,
       "data-example": props.placeholder && props.placeholder !== caption ? "" : undefined,
     },
-    label: <span aria-hidden="true" className={clsx("floating-caption", inset)} title={caption}>
+    label: <span ref={labelRef} aria-hidden="true" className={clsx("floating-caption", inset)} title={caption}>
       {required && <span className="text-danger">★ </span>}{caption}
     </span>,
   };

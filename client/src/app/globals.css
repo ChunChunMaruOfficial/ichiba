@@ -285,13 +285,52 @@ h1, h2 {
 .live-ping { animation: live-ping 3.2s cubic-bezier(0, 0, 0.2, 1) infinite; }
 
 @keyframes shimmer {
-  0% { background-position: -400px 0; }
-  100% { background-position: 400px 0; }
+  from { background-position: 150% 0; }
+  85%, to { background-position: -50% 0; }
 }
 .skeleton {
-  background: linear-gradient(90deg, var(--skeleton) 0, var(--skeleton-hi) 50%, var(--skeleton) 100%);
-  background-size: 800px 100%;
-  animation: shimmer 1.4s linear infinite;
+  background: linear-gradient(105deg, var(--skeleton) 32%, var(--skeleton-hi) 50%, var(--skeleton) 68%) 150% 0 / 250% 100%;
+}
+
+/* The photo and its placeholder share a frame. Keep the sweep behind the arriving image. */
+.item-placeholder {
+  background: linear-gradient(145deg, var(--skeleton-hi), var(--skeleton) 55%, color-mix(in srgb, var(--skeleton) 72%, var(--line-strong)));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line-strong) 38%, transparent);
+}
+.placeholder-tag {
+  position: absolute;
+  bottom: 10px;
+  left: 6px;
+  height: 30px;
+  max-width: 60%;
+  transform: rotate(-2deg);
+  transform-origin: left;
+  border-radius: 6px;
+  clip-path: polygon(0 22%, 7px 0, 100% 0, 100% 100%, 7px 100%, 0 78%);
+  background: radial-gradient(circle at 10px 50%, var(--line-strong) 2.5px, transparent 3px), var(--surface);
+  opacity: .68;
+}
+.placeholder-tag::before {
+  content: "";
+  position: absolute;
+  inset: 11px 11px 11px 21px;
+  border-radius: 20px;
+  background: var(--line);
+}
+@keyframes item-sweep {
+  from { transform: translateX(-125%) skewX(-14deg); }
+  80%, to { transform: translateX(125%) skewX(-14deg); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton { animation: shimmer 1.9s ease-in-out infinite; }
+  .item-placeholder::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 54%, transparent), transparent);
+    animation: item-sweep 2s ease-in-out var(--sweep-delay, 0ms) infinite both;
+  }
 }
 
 @keyframes fade-in {
@@ -1721,35 +1760,13 @@ html[data-immersive] [data-chrome="main"] {
   .ai-reading { animation: none; box-shadow: 0 0 0 2px var(--ai), 0 0 18px 4px color-mix(in srgb, var(--ai) 50%, transparent); }
 }
 
-@keyframes search-hanger-sway {
-  0%, 100% { transform: rotate(-12deg); }
-  50% { transform: rotate(12deg); }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .search-hanger {
-    transform-origin: 50% 20%;
-    animation: search-hanger-sway 1.4s ease-in-out infinite;
-  }
-}
-
 /* Native placeholder state also covers prefilled, uncontrolled and cleared fields.
    Плавающие поля как в Telegram: подпись стоит ВНУТРИ поля, пока пусто и без фокуса,
    при фокусе или вводе выплывает на верхнюю границу (в разрыв рамки) и остаётся там. Обратно
-   возвращается, только если поле снова пустое и без фокуса.
-   Вырез подписи (--field-cut) повторяет фон того места, где стоит поле. Дефолт — композиция страницы:
-   текстура васи с БЕСКОНЕЧНОЙ привязкой (background-attachment: fixed, те же 320px и 0 0, что у
-   body::before) поверх бумаги — на текстурной странице заплатка совпадает пиксель-в-пиксель. Плоские
-   контексты (панели, карточки bg-surface) перекрывают переменную плоским цветом: [--field-cut:var(--surface)].
-   Интерьер самого поля прозрачен всегда: светится настоящая подложка, никакого «своего» цвета. */
-:root {
-  --field-cut: url("/brand/washi-texture.svg") 0 0 / 320px fixed, var(--paper);
-}
-.panel {
-  --field-cut: var(--surface);
-}
+   возвращается, только если поле снова пустое и без фокуса. */
 @layer components {
   .floating-field {
+    --caption-left: 1rem;
     display: inline-grid;
     position: relative;
     grid-template-columns: minmax(0, 1fr);
@@ -1776,17 +1793,14 @@ html[data-immersive] [data-chrome="main"] {
     line-height: 1.625;
     resize: vertical;
   }
-  /* Подпись: один якорь слева, всегда fit-content; вертикаль меняется только топом (transform постоянный) —
-     поэтому на blur нет прыжков ширины и «двойного хода». Заплатка под текстом = --field-cut: на странице
-     она неотличима от фона (та же фиксированная текстура), на карточках — их цвет. */
   .floating-caption {
     pointer-events: none;
     position: absolute;
     top: 50%;
     transform: translateY(-50%);
-    left: 1rem;
+    left: var(--caption-left);
     right: auto;
-    max-width: calc(100% - 2rem);
+    max-width: calc(100% - 2 * var(--caption-left));
     padding-inline: 0.3rem;
     overflow: hidden;
     white-space: nowrap;
@@ -1796,14 +1810,19 @@ html[data-immersive] [data-chrome="main"] {
     text-align: start;
     text-transform: none;
     color: var(--muted);
-    background: var(--field-cut);
     transition: top 180ms cubic-bezier(0.2, 0.8, 0.2, 1), font-size 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
-      color 160ms ease, background-color 180ms ease;
+      color 160ms ease;
   }
   /* Textarea: подпись покоится на уровне первой строки (padding-top 2rem + половина строки). */
   .floating-field:has(> textarea.floating-control) > .floating-caption { top: 2.6rem; }
-  /* Float на границу — ЕДИНОЕ правило для инпутов и textarea (специфичность 0,3,1 — не ниже :has-override):
-     подпись поднимается на верхнюю границу и режет её заплаткой --field-cut. */
+  /* Вырезаем только верх рамки и внутреннюю тень. Под прозрачной подписью виден настоящий фон. */
+  .floating-control:is(:focus, :not(:placeholder-shown), :autofill) {
+    --caption-right: calc(var(--caption-left) + var(--caption-width, 0px));
+    clip-path: polygon(
+      0 0, var(--caption-left) 0, var(--caption-left) 3px,
+      var(--caption-right) 3px, var(--caption-right) 0, 100% 0, 100% 100%, 0 100%
+    );
+  }
   .floating-control:is(:focus, :not(:placeholder-shown), :autofill) + .floating-caption,
   .floating-field:has(> textarea.floating-control) > .floating-control:is(:focus, :not(:placeholder-shown), :autofill) + .floating-caption {
     top: 0;
@@ -1827,7 +1846,7 @@ html[data-immersive] [data-chrome="main"] {
   .floating-field:has(> .price-caption) { width: auto; }
   .floating-field > .tier-caption { min-width: 3.6rem; }
   .floating-field > .price-caption { min-width: 8rem; }
-  .price-caption + .floating-caption { color: inherit; background: transparent; }
+  .price-caption + .floating-caption { color: inherit; }
   .floating-control.col-start-1 { grid-column: 1; }
   @media (prefers-reduced-motion: reduce) {
     .floating-caption { transition: none; }

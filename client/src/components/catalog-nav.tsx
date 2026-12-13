@@ -18,11 +18,15 @@ type Category = Meta["categories"][number];
 /** Audience filter of the menu: "" = everything. */
 type Audience = Gender | "";
 const BRANDS = "__brands__";
+const directoryHref = (zone: Zone) => (zone === "resale" ? "/brands?market=resale" : "/brands");
 
-const genderQuery = (g: Audience) => (g ? `&gender=${g}` : "");
-// Links stay in the market the menu was opened from (lib/market.ts).
-const categoryHref = (c: string, sub: string | undefined, g: Audience, zone: Zone) => searchHref(`category=${c}${sub ? `&subcategory=${sub}` : ""}${genderQuery(g)}`, zone);
-const brandHref = (b: string, c: string | undefined, g: Audience, zone: Zone) => searchHref(`brand=${encodeURIComponent(b)}${c ? `&category=${c}` : ""}${genderQuery(g)}`, zone);
+// A catalogue click starts a fresh search. Only the filter drawer combines catalogue choices.
+function catalogHref(key: "category" | "subcategory" | "brand", value: string, audience: Audience, zone: Zone) {
+  const params = new URLSearchParams({ [key]: value });
+  if (audience) params.set("gender", audience);
+  return searchHref(params.toString(), zone);
+}
+
 const forAudience = (categories: Category[], g: Audience) => (g ? categories.filter((c) => !c.genders || c.genders.includes(g)) : categories);
 
 /** "Все · Женщинам · Мужчинам" switch on top of the menu; the white pill slides to the chosen tab. */
@@ -96,7 +100,7 @@ function PanelBody({ meta, active, audience, onNavigate }: { meta: Meta; active:
   return (
     <div className="flex min-w-0 flex-1 gap-10">
       <div className="min-w-0 flex-1">
-        <Link href={categoryHref(c.slug, undefined, audience, zone)} onClick={onNavigate} className="group mb-4 inline-flex items-center gap-1 text-lg font-semibold hover:text-accent">
+        <Link href={catalogHref("category", c.slug, audience, zone)} onClick={onNavigate} className="group mb-4 inline-flex items-center gap-1 text-lg font-semibold hover:text-accent">
           {who && <span className="font-normal text-muted">{who} ·</span>}
           {c.label}
           <IconChevronRight className="size-4 text-muted transition-transform group-hover:translate-x-0.5" />
@@ -104,13 +108,13 @@ function PanelBody({ meta, active, audience, onNavigate }: { meta: Meta; active:
         <ul className="grid grid-cols-2 gap-x-6 gap-y-1 xl:grid-cols-3">
           {c.subcategories.map((s) => (
             <li key={s.slug}>
-              <Link href={categoryHref(c.slug, s.slug, audience, zone)} onClick={onNavigate} className="block rounded-lg py-1.5 text-[15px] text-ink-2 hover:text-ink">
+              <Link href={catalogHref("subcategory", s.slug, audience, zone)} onClick={onNavigate} className="block rounded-lg py-1.5 text-[15px] text-ink-2 hover:text-ink">
                 {s.label}
               </Link>
             </li>
           ))}
           <li>
-            <Link href={categoryHref(c.slug, undefined, audience, zone)} onClick={onNavigate} className="block rounded-lg py-1.5 text-[15px] font-medium text-accent hover:underline">
+            <Link href={catalogHref("category", c.slug, audience, zone)} onClick={onNavigate} className="block rounded-lg py-1.5 text-[15px] font-medium text-accent hover:underline">
               Смотреть все…
             </Link>
           </li>
@@ -121,7 +125,7 @@ function PanelBody({ meta, active, audience, onNavigate }: { meta: Meta; active:
         <ul className="flex flex-col gap-1">
           {meta.brands.slice(0, 9).map((b) => (
             <li key={b}>
-              <Link href={brandHref(b, c.slug, audience, zone)} onClick={onNavigate} className="block py-1 text-[15px] text-ink-2 hover:text-ink">
+              <Link href={catalogHref("brand", b, audience, zone)} onClick={onNavigate} className="block py-1 text-[15px] text-ink-2 hover:text-ink">
                 {b}
               </Link>
             </li>
@@ -158,7 +162,7 @@ function BrandDirectory({ meta, audience = "", onNavigate }: { meta: Meta; audie
         <ul className="grid grid-cols-2 gap-x-6 gap-y-1 sm:grid-cols-3 xl:grid-cols-4">
           {list.map((b) => (
             <li key={b}>
-              <Link href={brandHref(b, undefined, audience, zone)} onClick={onNavigate} className="block truncate py-1.5 text-[15px] text-ink-2 hover:text-ink">
+              <Link href={catalogHref("brand", b, audience, zone)} onClick={onNavigate} className="block truncate py-1.5 text-[15px] text-ink-2 hover:text-ink">
                 {b}
               </Link>
             </li>
@@ -188,9 +192,9 @@ function Rail({ categories, active, audience, setActive, onNavigate }: { categor
   );
   return (
     <ul className="flex w-60 shrink-0 flex-col border-r border-line pr-4">
-      {forAudience(categories, audience).map((c) => row(c.slug, c.label, categoryHref(c.slug, undefined, audience, zone)))}
+      {forAudience(categories, audience).map((c) => row(c.slug, c.label, catalogHref("category", c.slug, audience, zone)))}
       <li className="my-1.5 border-t border-line" aria-hidden />
-      {row(BRANDS, "Бренды", searchHref(audience ? `gender=${audience}` : "", zone))}
+      {row(BRANDS, "Бренды", directoryHref(zone))}
     </ul>
   );
 }
@@ -280,6 +284,7 @@ export function CatalogButton({ anchor }: { anchor: React.RefObject<HTMLElement 
         aria-haspopup="true"
         aria-label="Каталог"
         onClick={() => {
+          if (!open) setAudience("");
           setActive((a) => a || meta.categories[0].slug);
           setOpen((v) => !v);
         }}
@@ -325,8 +330,6 @@ export function MobileCatalog() {
   const [open, setOpen] = useState(false);
   const pop = usePresence(open);
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [brandsSeen, setBrandsSeen] = useState(false);
-  if (expanded === BRANDS && !brandsSeen) setBrandsSeen(true);
   const [audience, setAudience] = useState<Audience>("");
   const pathname = usePathname();
   const [prevPath, setPrevPath] = useState(pathname);
@@ -357,7 +360,10 @@ export function MobileCatalog() {
         type="button"
         aria-label="Каталог"
         aria-expanded={open}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setAudience("");
+          setOpen(true);
+        }}
         className="-ml-2 grid size-11 place-items-center rounded-full hover:bg-ink/5 md:hidden"
       >
         <IconGrid className="size-6" />
@@ -404,13 +410,13 @@ export function MobileCatalog() {
                         <ul className="grid grid-cols-2 gap-x-3 px-3 pb-3">
                           {c.subcategories.map((s) => (
                             <li key={s.slug}>
-                              <Link href={categoryHref(c.slug, s.slug, audience, zone)} onClick={close} className="block py-2 text-[15px] text-ink-2">
+                              <Link href={catalogHref("subcategory", s.slug, audience, zone)} onClick={close} className="block py-2 text-[15px] text-ink-2">
                                 {s.label}
                               </Link>
                             </li>
                           ))}
                           <li className="col-span-2">
-                            <Link href={categoryHref(c.slug, undefined, audience, zone)} onClick={close} className="block py-2 text-[15px] font-medium text-accent">
+                            <Link href={catalogHref("category", c.slug, audience, zone)} onClick={close} className="block py-2 text-[15px] font-medium text-accent">
                               Смотреть все…
                             </Link>
                           </li>
@@ -420,23 +426,10 @@ export function MobileCatalog() {
                   );
                 })}
                 <li>
-                  <button
-                    type="button"
-                    aria-expanded={expanded === BRANDS}
-                    onClick={() => setExpanded(expanded === BRANDS ? null : BRANDS)}
-                    className="flex w-full items-center justify-between px-3 py-3.5 text-left text-[16px] font-medium"
-                  >
+                  <Link href={directoryHref(zone)} onClick={close} className="flex items-center justify-between px-3 py-3.5 text-[16px] font-medium">
                     Бренды
-                    <IconChevronDown className={clsx("size-5 text-muted transition-transform", expanded === BRANDS && "rotate-180")} />
-                  </button>
-                  <Expand open={expanded === BRANDS}>
-                    {/* The brand list is long: built only once it is first opened. */}
-                    {(expanded === BRANDS || brandsSeen) && (
-                      <div className="px-3 pb-3">
-                        <BrandDirectory meta={meta} audience={audience} onNavigate={close} />
-                      </div>
-                    )}
-                  </Expand>
+                    <IconChevronRight className="size-5 text-muted" />
+                  </Link>
                 </li>
               </ul>
               {/* The header's «Открыть лавку» and «Как работает сделка» don't fit a phone's header: they live here. */}

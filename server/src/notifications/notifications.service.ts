@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, Injectable, Module, Param, ParseUUIDPipe, Post, Query , BadRequestException} from '@nestjs/common';
+import { BadRequestException, Controller, Delete, Get, HttpCode, Injectable, Module, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
 import { AuthUser, CurrentUser } from '../auth/auth.guard.js';
 import { background } from '../common/background.js';
@@ -109,7 +109,7 @@ class NotificationsController {
     const cursor = before ? new Date(before) : undefined;
     if (cursor && Number.isNaN(cursor.getTime())) throw new BadRequestException({ message: 'Некорректная дата' });
     const items = await this.prisma.notification.findMany({
-      where: { userId: user.id, createdAt: cursor ? { lt: cursor } : undefined, readAt: unread === '1' ? null : undefined },
+      where: { userId: user.id, deletedAt: null, createdAt: cursor ? { lt: cursor } : undefined, readAt: unread === '1' ? null : undefined },
       orderBy: { createdAt: 'desc' },
       take: take + 1,
     });
@@ -135,6 +135,17 @@ class NotificationsController {
     const cover = new Map<string, string>();
     for (const ph of photos) if (ph.listingId && !cover.has(ph.listingId)) cover.set(ph.listingId, photoUrls(ph).s);
     return items.map((n) => ({ ...n, cover: cover.get(listingOf(n) ?? '') ?? null }));
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  async remove(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    // Keep delivery history for review reminders. Read rows leave the badge and expire in the regular cleanup.
+    const now = new Date();
+    await this.prisma.notification.updateMany({
+      where: { id, userId: user.id, deletedAt: null },
+      data: { deletedAt: now, readAt: now },
+    });
   }
 
   @Post('read-all')

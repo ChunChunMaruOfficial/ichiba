@@ -11,8 +11,8 @@ import { useSession } from "@/components/session";
 import { Noren } from "@/components/shop/noren";
 import { DragRow } from "@/components/drag-row";
 import { PhotoResults, SearchResults, SwipeDeck } from "@/components/search-results-lazy";
-import { DEFAULT_SORT, FiltersChip, MySizeChip, SearchSort, useSearching } from "@/components/search-view";
-import { ButtonLink, EmptyState, ErrorState, Spinner } from "@/components/ui";
+import { DEFAULT_SORT, FeedToolbar, MySizeChip, useSearching } from "@/components/search-view";
+import { ButtonLink, EmptyState, ErrorState } from "@/components/ui";
 import { useInfiniteCards, useSentinel } from "@/lib/hooks";
 import { HOME_REFRESH } from "@/lib/glide";
 import { FIRST_SCREEN, homeChip, homeFeedKey } from "@/lib/home-feed";
@@ -39,7 +39,7 @@ const CHIPS = [
 function HomeFeed() {
   const router = useRouter();
   const params = useSearchParams();
-  const { me, loading: sessionLoading } = useSession();
+  const { loading: sessionLoading } = useSession();
   // The cookie goes with the request, so /home needn't wait for /auth/me: one round trip less before the first photo.
   const home = useSWR<HomeData>("/home");
   const forYou = !!home.data?.forYouAvailable;
@@ -98,9 +98,7 @@ function HomeFeed() {
   return (
     <div className="mx-auto max-w-[1440px] px-4 md:px-6">
       {/* Discovery bar */}
-      <div className="under-header z-30 -mx-4 px-4 pb-3 pt-4 md:-mx-6 md:px-6">
-        {/* One row that scrolls as a whole on phones: the mode switch and «Мой размер» travel with it, «Фильтры» is pinned at the right end. */}
-        <div className="flex items-center gap-3">
+      <FeedToolbar swipeMode={swipeMode}>
         <DragRow viewportClassName="-my-2 -ml-4 min-w-0 flex-1 md:-ml-6" className="items-center gap-3 px-4 py-2 md:px-6">
           {!noSwipe && (
           <div role="radiogroup" aria-label="Режим просмотра" className="flex shrink-0 rounded-full bg-surface p-0.5 text-sm shadow-[inset_0_0_0_1px_var(--line-strong)]">
@@ -124,19 +122,7 @@ function HomeFeed() {
           )}
           {!swipeMode && <MySizeChip />}
         </DragRow>
-        {/* «Фильтры» at the right end of the row; sorting always beside it — the feed is ordered too («Для вас» first). */}
-        {!swipeMode && (
-          <div className="shrink-0">
-            <FiltersChip />
-          </div>
-        )}
-        {!swipeMode && (
-          <div className="shrink-0">
-            <SearchSort />
-          </div>
-        )}
-        </div>
-      </div>
+      </FeedToolbar>
 
       {swipeMode ? (
         <ModeSwap mode="swipe">
@@ -191,16 +177,14 @@ function HomeFeed() {
             </div>
           )}
 
-          {rest.length > 0 && (
+          {(rest.length > 0 || feed.loadingMore) && (
             <div className={isDefaultChip && home.data && !smallCatalog ? "pt-16 md:pt-24" : "pt-4"}>
               {/* The heading sits right on its grid; the gap above separates it from the sections. */}
               {isDefaultChip && home.data && !smallCatalog && <SectionHeader kanji="品々" title="Ещё вещи" />}
-              <Masonry items={rest} source="feed" eager={false} />
+              <Masonry items={rest} source="feed" eager={false} pending={feed.loadingMore ? "row" : 0} />
             </div>
           )}
-          <div ref={sentinel} className="flex h-24 items-center justify-center">
-            {feed.loadingMore && <Spinner className="text-muted" />}
-          </div>
+          <div ref={sentinel} className="h-24" />
         </>
         </ModeSwap>
       )}

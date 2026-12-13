@@ -12,7 +12,8 @@ import type { Card } from "@/lib/types";
 import { itemHref } from "@/lib/item-path";
 import { useSession } from "./session";
 import { useToast } from "./toast";
-import { Button, EmptyState, IconHeart, IconX, Spinner } from "./ui";
+import { Button, EmptyState, IconHeart, IconX } from "./ui";
+import { SwipeLoading } from "./search-loading";
 
 /** Distance (px; phones also scale with the card) or flick speed (px/ms) that commits a swipe. */
 const FLICK = 0.55;
@@ -58,6 +59,7 @@ interface Pose {
 }
 
 const zero = (): Pose => ({ x: 0, y: 0, rot: 0, vx: 0, vy: 0 });
+const reduced = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 /** Fits the deck between its top edge and the bottom of the viewport (minus the mobile bottom nav). */
 function useFitHeight() {
@@ -178,7 +180,6 @@ export function SwipeDeck({
   const cards = data?.items ?? [];
   const top = cards[index];
 
-  const reduced = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const coarse = () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
   /** Порог комита: на телефонах шире (масштабируется с картой). Один для драга, прогресса и полёта —
       чтобы печати/тонировка не щёлкали в момент отпускания из-за разных знаменателей. */
@@ -332,7 +333,7 @@ export function SwipeDeck({
         }
       }
     },
-    [top, me, context, toast, onSwipe, history.length, fly, reduced, resetVisual, stopLoop],
+    [top, me, context, toast, onSwipe, history.length, fly, stopLoop],
   );
 
   const undo = useCallback(async () => {
@@ -386,8 +387,8 @@ export function SwipeDeck({
 
   if (isLoading || !data) {
     return (
-      <div ref={frame} className="flex items-center justify-center text-muted" style={{ height: height ?? 480 }}>
-        <Spinner />
+      <div ref={frame} style={{ height: height ?? 480 }}>
+        <SwipeLoading />
       </div>
     );
   }
