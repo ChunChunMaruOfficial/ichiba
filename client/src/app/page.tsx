@@ -8,12 +8,14 @@ import { serverFetch } from "@/lib/server";
 import { homeChip, homeFeedKey } from "@/lib/home-feed";
 import { og } from "@/lib/og";
 import type { Card } from "@/lib/types";
-import { HOME_DESCRIPTION, HOME_TITLE, HOME_OG_DESCRIPTION, HOME_OG_TITLE, MARKETPLACE } from "@/lib/site-copy";
+import { HOME_DESCRIPTION, HOME_OG_DESCRIPTION, HOME_OG_TITLE } from "@/lib/site-copy";
 import HomeClient from "./home-client";
 
-// A server page to carry metadata (a client page can't export it) and the first screen of the feed.
+// A server page to carry metadata (a client page can't export it) and the first screen of the feed. The title is
+// exactly the app name: Google's OAuth verification looks for the consent screen's app name («ichiba») on the
+// homepage's raw HTML, without running scripts.
 export const metadata: Metadata = {
-  title: { absolute: HOME_TITLE },
+  title: { absolute: "ichiba" },
   description: HOME_DESCRIPTION,
   alternates: { canonical: "/" },
   openGraph: og("/", { title: HOME_OG_TITLE, description: HOME_OG_DESCRIPTION }),
@@ -54,7 +56,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   );
   return (
     <>
-      <h1 className="sr-only">{MARKETPLACE}</h1>
+      {/* The h1 in the raw HTML must carry the app name itself: the OAuth reviewer and search bots read the page
+          without scripts, and the consent screen's app name has to match the homepage. The descriptive words live in
+          the meta description and the footer's paragraphs. */}
+      <h1 className="sr-only">ichiba</h1>
       {home && feed ? (
         <SwrFallback data={{ "/home": home }} pages={{ [key]: feed }}>
           {content}

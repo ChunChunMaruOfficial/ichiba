@@ -13,7 +13,7 @@
 #   internal — Caddy's own certificate: only for a rehearsal, before the DNS points here.
 #   acme     — a Let's Encrypt certificate, issued by itself once the DNS points here. Set at the cutover.
 
-ichiba.by, www.ichiba.by, ichiba.site {
+ichiba.by, www.ichiba.by {
 	tls {
 		issuer {$CADDY_ISSUER:internal}
 	}
@@ -56,12 +56,14 @@ media.ichiba.by {
 	}
 }
 
-# Keep www on the same domain and preserve the path and query.
-www.ichiba.site {
+# ichiba.site is the project's old address: it sends everyone to ichiba.by with a permanent redirect, so search
+# engines, the OAuth consent screen and privacy links all keep the one homepage URL (https://ichiba.by/privacy).
+# www.ichiba.site goes straight to ichiba.by, without a second hop.
+ichiba.site, www.ichiba.site {
 	tls {
 		issuer {$CADDY_ISSUER:internal}
 	}
-	redir https://ichiba.site{uri} 308
+	redir https://ichiba.by{uri} 301
 }
 
 # A second project goes here as one more block, for example:

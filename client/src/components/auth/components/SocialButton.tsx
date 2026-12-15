@@ -41,7 +41,12 @@ export function GoogleButton({ clientId, onToken }: { clientId: string; onToken:
       .then(() => {
         const box = ref.current;
         if (cancelled || !box || !window.google) return;
-        window.google.accounts.id.initialize({ client_id: clientId, callback: (r: { credential: string }) => cb.current(r.credential) });
+        // Google Identity Services ID-token flow: the credential comes back from Google's popup to this callback,
+        // so there is no redirect through our site and no redirect_uri in the code. Both hosts the button may run
+        // on — https://ichiba.by and https://ichiba.site (see WEB_ORIGIN in deploy/docker-compose.yml) — must be in
+        // the OAuth client's «Authorized JavaScript origins» in Google Cloud Console; if a redirect flow
+        // (ux_mode: «redirect») is ever switched on, both hosts go into «Authorized redirect URIs» as well.
+        window.google.accounts.id.initialize({ client_id: clientId, callback: (r: { credential: string }) => cb.current(r.credential), ux_mode: "popup" });
         window.google.accounts.id.renderButton(box, { type: "standard", size: "large", text: "signin", width: Math.max(200, box.offsetWidth), locale: "ru" });
       })
       .catch(() => {});

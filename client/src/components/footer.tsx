@@ -192,6 +192,11 @@ export function Footer() {
               ))}
               .
             </p>
+            {/* Google's OAuth review reads this paragraph in the raw HTML: the sign-in is authorization only. */}
+            <p className="text-[13px]">
+              Вход через Google — только для авторизации на ichiba: у Google мы запрашиваем лишь почту, имя и фото профиля, чтобы создать аккаунт и впустить вас на площадку. Как эти данные хранятся и
+              удаляются — <FooterLink href="/privacy">в политике конфиденциальности</FooterLink>.
+            </p>
           </div>
           <span className="flex items-center gap-2 text-shu">
             <Kamon className="size-6" title="Герб ichiba: 市 в круге" />

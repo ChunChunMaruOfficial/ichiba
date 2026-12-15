@@ -3,11 +3,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LEGAL, operatorLine } from "@/lib/legal";
 import { og } from "@/lib/og";
+import { LimitedUse, Section, Table } from "./parts";
 
 export const metadata: Metadata = {
   title: "Политика конфиденциальности",
   description: "Какие персональные данные собирает ichiba, зачем, кому передаёт, сколько хранит и как ими управлять.",
-  alternates: { canonical: "/privacy" },
+  alternates: { canonical: "/privacy", languages: { ru: "/privacy", en: "/privacy/en" } },
   openGraph: og("/privacy", { title: "Политика конфиденциальности ichiba", description: "Какие персональные данные собирает ichiba, зачем, кому передаёт, сколько хранит и как ими управлять." }),
 };
 
@@ -15,6 +16,7 @@ const SECTIONS = [
   ["general", "Общие положения"],
   ["data", "Какие данные мы обрабатываем"],
   ["purposes", "Зачем и на каком основании"],
+  ["google", "Вход через Google"],
   ["ai", "Автоматическая обработка и ИИ"],
   ["sharing", "Кому передаются данные"],
   ["abroad", "Передача за рубеж"],
@@ -25,31 +27,6 @@ const SECTIONS = [
   ["changes", "Изменения политики"],
   ["contacts", "Контакты"],
 ] as const;
-
-function Section({ id, n, title, children }: { id: string; n: number; title: string; children: React.ReactNode }) {
-  return (
-    <section id={id} className="scroll-mt-24">
-      <h2 className="text-xl font-semibold tracking-tight">
-        <span className="tabular mr-2 text-muted">{n}.</span>
-        {title}
-      </h2>
-      <div className="mt-3 flex flex-col gap-3 text-[15px] leading-relaxed text-ink-2 [&_b]:font-semibold [&_b]:text-ink [&_li]:pl-1 [&_ul]:flex [&_ul]:list-disc [&_ul]:flex-col [&_ul]:gap-1.5 [&_ul]:pl-5">{children}</div>
-    </section>
-  );
-}
-
-function Table({ rows }: { rows: Array<[string, string]> }) {
-  return (
-    <dl className="divide-y divide-line overflow-hidden rounded-2xl bg-surface">
-      {rows.map(([k, v]) => (
-        <div key={k} className="grid grid-cols-1 gap-1 px-4 py-3 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] sm:gap-4">
-          <dt className="font-medium text-ink">{k}</dt>
-          <dd>{v}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
 
 export default function PrivacyPage() {
   return (
@@ -65,6 +42,7 @@ export default function PrivacyPage() {
       </header>
 
       <nav aria-label="Быстрые ссылки по персональным данным" className="mt-4 flex max-w-3xl flex-wrap gap-x-4 gap-y-2 text-sm underline underline-offset-4">
+        <a href="#google">Вход через Google</a>
         <a href="#retention">Сроки хранения</a>
         <a href="#rights">Как воспользоваться своими правами</a>
         <a href="#security">Меры защиты</a>
@@ -138,7 +116,26 @@ export default function PrivacyPage() {
             <p>Мы не используем ваши данные для рекламы сторонних компаний и не продаём их.</p>
           </Section>
 
-          <Section id="ai" n={4} title="Автоматическая обработка и ИИ">
+          <Section id="google" n={4} title="Вход через Google">
+            <p>
+              Если вы входите кнопкой «Войти через Google», мы получаем от Google только те сведения профиля, что нужны для одного входа: <b>адрес электронной почты, имя и фото профиля</b>, а также технический идентификатор аккаунта Google, по которому мы отличаем пользователей друг от друга. Используем их для единственной цели — создать ваш аккаунт на ichiba и впустить вас на площадку.
+            </p>
+            <p>
+              Больше — ничего: доступ к письмам, Диску, Картам, Календарю и другим сервисам Google мы не получаем; от вашего имени ничего не публикуем и не отправляем; пароль Google нам не передаётся — вход подтверждает сам Google. Запросов к данным за пределами профиля (доступ «только для входа») мы не делаем.
+            </p>
+            <p>
+              Хранение и защита: почта, имя, фото и идентификатор Google хранятся вместе с аккаунтом в базе на сервере в Беларуси и защищены теми же мерами, что и остальные данные аккаунта (HTTPS, ограниченный доступ сотрудников, пароли и коды — только в виде хеша; подробнее в разделах 8 и 11).
+            </p>
+            <p>
+              Передача: мы <b>не продаём</b> данные, полученные от Google, и не передаём их третьим лицам в рекламных целях. Google выступает обработчиком только при самом входе (разделы 6 и 7 — о передачах и их основаниях).
+            </p>
+            <p>
+              Срок хранения — пока существует аккаунт (раздел 8). Удалить эти данные можно вместе с аккаунтом: в <Link href="/settings#danger" className="font-medium text-ink underline underline-offset-4">настройках</Link> либо запросом на <b>{LEGAL.email}</b> — как воспользоваться правом, описано в разделе 10.
+            </p>
+            <p>Использование информации, полученной от Google, соответствует <LimitedUse lang="ru" />: данные применяются только для входа и работы аккаунта, не передаются третьим лицам иначе как для этой цели и не используются для рекламы.</p>
+          </Section>
+
+          <Section id="ai" n={5} title="Автоматическая обработка и ИИ">
             <p>Часть функций работает с помощью моделей искусственного интеллекта. Мы отправляем им только то, что нужно для конкретной задачи:</p>
             <ul>
               <li>фото и тексты объявлений — для автозаполнения карточки, проверки фото, подсказки цены и модерации;</li>
@@ -155,7 +152,7 @@ export default function PrivacyPage() {
             </p>
           </Section>
 
-          <Section id="sharing" n={5} title="Кому передаются данные">
+          <Section id="sharing" n={6} title="Кому передаются данные">
             <ul>
               <li>
                 <b>Другим пользователям.</b> Всем видны ваш ник, гардероб, объявления, отзывы и рейтинг. Телефон и адрес доставки видит только вторая сторона сделки после её подтверждения.
@@ -175,7 +172,7 @@ export default function PrivacyPage() {
             </ul>
           </Section>
 
-          <Section id="abroad" n={6} title="Передача за рубеж">
+          <Section id="abroad" n={7} title="Передача за рубеж">
             <p>Некоторые обработчики находятся за пределами Беларуси, поэтому данные могут передаваться в:</p>
             <Table
               rows={[
@@ -192,7 +189,7 @@ export default function PrivacyPage() {
             </p>
           </Section>
 
-          <Section id="retention" n={7} title="Сроки хранения персональных данных">
+          <Section id="retention" n={8} title="Сроки хранения персональных данных">
             <Table
               rows={[
                 ["Аккаунт и профиль", "Пока аккаунт существует."],
@@ -209,7 +206,7 @@ export default function PrivacyPage() {
             <p>Удаление по этим срокам выполняется автоматически каждый день.</p>
           </Section>
 
-          <Section id="cookies" n={8} title="Cookie и хранилище браузера">
+          <Section id="cookies" n={9} title="Cookie и хранилище браузера">
             <p>
               <b>Необходимые</b> cookie и хранилище браузера нужны, чтобы сайт работал, — на них согласие не спрашивается. <b>Аналитические</b> cookie Яндекс Метрики, Google Analytics и Microsoft Clarity ставятся только после того, как вы нажали «Разрешить» в уведомлении о cookie. Рекламных трекеров нет.
             </p>
@@ -229,7 +226,7 @@ export default function PrivacyPage() {
             <p>Кнопки входа через Google и Telegram загружают скрипты этих сервисов, которые могут устанавливать свои cookie по их правилам.</p>
           </Section>
 
-          <Section id="rights" n={9} title="Права субъекта персональных данных и порядок обращения">
+          <Section id="rights" n={10} title="Права субъекта персональных данных и порядок обращения">
             <ul>
               <li>получить информацию об обработке ваших данных — ответим в течение 5 рабочих дней;</li>
               <li>изменить данные — большую часть можно изменить в настройках, остальное — по запросу, в течение 15 дней;</li>
@@ -242,7 +239,7 @@ export default function PrivacyPage() {
             </p>
           </Section>
 
-          <Section id="security" n={10} title="Меры защиты персональных данных">
+          <Section id="security" n={11} title="Меры защиты персональных данных">
             <ul>
               <li>соединение с сайтом шифруется (HTTPS);</li>
               <li>пароли хранятся только в виде хеша, коды подтверждения — тоже; число попыток ввода ограничено;</li>
@@ -252,13 +249,13 @@ export default function PrivacyPage() {
             </ul>
           </Section>
 
-          <Section id="changes" n={11} title="Изменения политики">
+          <Section id="changes" n={12} title="Изменения политики">
             <p>
               Мы можем обновлять политику — например, при появлении новых функций. Дата редакции указана вверху страницы. О существенных изменениях предупредим заранее на сайте. Действующая версия: {LEGAL.version}.
             </p>
           </Section>
 
-          <Section id="contacts" n={12} title="Контакты">
+          <Section id="contacts" n={13} title="Контакты">
             <p>
               <b>{LEGAL.operatorFull}</b>
               <br />
