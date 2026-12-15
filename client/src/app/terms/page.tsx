@@ -5,6 +5,9 @@ import { LEGAL, operatorLine } from "@/lib/legal";
 import { HashGlide } from "@/components/hash-glide";
 import { og } from "@/lib/og";
 
+// The agreement changes with edits: an hour of revalidation, not a year of s-maxage (next.config also caps it).
+export const revalidate = 3600;
+
 export const metadata: Metadata = {
   title: "Пользовательское соглашение",
   description: "Правила маркетплейса ichiba: роль площадки, продажа с оплатой на сайте по договору комиссии, безопасная сделка, доставка, возвраты, условия для продавцов, модерация и ответственность.",

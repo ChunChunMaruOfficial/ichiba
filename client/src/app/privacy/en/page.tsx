@@ -5,6 +5,9 @@ import { LEGAL } from "@/lib/legal";
 import { og } from "@/lib/og";
 import { LimitedUse, Section, Table } from "../parts";
 
+// The policy changes with edits: an hour of revalidation, not a year of s-maxage (next.config also caps it).
+export const revalidate = 3600;
+
 export const metadata: Metadata = {
   title: "Privacy Policy",
   description: "What personal data ichiba collects, why, who it is shared with, how long it is kept and how you can control it.",
@@ -16,7 +19,7 @@ const SECTIONS = [
   ["general", "General"],
   ["data", "What data we process"],
   ["purposes", "Why and on what basis"],
-  ["google", "Sign-in with Google"],
+  ["google", "Data received from Google"],
   ["ai", "Automated processing and AI"],
   ["sharing", "Who the data is shared with"],
   ["abroad", "Transfers abroad"],
@@ -47,7 +50,7 @@ export default function PrivacyEnPage() {
       </header>
 
       <nav aria-label="Quick links" className="mt-4 flex max-w-3xl flex-wrap gap-x-4 gap-y-2 text-sm underline underline-offset-4">
-        <a href="#google">Sign-in with Google</a>
+        <a href="#google">Data received from Google</a>
         <a href="#retention">Data retention</a>
         <a href="#rights">Your rights</a>
         <a href="#security">Security</a>
@@ -122,7 +125,7 @@ export default function PrivacyEnPage() {
             <p>We do not use your data for third-party advertising and we do not sell it.</p>
           </Section>
 
-          <Section id="google" n={4} title="Sign-in with Google">
+          <Section id="google" n={4} title="Data received from Google">
             <p>
               If you sign in with the «Sign in with Google» button, we receive from Google only the profile details a sign-in needs: <b>your e-mail address, name and profile photo</b>, plus the technical Google account identifier we use to tell users apart. We use them for a single purpose — to create your ichiba account and let you onto the platform.
             </p>

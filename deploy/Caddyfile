@@ -18,6 +18,11 @@ ichiba.by, www.ichiba.by {
 		issuer {$CADDY_ISSUER:internal}
 	}
 
+	# Access log to stdout (docker compose logs caddy): who visits — including the Google/OAuth crawler.
+	log {
+		output stdout
+	}
+
 	# The site compresses its own pages; this covers what it passes through as is — the sitemap (half a megabyte)
 	# and the API's JSON. Already-compressed answers are left alone.
 	encode zstd gzip

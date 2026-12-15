@@ -5,6 +5,9 @@ import { LEGAL, operatorLine } from "@/lib/legal";
 import { og } from "@/lib/og";
 import { LimitedUse, Section, Table } from "./parts";
 
+// The policy changes with edits: an hour of revalidation, not a year of s-maxage (next.config also caps it).
+export const revalidate = 3600;
+
 export const metadata: Metadata = {
   title: "Политика конфиденциальности",
   description: "Какие персональные данные собирает ichiba, зачем, кому передаёт, сколько хранит и как ими управлять.",
@@ -16,7 +19,7 @@ const SECTIONS = [
   ["general", "Общие положения"],
   ["data", "Какие данные мы обрабатываем"],
   ["purposes", "Зачем и на каком основании"],
-  ["google", "Вход через Google"],
+  ["google", "Данные, полученные от Google"],
   ["ai", "Автоматическая обработка и ИИ"],
   ["sharing", "Кому передаются данные"],
   ["abroad", "Передача за рубеж"],
@@ -42,7 +45,7 @@ export default function PrivacyPage() {
       </header>
 
       <nav aria-label="Быстрые ссылки по персональным данным" className="mt-4 flex max-w-3xl flex-wrap gap-x-4 gap-y-2 text-sm underline underline-offset-4">
-        <a href="#google">Вход через Google</a>
+        <a href="#google">Данные, полученные от Google</a>
         <a href="#retention">Сроки хранения</a>
         <a href="#rights">Как воспользоваться своими правами</a>
         <a href="#security">Меры защиты</a>
@@ -116,7 +119,7 @@ export default function PrivacyPage() {
             <p>Мы не используем ваши данные для рекламы сторонних компаний и не продаём их.</p>
           </Section>
 
-          <Section id="google" n={4} title="Вход через Google">
+          <Section id="google" n={4} title="Данные, полученные от Google">
             <p>
               Если вы входите кнопкой «Войти через Google», мы получаем от Google только те сведения профиля, что нужны для одного входа: <b>адрес электронной почты, имя и фото профиля</b>, а также технический идентификатор аккаунта Google, по которому мы отличаем пользователей друг от друга. Используем их для единственной цели — создать ваш аккаунт на ichiba и впустить вас на площадку.
             </p>

@@ -53,6 +53,14 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      // Public document pages change with content edits: an hour of freshness, not the year-long s-maxage Next
+      // gives fully static pages by default (edits used to stick in caches for up to a year). The homepage is
+      // rendered per request; an intermediary may keep the guest shell for an hour, the feed itself comes to a
+      // signed-in visitor from the client either way.
+      ...["/", "/privacy", "/privacy/en", "/terms"].map((source) => ({
+        source,
+        headers: [{ key: "Cache-Control", value: "public, max-age=0, s-maxage=3600, stale-while-revalidate=600" }],
+      })),
       { source: "/telegram", headers: [...privateHeaders, { key: "Content-Security-Policy", value: csp.replace("frame-ancestors 'none'", "frame-ancestors https://web.telegram.org") }] },
       // Personal pages: not kept by the browser, the edge or any proxy, and not indexed (robots.txt is only a hint).
       ...[`/:section(${PRIVATE_SECTIONS.join("|")})/:rest*`, "/item/:id/edit"].map((source) => ({ source, headers: privateHeaders })),
