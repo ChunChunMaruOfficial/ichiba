@@ -93,3 +93,9 @@ test('a request card shows the buyer: completed deals, rating and registration d
   const fresh = buyerCardInfo({ buyRequest: { count: async () => 0 }, review: { aggregate: async () => ({ _avg: { rating: null }, _count: 0 }) }, user: { findUnique: async () => null } } as never, 'u2');
   assert.deepEqual(await fresh, { deals: 0, rating: null, reviews: 0, since: null });
 });
+
+test('notification categories are named for the seller', async () => {
+  const { CATEGORY_LABELS } = await import('../../src/telegram/shop.js');
+  assert.equal(CATEGORY_LABELS.interest, 'Активность вокруг моих вещей');
+  assert.equal(CATEGORY_LABELS.favorites, 'Новости по моим избранным');
+});

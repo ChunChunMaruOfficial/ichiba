@@ -77,9 +77,9 @@ export const CATEGORY_LABELS: Record<TgCategory, string> = {
   offers: 'Предложения цены',
   chat: 'Сообщения в чате',
   auctions: 'Аукционы',
-  interest: 'Интерес к вещам: ♡, корзина, подписчики',
+  interest: 'Активность вокруг моих вещей',
   digest: 'Вечерняя сводка за день',
-  favorites: 'Избранное и подписки',
+  favorites: 'Новости по моим избранным',
   account: 'Модерация и аккаунт',
   security: '🔐 Безопасность — всегда включено',
 };

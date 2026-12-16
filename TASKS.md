@@ -92,9 +92,9 @@
 - [x] T11.3 — Проверки и коммит `feat: paginate item search` — — проверки пройдены
 
 ### Пункт 12. Переименования категорий
-- [ ] T12.1 — `CATEGORY_LABELS`: `interest` → «Активность вокруг моих вещей», `favorites` → «Новости по моим избранным»; внутренние ключи не менять — `server/src/telegram/shop.ts` — тест
-- [ ] T12.2 — Проверить зашитые подписи в виджете (`widget-src.ts`/`widget-view.ts`/`widget.ts`) и при наличии заменить те же названия — `widget-src.ts` и др. — `build:widgets`, тест
-- [ ] T12.3 — Проверки и коммит `feat: rename notification categories` — — проверки пройдены
+- [x] T12.1 — `CATEGORY_LABELS`: `interest` → «Активность вокруг моих вещей», `favorites` → «Новости по моим избранным»; внутренние ключи не менять — `server/src/telegram/shop.ts` — тест
+- [x] T12.2 — Проверить зашитые подписи в виджете (`widget-src.ts`/`widget-view.ts`/`widget.ts`) и при наличии заменить те же названия — `widget-src.ts` и др. — `build:widgets`, тест
+- [x] T12.3 — Проверки и коммит `feat: rename notification categories` — — проверки пройдены
 
 ### Пункт 13. Команды и кнопки
 - [ ] T13.1 — `SHOP_COMMANDS`: добавить `/menu` и `/start` (убрать остальное из списка команд, если появится) — `server/src/telegram/profile.ts` — тест `telegram.test.ts`
