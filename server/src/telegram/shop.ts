@@ -23,6 +23,7 @@ import { nextBumpAt } from '../stats/stats.js';
 import { type InlineButton, type Keyboard, tg, TelegramError } from './bot-api.js';
 import { signed } from './callbacks.js';
 import { linkButton, linkedAccounts, notificationKeyboard, TelegramNotifier, UNLINK } from './notifier.js';
+import { buyerPayloadFor } from './buyer-info.js';
 import { alwaysOn, notificationMessage, PURCHASE_STATUS, TG_CATEGORIES, type TgCategory, tgPrefsOf } from './texts.js';
 
 export type Account = Awaited<ReturnType<typeof linkedAccounts>>[number];
@@ -551,12 +552,12 @@ export class TelegramShopService {
     if (kind === 'r') {
       const r = await this.prisma.buyRequest.findUnique({
         where: { id },
-        select: { id: true, sellerId: true, status: true, priceTotal: true, buyer: { select: { username: true } }, items: { select: { listingId: true, listing: { select: { title: true } } } } },
+        select: { id: true, sellerId: true, status: true, priceTotal: true, buyer: { select: { id: true, username: true } }, items: { select: { listingId: true, listing: { select: { title: true } } } } },
       });
       if (!r || !mine(r.sellerId)) return this.gone(ctx);
       if (r.status !== 'PENDING_SELLER') return this.pending(ctx, r.sellerId);
       const more = r.items.length > 1 ? ` и ещё ${r.items.length - 1}` : '';
-      const p = { requestId: r.id, title: `${r.items[0]?.listing.title ?? ''}${more}`, price: r.priceTotal, buyer: r.buyer.username };
+      const p = { requestId: r.id, title: `${r.items[0]?.listing.title ?? ''}${more}`, price: r.priceTotal, buyer: r.buyer.username, ...(await buyerPayloadFor(this.prisma, r.buyer.id)) };
       return this.notifier.send(String(ctx.chatId), notificationMessage('request_new', p), notificationKeyboard('request_new', p, ctx.chatId), await this.notifier.coverOf(r.items[0]?.listingId ?? ''));
     }
     const o = await this.prisma.offer.findUnique({

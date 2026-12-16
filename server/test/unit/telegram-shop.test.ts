@@ -397,3 +397,21 @@ test('/stop asks first, then unlinks all or just one shop', async () => {
   assert.match(sentText(), /Бот отключён от всех аккаунтов/);
   assert.ok(!buttons().some((b) => verified(CHAT, b.callback_data) === `stop:o:${A2}`), 'no stale buttons');
 });
+
+test('a request notification in Telegram carries the buyer line', async () => {
+  const { TelegramNotifier } = await import('../../src/telegram/notifier.js');
+  const prisma = {
+    user: {
+      findUnique: async () => ({ username: 'shop', tgChatId: String(CHAT), tgPrefs: null, deletedAt: null, blockedAt: null, sessionVersion: 1, tgSessionVersion: 1 }),
+      count: async () => 1,
+    },
+    buyRequest: { findUnique: async () => ({ buyerId: A }), count: async () => 2, findFirst: async () => null },
+    buyRequestItem: { findFirst: async () => null },
+    review: { aggregate: async () => ({ _avg: { rating: 5 }, _count: 4 }) },
+    photo: { findFirst: async () => null },
+  };
+  const notifier = new TelegramNotifier(prisma as never, { client: null } as never);
+  calls = [];
+  await notifier.notification(B, 'request_new', { requestId: L, title: 'Плащ', price: 120, buyer: 'uaa' });
+  assert.match(sentText(), /👤 Покупатель: завершённых сделок — 2 · рейтинг 5 \(отзывов: 4\)/);
+});

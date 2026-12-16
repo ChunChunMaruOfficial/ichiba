@@ -12,6 +12,22 @@ const lower = (v: unknown) => s(String(v ?? '').toLowerCase());
 const byn = (v: unknown) => `${typeof v === 'number' ? v.toLocaleString('ru-RU') : s(v)} BYN`;
 const stars = (n: unknown) => '★'.repeat(Math.min(5, Math.max(0, Number(n) || 0)));
 const remindHours = (p: P) => `${Number(p.hours) === 6 ? 6 : 24} ч`;
+const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+const dateRu = (iso: unknown) => {
+  const d = new Date(String(iso ?? ''));
+  return Number.isNaN(d.getTime()) ? '' : `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+};
+/** One line about the buyer for a request card; empty when there is nothing to say. */
+const buyerLine = (p: P) => {
+  const parts: string[] = [];
+  if (typeof p.buyerDeals === 'number') parts.push(`завершённых сделок — ${p.buyerDeals}`);
+  if (typeof p.buyerReviews === 'number') {
+    parts.push(p.buyerReviews > 0 && typeof p.buyerRating === 'number' ? `рейтинг ${p.buyerRating} (отзывов: ${p.buyerReviews})` : 'рейтинг — пока нет отзывов');
+  }
+  const since = dateRu(p.buyerSince);
+  if (since) parts.push(`на ichiba с ${since}`);
+  return parts.length ? `👤 Покупатель: ${parts.join(' · ')}` : '';
+};
 
 /**
  * Groups a user can switch off one by one in settings (and in the bot's «Уведомления»). `interest` = someone saved an
@@ -50,7 +66,14 @@ export const categoryOf = (type: string): TgCategory => {
 
 /** [emoji, heading, sentence]. */
 const TEXT: Record<string, (p: P) => [string, string, string]> = {
-  request_new: (p) => ['🛍', p.sewn ? 'Пошив по меркам' : 'Хотят купить', `@${s(p.buyer)} ${p.sewn ? 'просит сшить по своим меркам' : 'хочет купить'} ${t(p)} за <b>${byn(p.price)}</b>${p.sewn ? ' — мерки в сделке' : ''}\n\n<i>Ответьте в течение 48 часов — иначе запрос отменится сам.</i>`],
+  request_new: (p) =>
+    [
+      '🛍',
+      p.sewn ? 'Пошив по меркам' : 'Хотят купить',
+      `@${s(p.buyer)} ${p.sewn ? 'просит сшить по своим меркам' : 'хочет купить'} ${t(p)} за <b>${byn(p.price)}</b>${p.sewn ? ' — мерки в сделке' : ''}` +
+        (buyerLine(p) ? `\n\n${buyerLine(p)}` : '') +
+        '\n\n<i>Ответьте в течение 48 часов — иначе запрос отменится сам.</i>',
+    ] as [string, string, string],
   request_accepted: (p) =>
     p.confirmed ? ['🤝', 'Сделка подтверждена', `@${s(p.buyer)} выбрал способ получения ${t(p)} — договоритесь о передаче`] : ['✅', 'Продавец подтвердил', `@${s(p.seller)} подтвердил запрос на ${t(p)}`],
   request_declined: (p) => ['✖️', 'Запрос отклонён', `Продавец отклонил запрос на ${t(p)}${p.reason ? `: ${lower(p.reason)}` : ''}`],

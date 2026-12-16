@@ -76,3 +76,20 @@ test('reply reminders read like the site asks them', () => {
   assert.equal(categoryOf('request_reminder'), 'deals');
   assert.equal(categoryOf('offer_reminder'), 'offers');
 });
+
+test('a request card shows the buyer: completed deals, rating and registration date, no contacts', async () => {
+  const { buyerCardInfo, buyerPayload } = await import('../../src/telegram/buyer-info.js');
+  const prisma = {
+    buyRequest: { count: async () => 3 },
+    review: { aggregate: async () => ({ _avg: { rating: 4.76 }, _count: 12 }) },
+    user: { findUnique: async () => ({ createdAt: new Date('2024-03-12T10:00:00Z') }) },
+  };
+  const info = await buyerCardInfo(prisma as never, 'u1');
+  assert.deepEqual(info, { deals: 3, rating: 4.8, reviews: 12, since: new Date('2024-03-12T10:00:00Z') });
+  const html = notificationMessage('request_new', { title: 'Плащ', price: 120, buyer: 'anya', ...buyerPayload(info) });
+  assert.match(html, /👤 Покупатель: завершённых сделок — 3 · рейтинг 4\.8 \(отзывов: 12\) · на ichiba с 12 марта 2024/);
+  assert.doesNotMatch(html, /example@|\+375|email|телефон/i);
+  // A new buyer with no reviews yet still gets a line, with no rating.
+  const fresh = buyerCardInfo({ buyRequest: { count: async () => 0 }, review: { aggregate: async () => ({ _avg: { rating: null }, _count: 0 }) }, user: { findUnique: async () => null } } as never, 'u2');
+  assert.deepEqual(await fresh, { deals: 0, rating: null, reviews: 0, since: null });
+});

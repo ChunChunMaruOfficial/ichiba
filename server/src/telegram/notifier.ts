@@ -6,6 +6,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { RedisService } from '../redis/redis.js';
 import { botEnabled, chatGone, type Keyboard, tg, TelegramError } from './bot-api.js';
 import { signed } from './callbacks.js';
+import { buyerPayloadFor } from './buyer-info.js';
 import { categoryOf, chatMessage, notificationMessage, notificationPath, openLabel, type TgCategory, tgPrefsOf } from './texts.js';
 
 /** One Telegram ping per conversation in this window: a burst of messages is one nudge, not ten. */
@@ -87,10 +88,23 @@ export class TelegramNotifier {
   /** A copy of an in-app notification. Never throws: the notification itself is already saved. */
   async notification(userId: string, type: string, payload: Prisma.InputJsonValue) {
     if (!this.enabled) return;
-    const p = (payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {}) as Record<string, unknown>;
+    const raw = (payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {}) as Record<string, unknown>;
     const to = await this.target(userId, categoryOf(type));
     if (!to) return;
+    const p = type === 'request_new' ? await this.withBuyerInfo(raw) : raw;
     await this.send(to.chatId, notificationMessage(type, p) + to.footer, notificationKeyboard(type, p, to.chatId), await this.cover(p));
+  }
+
+  /** Adds the buyer line to a request card when the payload does not carry it yet. */
+  private async withBuyerInfo(p: Record<string, unknown>) {
+    if (typeof p.requestId !== 'string' || typeof p.buyerDeals === 'number') return p;
+    try {
+      const r = await this.prisma.buyRequest.findUnique({ where: { id: p.requestId }, select: { buyerId: true } });
+      if (!r) return p;
+      return { ...p, ...(await buyerPayloadFor(this.prisma, r.buyerId)) };
+    } catch {
+      return p;
+    }
   }
 
   /** A new message in a conversation; one nudge per conversation every couple of minutes. */
