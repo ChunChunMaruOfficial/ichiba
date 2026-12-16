@@ -336,3 +336,64 @@ test('a link made before a password reset is refused, even within its 15 minutes
   await start(3, `3_${'x'.repeat(24)}`);
   assert.equal(writes.length, 1, 'the current version links');
 });
+
+test('/stop asks first, then unlinks all or just one shop', async () => {
+  const A2 = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  let unlinkedAll = 0;
+  const unlinkedOne: string[] = [];
+  const rows = [
+    { id: A, username: 'uaa', tgPrefs: null, sessionVersion: 1, tgSessionVersion: 1 },
+    { id: B, username: 'ubb', tgPrefs: null, sessionVersion: 1, tgSessionVersion: 1 },
+  ];
+  const prisma = {
+    user: {
+      findMany: async () => rows,
+      updateMany: async () => ({ count: 1 }),
+    },
+  };
+  const shop = {
+    clearSlot: async () => undefined,
+    accounts: async () => void calls.push({ method: 'accounts', body: {} }),
+    unlink: async (_ctx: Ctx, id: string) => void unlinkedOne.push(id),
+    button: async () => true,
+    typed: async () => false,
+  };
+  const notifier = {
+    send: async (chatId: string, text: string, keyboard: unknown) =>
+      calls.push({ method: 'sendMessage', body: { chat_id: chatId, text, reply_markup: { inline_keyboard: keyboard } } }),
+    unlinkChat: async () => (unlinkedAll++, { count: 1 }),
+  };
+  const bot = new TelegramBotService(prisma as never, notifier as never, {} as never, {} as never, {} as never, shop as never, { client: null } as never, {} as never);
+  const stop = (update_id: number) =>
+    bot.handle({ update_id, message: { message_id: update_id, chat: { id: CHAT, type: 'private' }, from: { id: CHAT }, text: '/stop' } });
+  const tap = (update_id: number, data: string) =>
+    bot.handle({ update_id, callback_query: { id: `q${update_id}`, from: { id: CHAT }, data: signed(CHAT, data), message: { message_id: 9, chat: { id: CHAT, type: 'private' } } } });
+
+  calls = [];
+  await stop(1);
+  assert.equal(unlinkedAll, 0, 'nothing is unlinked before the confirmation');
+  assert.match(sentText(), /Отключить все магазины от этого Telegram\?/);
+  const cbs = buttons().flatMap((b) => {
+    const v = verified(CHAT, b.callback_data);
+    return v ? [v] : [];
+  });
+  assert.deepEqual(cbs, ['stop:y', 'stop:l', 'stop:n'], 'all + one shop + no');
+
+  calls = [];
+  await tap(2, 'stop:n');
+  assert.equal(unlinkedAll, 0);
+  assert.ok(calls.some((c) => c.method === 'accounts'), '«Нет» returns to the menu');
+
+  calls = [];
+  await tap(3, 'stop:l');
+  assert.match(sentText(), /Выберите магазин/);
+  assert.ok(buttons().some((b) => verified(CHAT, b.callback_data) === `stop:o:${B}`));
+  await tap(4, `stop:o:${B}`);
+  assert.deepEqual(unlinkedOne, [B], 'only the chosen shop is unlinked');
+
+  calls = [];
+  await tap(5, 'stop:y');
+  assert.equal(unlinkedAll, 1);
+  assert.match(sentText(), /Бот отключён от всех аккаунтов/);
+  assert.ok(!buttons().some((b) => verified(CHAT, b.callback_data) === `stop:o:${A2}`), 'no stale buttons');
+});

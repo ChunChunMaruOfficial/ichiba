@@ -323,10 +323,11 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
     }
     if (command === '/start' && arg) return this.claim(m, arg);
     if (command === '/stop') {
-      botInput(this.prisma, await linkedAccounts(this.prisma, chatId), 'BOT_COMMAND', '/stop');
+      const linked = await linkedAccounts(this.prisma, chatId);
+      botInput(this.prisma, linked, 'BOT_COMMAND', '/stop');
       await this.shop.clearSlot(m.chat.id);
-      const { count } = await this.notifier.unlinkChat(chatId);
-      return this.notice(m.chat.id, count ? '🔕 Бот отключён от всех аккаунтов: уведомлений не будет, управлять вещами отсюда нельзя. Подключить снова можно в настройках на сайте.' : 'Этот чат не подключён ни к одному аккаунту ichiba.', this.settingsButton());
+      if (!linked.length) return this.notice(m.chat.id, 'Этот чат не подключён ни к одному аккаунту ichiba.', this.settingsButton());
+      return this.stopConfirm(m.chat.id, linked);
     }
     const accounts = await linkedAccounts(this.prisma, chatId);
     const known = ['/help','/cancel','/status','/menu','/start','/app','/items','/deals','/purchases','/stats','/settings','/list'];
@@ -398,6 +399,59 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
     });
   }
 
+  /** «/stop» asks first: all shops or just one — nothing is unlinked until «Да, отключить». */
+  private stopConfirm(chatId: number, accounts: Ctx['accounts']) {
+    const kb: Keyboard = [
+      [{ text: 'Да, отключить', style: 'danger', callback_data: signed(chatId, 'stop:y') }],
+      ...(accounts.length > 1 ? [[{ text: 'Только один магазин…', callback_data: signed(chatId, 'stop:l') }]] : []),
+      [{ text: '← Нет', callback_data: signed(chatId, 'stop:n') }],
+    ];
+    return this.notice(chatId, 'Отключить все магазины от этого Telegram?', kb);
+  }
+
+  private stopPick(chatId: number, accounts: Ctx['accounts']) {
+    const kb: Keyboard = [
+      ...accounts.map((a) => [{ text: `@${a.username}`, callback_data: signed(chatId, `stop:o:${a.id}`) }]),
+      [{ text: '← Назад', callback_data: signed(chatId, 'stop:') }],
+    ];
+    return this.notice(chatId, '🏮 Отключить один магазин от этого Telegram?\n\nВыберите магазин:', kb);
+  }
+
+  private async onStop(ctx: Ctx, data: string, answer: (text?: string, alert?: boolean) => Promise<unknown>) {
+    const chatId = ctx.chatId;
+    if (data === 'stop:n') {
+      await answer();
+      return this.shop.accounts(ctx);
+    }
+    if (data === 'stop:y') {
+      await answer();
+      await this.shop.clearSlot(chatId);
+      botInput(this.prisma, ctx.accounts, 'BOT_COMMAND', '/stop');
+      const { count } = await this.notifier.unlinkChat(String(chatId));
+      return this.notice(
+        chatId,
+        count ? '🔕 Бот отключён от всех аккаунтов: уведомлений не будет, управлять вещами отсюда нельзя. Подключить снова можно в настройках на сайте.' : 'Этот чат не подключён ни к одному аккаунту ichiba.',
+        this.settingsButton(),
+      );
+    }
+    if (data === 'stop:') {
+      await answer();
+      return this.stopConfirm(chatId, ctx.accounts);
+    }
+    if (data === 'stop:l') {
+      await answer();
+      return ctx.accounts.length > 1 ? this.stopPick(chatId, ctx.accounts) : this.stopConfirm(chatId, ctx.accounts);
+    }
+    const one = /^stop:o:([0-9a-f-]{36})$/.exec(data);
+    if (one) {
+      const acc = ctx.accounts.find((a) => a.id === one[1]);
+      if (!acc) return answer('Кнопка устарела — откройте /menu', true);
+      await answer();
+      return this.shop.unlink(ctx, acc.id);
+    }
+    return answer();
+  }
+
   private async onButton(q: NonNullable<TgUpdate['callback_query']>) {
     const answer = (text = '', alert = false) => tg('answerCallbackQuery', { callback_query_id: q.id, text, show_alert: alert }).catch(() => undefined);
     if (!q.message || q.message.chat.type !== 'private' || q.message.chat.id !== q.from.id) return answer();
@@ -417,6 +471,7 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
     botInput(this.prisma, accounts, 'BOT_CALLBACK', data.split(':')[0], accounts.find(a => data.split(':').includes(a.id))?.id);
     const ctx: Ctx = { chatId, messageId: q.message.message_id, hasPhoto: !!q.message.photo?.length, accounts };
     try {
+      if (data.startsWith('stop:')) return void (await this.onStop(ctx, data, answer));
       const deal = LEGACY.exec(data);
       const card = /^W(?::([0-9a-f-]{36}))?$/.exec(data);
       // «Подбор»: the buttons under the swipe photo.

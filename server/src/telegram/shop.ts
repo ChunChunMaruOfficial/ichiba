@@ -649,7 +649,7 @@ export class TelegramShopService {
     return this.prefs(ctx, acc.id);
   }
 
-  private async unlink(ctx: Ctx, accId: string) {
+  async unlink(ctx: Ctx, accId: string) {
     const acc = this.account(ctx, accId);
     if (!acc) return this.accounts(ctx);
     // Only this chat's link: the condition keeps a link made meanwhile from another chat.
