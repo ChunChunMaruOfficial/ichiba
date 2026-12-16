@@ -735,3 +735,34 @@ test('search results page through pages keeping the query out of button data', a
   const back = buttons().find((b) => (b as { text?: string }).text === '‹ Назад');
   assert.equal(verified(CHAT, back!.callback_data), `ls:${A}:0`);
 });
+
+test('/status lists linked shops without the welcome; /list opens the same menu as /menu', async () => {
+  const seen: string[] = [];
+  const prisma = {
+    user: { findMany: async () => [{ id: A, username: 'ushop', tgPrefs: null, sessionVersion: 1, tgSessionVersion: 1 }], updateMany: async () => ({ count: 0 }) },
+  };
+  const shop = {
+    clearSlot: async () => undefined,
+    accounts: async () => void seen.push('menu'),
+    typed: async () => false,
+    button: async () => false,
+  };
+  const notifier = {
+    send: async (chatId: string, text: string, keyboard: unknown) =>
+      calls.push({ method: 'sendMessage', body: { chat_id: chatId, text, reply_markup: { inline_keyboard: keyboard } } }),
+    unlinkChat: async () => ({ count: 0 }),
+  };
+  const bot = new TelegramBotService(prisma as never, notifier as never, {} as never, {} as never, {} as never, shop as never, { client: null } as never, {} as never);
+  const say = (update_id: number, text: string) =>
+    bot.handle({ update_id, message: { message_id: update_id, chat: { id: CHAT, type: 'private' }, from: { id: CHAT }, text } });
+
+  calls = [];
+  await say(1, '/status');
+  assert.match(sentText(), /Подключено:<\/b> @ushop/);
+  assert.doesNotMatch(sentText(), /Сюда придут запросы/, 'no WELCOME text');
+
+  seen.length = 0;
+  await say(2, '/menu');
+  await say(3, '/list');
+  assert.deepEqual(seen, ['menu', 'menu'], '/list is an alias of /menu');
+});

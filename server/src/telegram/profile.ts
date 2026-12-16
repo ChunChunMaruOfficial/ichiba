@@ -37,7 +37,10 @@ export interface BotCommand {
 }
 
 /** Everyone's menu (the «/» list). */
-export const SHOP_COMMANDS: BotCommand[] = [{ command: 'menu', description: 'Открыть Ichiba' }];
+export const SHOP_COMMANDS: BotCommand[] = [
+  { command: 'menu', description: 'Открыть Ichiba' },
+  { command: 'start', description: 'Запустить бота' },
+];
 
 /** Admins' extra commands, first in their list. */
 export const ADMIN_COMMANDS: BotCommand[] = [

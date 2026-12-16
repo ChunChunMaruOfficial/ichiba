@@ -55,7 +55,7 @@ export function toView(d: Data): View {
 
 function home(d: Data): Block[] {
   const n = arr<number>(d.n);
-  const B: Block[] = [['v', 'heart', 'Подбор вещей', 'листайте и лайкайте', 'V']];
+  const B: Block[] = [['v', 'heart', '👗 Подбор вещей', 'листайте и лайкайте', 'V']];
   if (n.some((x) => x > 0)) B.push(['g', [[n[0], 'В продаже', 'l:a:0'], [n[1], 'Сняты', 'l:h:0'], [n[2], 'Черновики', 'l:d:0'], [n[3], 'Проданы', 'l:s:0']]]);
   const tiles: unknown[] = [
     ['box', 'Вещи', 'l:a:0'],
@@ -132,7 +132,7 @@ function deals(d: Data): Block[] {
 
 function buys(d: Data): Block[] {
   const rows = arr<[string, string, number, string, number]>(d.i);
-  if (!rows.length) return [['e', 'cart', 'Активных покупок нет', 'Найдите вещь в подборе — листайте и лайкайте', 'Подбор вещей', 'V']];
+  if (!rows.length) return [['e', 'cart', 'Активных покупок нет', 'Найдите вещь в подборе — листайте и лайкайте', '👗 Подбор вещей', 'V']];
   // A counter-offer from the seller is answered right in its row; the rest only say where they stand.
   const B: Block[] = rows.map(([kind, title, amount, text, k]) =>
     kind === 'c' ? ['a', 'tag', `${byn(amount)} · ${title}`, text, `ba:${k}`, `bx:${k}`] : ['a', 'cart', `${byn(amount)} · ${title}`, text],

@@ -349,7 +349,7 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
     }
     if (command) await this.shop.clearSlot(m.chat.id);
     if (command === '/status') {
-      return this.notice(m.chat.id, `🏮 <b>Подключено:</b> ${accounts.map((a) => `@${a.username}`).join(', ')}\n\n${WELCOME}`, this.settingsButton());
+      return this.notice(m.chat.id, `🏮 <b>Подключено:</b> ${accounts.map((a) => `@${a.username}`).join(', ')}`, this.settingsButton());
     }
     const screen = ({ '/items': 'l', '/deals': 'd', '/purchases': 'b', '/stats': 't', '/settings': 'n' } as Record<string, 'l' | 'd' | 'b' | 't' | 'n' | undefined>)[command];
     if (command) {

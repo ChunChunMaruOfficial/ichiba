@@ -97,11 +97,11 @@
 - [x] T12.3 — Проверки и коммит `feat: rename notification categories` — — проверки пройдены
 
 ### Пункт 13. Команды и кнопки
-- [ ] T13.1 — `SHOP_COMMANDS`: добавить `/menu` и `/start` (убрать остальное из списка команд, если появится) — `server/src/telegram/profile.ts` — тест `telegram.test.ts`
-- [ ] T13.2 — `/status` сократить до списка подключённых аккаунтов (без `WELCOME`) — `telegram.ts` — тест
-- [ ] T13.3 — Оставить `/list` алиасом `/menu` — `telegram.ts` — тест
-- [ ] T13.4 — Кнопка «Подбор одежды» → «👗 Подбор одежды» в классическом меню и в виджете (подпись в `widget-src.ts`) — `shop.ts`, `widget-src.ts` — `build:widgets`, тест
-- [ ] T13.5 — Проверки и коммит `feat: bot commands and labels` — — проверки пройдены
+- [x] T13.1 — `SHOP_COMMANDS`: добавить `/menu` и `/start` (убрать остальное из списка команд, если появится) — `server/src/telegram/profile.ts` — тест `telegram.test.ts`
+- [x] T13.2 — `/status` сократить до списка подключённых аккаунтов (без `WELCOME`) — `telegram.ts` — тест
+- [x] T13.3 — Оставить `/list` алиасом `/menu` — `telegram.ts` — тест
+- [x] T13.4 — Кнопка «Подбор одежды» → «👗 Подбор одежды» в классическом меню и в виджете (подпись в `widget-src.ts`) — `shop.ts`, `widget-src.ts` — `build:widgets`, тест
+- [x] T13.5 — Проверки и коммит `feat: bot commands and labels` — — проверки пройдены
 
 ### Пункт 14. Паритет виджета и классического меню
 - [ ] T14.1 — Составить таблицу «функция | классическое меню | виджет» по коду (все функции из списка п. 14 + новые п. 1–9) и записать в REPORT — `shop.ts`, `widget.ts`, `widget-view.ts`, `widget-src.ts` — проверка кода
