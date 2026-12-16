@@ -81,7 +81,7 @@
 - [x] T9.4 — Проверки и коммит `feat: buyer actions in bot` — — проверки пройдены
 
 ### Пункт 10. Описание бота
-- [ ] T10.1 — Обновить `BOT_DESCRIPTION` и `BOT_SHORT_DESCRIPTION`: уведомления, ответы на сообщения, управление магазином, покупки, подбор вещей (≤ 512 и ≤ 120 символов) — `server/src/telegram/profile.ts` — сборка
+- [x] T10.1 — Обновить `BOT_DESCRIPTION` и `BOT_SHORT_DESCRIPTION`: уведомления, ответы на сообщения, управление магазином, покупки, подбор вещей (≤ 512 и ≤ 120 символов) — `server/src/telegram/profile.ts` — сборка
 - [ ] T10.2 — Раздел 1 в `docs/TELEGRAM-BOT-USER.md` обновить (в рамках п. 16); коммит `docs: update bot description` — `docs/TELEGRAM-BOT-USER.md` — сверка текста с кодом
 
 ## Блок В. Интерфейс
