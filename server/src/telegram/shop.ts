@@ -45,7 +45,7 @@ interface Screen {
 }
 
 /** What the bot waits for the seller to type, and for which item or account. */
-type Awaiting = { k: 'price'; lid: string } | { k: 'search'; acc: string } | { k: 'tracking'; rid: string } | { k: 'chat'; tid: string };
+type Awaiting = { k: 'price'; lid: string } | { k: 'search'; acc: string } | { k: 'tracking'; rid: string } | { k: 'chat'; tid: string } | { k: 'dispute'; rid: string };
 
 const PAGE = 8;
 const AWAIT_TTL_S = 300;
@@ -205,6 +205,7 @@ export class TelegramShopService {
     if (o?.k === 'search' && typeof o.acc === 'string' && id.test(o.acc)) return { k: 'search', acc: o.acc };
     if (o?.k === 'tracking' && typeof o.rid === 'string' && id.test(o.rid)) return { k: 'tracking', rid: o.rid };
     if (o?.k === 'chat' && typeof o.tid === 'string' && id.test(o.tid)) return { k: 'chat', tid: o.tid };
+    if (o?.k === 'dispute' && typeof o.rid === 'string' && id.test(o.rid)) return { k: 'dispute', rid: o.rid };
     return null;
   }
 
@@ -544,11 +545,86 @@ export class TelegramShopService {
       html,
       keyboard: this.rows(
         ...counters.map((o) => [this.btn(ctx, `↔️ ${short(o.listing.title, 24)} · ${byn(o.amount)}`, `w:${o.id}`)]),
-        ...purchases.map((r) =>
-          linkButton(`${short(r.items[0]?.listing.title ?? '', 24)} · ${byn(r.priceTotal)} · ${PURCHASE_STATUS[r.status as keyof typeof PURCHASE_STATUS] ?? ''}`, `/deals/${r.id}`),
-        ),
+        ...purchases.map((r) => [this.btn(ctx, `🚚 ${short(r.items[0]?.listing.title ?? '', 24)} · ${byn(r.priceTotal)} · ${PURCHASE_STATUS[r.status as keyof typeof PURCHASE_STATUS] ?? ''}`, `pu:${r.id}`)]),
         [this.btn(ctx, '← Меню', `m:${acc.id}`)],
       ),
+    });
+  }
+
+  /** Extra purchase states the buyer sees on the card. */
+  private static readonly EXTRA_STATUS: Record<string, string> = { COMPLETED: 'Сделка завершена', RECEIVED: 'Получено', CANCELLED: 'Отменена', DECLINED: 'Отклонена' };
+  private static readonly DISPUTE_STATUSES = ['WAITING_HANDOVER', 'HANDED_OVER', 'IN_TRANSIT'];
+
+  /** The buyer's card of one purchase: item, status, sum, tracking and the link to the chat on the site. */
+  async purchase(ctx: Ctx, id: string, note?: string) {
+    const r = await this.prisma.buyRequest.findUnique({
+      where: { id },
+      select: { buyerId: true, status: true, priceTotal: true, trackingNumber: true, items: { take: 1, select: { listing: { select: { title: true } } } }, threads: { take: 1, select: { id: true } } },
+    });
+    const buyer = r && ctx.accounts.find((a) => a.id === r.buyerId);
+    if (!r || !buyer) return this.gone(ctx);
+    const status = PURCHASE_STATUS[r.status as keyof typeof PURCHASE_STATUS] ?? TelegramShopService.EXTRA_STATUS[r.status] ?? r.status;
+    const html = [
+      '🧾 <b>Покупка</b>',
+      '',
+      `${title(r.items[0]?.listing.title ?? '')} · <b>${byn(r.priceTotal)}</b>`,
+      `Статус: ${status}`,
+      r.trackingNumber ? `🔢 Трек: <code>${h(r.trackingNumber)}</code>` : '',
+      note ? `\n${note}` : '',
+    ]
+      .filter((x) => x !== '')
+      .join('\n');
+    const chatPath = r.threads[0] ? `/messages/${r.threads[0].id}` : `/deals/${id}`;
+    return this.show(ctx, {
+      html,
+      keyboard: this.rows(
+        r.status === 'HANDED_OVER' && [this.btn(ctx, '✅ Получил', `pu:g:${id}`)],
+        TelegramShopService.DISPUTE_STATUSES.includes(r.status) && [this.btn(ctx, '⚠️ Открыть спор', `pu:d:${id}`)],
+        linkButton('💬 Чат с продавцом', chatPath),
+        [this.btn(ctx, '← Покупки', `B:${r.buyerId}`)],
+      ),
+    });
+  }
+
+  /** «✅ Получил»: asks once more before completing the deal. */
+  private async purchaseConfirmReceived(ctx: Ctx, id: string) {
+    const r = await this.prisma.buyRequest.findUnique({ where: { id }, select: { buyerId: true, status: true } });
+    if (!r || !ctx.accounts.some((a) => a.id === r.buyerId)) return this.gone(ctx);
+    if (r.status !== 'HANDED_OVER') return this.purchase(ctx, id, 'Получение можно подтвердить только после передачи вещи.');
+    return this.show(ctx, {
+      html: '✅ Подтвердить, что вещь получена?\n\nПосле этого сделка завершится.',
+      keyboard: this.rows([this.btn(ctx, '✅ Да, получил', `pu:G:${id}`)], [this.btn(ctx, '← Назад', `pu:${id}`)]),
+    });
+  }
+
+  /** «✅ Да, получил»: completes the deal through RequestsService.received. */
+  private async purchaseReceived(ctx: Ctx, id: string) {
+    const r = await this.prisma.buyRequest.findUnique({ where: { id }, select: { buyerId: true } });
+    const buyer = r && ctx.accounts.find((a) => a.id === r.buyerId);
+    if (!r || !buyer) return this.gone(ctx);
+    try {
+      if (!this.requests) throw new Error('requests service is unavailable');
+      await this.requests.received(buyer.id, id);
+    } catch (e) {
+      const why = refusal(e);
+      if (!why) throw e;
+      this.logger.warn(`received ${id}: ${(e as Error).message}`);
+      return this.purchase(ctx, id, `⚠️ ${h(why)}`);
+    }
+    return this.purchase(ctx, id, '✅ Получено! Сделка завершена.');
+  }
+
+  /** «⚠️ Открыть спор»: waits five minutes for the reason typed as text. */
+  private async askDispute(ctx: Ctx, id: string) {
+    const r = await this.prisma.buyRequest.findUnique({ where: { id }, select: { buyerId: true, status: true, items: { take: 1, select: { listing: { select: { title: true } } } } } });
+    if (!r || !ctx.accounts.some((a) => a.id === r.buyerId)) return this.gone(ctx);
+    if (!TelegramShopService.DISPUTE_STATUSES.includes(r.status)) return this.purchase(ctx, id, '⚠️ Спор по этой сделке уже нельзя открыть.');
+    await this.setSlot(ctx.chatId, { k: 'dispute', rid: id });
+    await tg('sendMessage', {
+      chat_id: ctx.chatId,
+      text: `⚠️ Опишите проблему по ${title(r.items[0]?.listing.title ?? '')} — минимум 3 символа.\n\n<i>Отмена: /cancel</i>`,
+      parse_mode: 'HTML',
+      reply_markup: { force_reply: true, input_field_placeholder: 'Что не так?' },
     });
   }
 
@@ -718,6 +794,13 @@ export class TelegramShopService {
       return true;
     }
     if ((m = new RegExp(`^B:(${U})$`).exec(data))) return this.buys(ctx, m[1]).then(() => true);
+    if ((m = new RegExp(`^pu:(${U})$`).exec(data))) return this.purchase(ctx, m[1]).then(() => true);
+    if ((m = new RegExp(`^pu:([gGd]):(${U})$`).exec(data))) {
+      const [, op, pid] = m;
+      if (op === 'g') return this.purchaseConfirmReceived(ctx, pid).then(() => true);
+      if (op === 'G') return this.purchaseReceived(ctx, pid).then(() => true);
+      return this.askDispute(ctx, pid).then(() => true);
+    }
     if ((m = new RegExp(`^K:(${U})$`).exec(data))) return this.unlink(ctx, m[1]).then(() => true);
     if ((m = new RegExp(`^N:(${U}):(\\d)$`).exec(data))) return this.togglePref(ctx, m[1], Number(m[2])).then(() => true);
     if ((m = new RegExp(`^([rw]):(${U})$`).exec(data))) return this.deal(ctx, m[1] as 'r' | 'w', m[2]).then(() => true);
@@ -868,6 +951,36 @@ export class TelegramShopService {
         this.logger.warn(`chat reply ${slot.tid}: ${(e as Error).message}`);
         await this.notifier.send(String(ctx.chatId), `⚠️ ${h(why)}`, site);
       }
+      return true;
+    }
+    if (slot.k === 'dispute') {
+      const reason = text.trim().slice(0, 1000);
+      if (reason.length < 3) {
+        await this.setSlot(ctx.chatId, slot);
+        await tg('sendMessage', { chat_id: ctx.chatId, text: 'Опишите проблему подробнее — минимум 3 символа. Отмена: /cancel', parse_mode: 'HTML', reply_markup: { force_reply: true } });
+        return true;
+      }
+      const r = await this.prisma.buyRequest.findUnique({ where: { id: slot.rid }, select: { buyerId: true, status: true } });
+      const buyer = r && ctx.accounts.find((a) => a.id === r.buyerId);
+      if (!r || !buyer) {
+        await this.gone(ctx);
+        return true;
+      }
+      if (!TelegramShopService.DISPUTE_STATUSES.includes(r.status)) {
+        await this.purchase(ctx, slot.rid, '⚠️ Спор по этой сделке уже нельзя открыть.');
+        return true;
+      }
+      try {
+        if (!this.requests) throw new Error('requests service is unavailable');
+        await this.requests.dispute(buyer.id, slot.rid, reason);
+      } catch (e) {
+        const why = refusal(e);
+        if (!why) throw e;
+        this.logger.warn(`dispute ${slot.rid}: ${(e as Error).message}`);
+        await this.purchase(ctx, slot.rid, `⚠️ ${h(why)}`);
+        return true;
+      }
+      await this.purchase(ctx, slot.rid, '⚠️ Спор открыт — сделка заморожена до решения администратора.');
       return true;
     }
     if (slot.k === 'tracking') {

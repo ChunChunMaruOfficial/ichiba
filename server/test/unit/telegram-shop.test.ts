@@ -205,7 +205,7 @@ test('«Покупки»: a counter-offer is answered from its card, a purchase 
   const labels = buttons().map((b) => (b as { text?: string }).text ?? '').join('\n');
   assert.match(labels, /↔️ Плащ · 90 BYN/, 'the counter-offer is a button');
   assert.match(labels, /Кеды · 120 BYN · В пути/, 'the purchase is listed with its status');
-  assert.ok(buttons().some((b) => (b as { url?: string }).url === `https://ichiba.by/deals/${REQ}`), 'a purchase links to its deal');
+  assert.ok(buttons().some((b) => verified(CHAT, b.callback_data) === `pu:${REQ}`), 'a purchase opens its card');
   await shop.button(ctxOf([A]), `w:${OFFER}`);
   assert.match(sentText(), /Встречное предложение[\s\S]*@ubb/, 'the buyer sees the seller’s counter-offer');
   assert.ok(buttons().some((b) => verified(CHAT, b.callback_data) === `of:a:${OFFER}`), 'answered in one tap');
@@ -627,4 +627,71 @@ test('a chat notification has «Ответить здесь»; the bot sends the
   assert.ok(buttons().some((b) => (b as { text?: string }).text === 'Открыть чат на сайте'), 'a link to the chat on the site');
   refused.push('ok');
   assert.equal(refused.length, 1);
+});
+
+test('a purchase card shows status, sum, tracking and chat link; «Получил» and dispute go through the services', async () => {
+  const REQ = '56565656-5656-4565-8565-565656565656';
+  const THREAD = '78787878-7878-4787-8787-787878787878';
+  const row = {
+    buyerId: A,
+    status: 'HANDED_OVER',
+    priceTotal: 120,
+    trackingNumber: 'TRK-777' as string | null,
+    items: [{ listing: { title: 'Плащ' } }],
+    threads: [{ id: THREAD }],
+  };
+  const done: string[] = [];
+  const prisma = { buyRequest: { findUnique: async () => row } };
+  const notifier = {
+    send: async (chatId: string, text: string, keyboard: unknown) =>
+      calls.push({ method: 'sendMessage', body: { chat_id: chatId, text, reply_markup: { inline_keyboard: keyboard } } }),
+    coverOf: async () => null,
+  };
+  const requests = {
+    received: async (userId: string, id: string) => {
+      done.push(`received ${userId} ${id}`);
+      row.status = 'COMPLETED';
+    },
+    dispute: async (userId: string, id: string, reason: string) => {
+      if (reason === 'закрыто') throw new HttpException({ message: 'Спор уже нельзя открыть' }, 409);
+      done.push(`dispute ${userId} ${id} ${reason}`);
+      row.status = 'DISPUTED';
+    },
+  };
+  const shop = new TelegramShopService(prisma as never, { client: null } as never, {} as never, notifier as never, requests as never);
+  const ctx = ctxOf([A]);
+
+  calls = [];
+  await shop.button(ctx, `pu:${REQ}`);
+  assert.match(sentText(), /Покупка[\s\S]*Плащ[\s\S]*120 BYN[\s\S]*Передано — подтвердите получение[\s\S]*TRK-777/);
+  assert.ok(buttons().some((b) => (b as { url?: string }).url === `https://ichiba.by/messages/${THREAD}`), 'the chat link goes to the thread on the site');
+  assert.ok(buttons().some((b) => /Чат с продавцом/.test((b as { text?: string }).text ?? '')));
+  const cbs = buttons().map((b) => verified(CHAT, b.callback_data)).filter(Boolean);
+  assert.ok(cbs.includes(`pu:g:${REQ}`) && cbs.includes(`pu:d:${REQ}`), '«Получил» and «Открыть спор»');
+
+  calls = [];
+  await shop.button(ctx, `pu:g:${REQ}`);
+  assert.match(sentText(), /Подтвердить, что вещь получена\?/);
+  calls = [];
+  await shop.button(ctx, `pu:G:${REQ}`);
+  assert.deepEqual(done, [`received ${A} ${REQ}`]);
+  assert.match(sentText(), /Получено! Сделка завершена/);
+
+  row.status = 'HANDED_OVER';
+  calls = [];
+  await shop.button(ctx, `pu:d:${REQ}`);
+  assert.equal((calls.at(-1)?.body.reply_markup as { force_reply?: boolean }).force_reply, true);
+  calls = [];
+  assert.equal(await shop.typed(ctx, 'да'), true);
+  assert.deepEqual(done, [`received ${A} ${REQ}`], 'too short: nothing sent');
+  calls = [];
+  await shop.typed(ctx, 'Не тот размер');
+  assert.deepEqual(done, [`received ${A} ${REQ}`, `dispute ${A} ${REQ} Не тот размер`]);
+  assert.match(sentText(), /Спор открыт/);
+
+  row.status = 'HANDED_OVER';
+  await shop.button(ctx, `pu:d:${REQ}`);
+  calls = [];
+  await shop.typed(ctx, 'закрыто');
+  assert.match(sentText(), /⚠️ Спор уже нельзя открыть/);
 });
