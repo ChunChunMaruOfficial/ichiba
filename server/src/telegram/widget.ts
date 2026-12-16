@@ -26,7 +26,6 @@ import { refusal, TelegramShopService } from './shop.js';
 import { alwaysOn, PURCHASE_STATUS, TG_CATEGORIES, tgPrefsOf } from './texts.js';
 import { MENU_HTML } from './widget-html.js';
 import { toView } from './widget-view.js';
-import { ownerUsername } from './admin/access.js';
 import { UNLINK } from './notifier.js';
 import { siteLink } from './widget-notice.js';
 import { chatMenu, loadWidgetCtx, packState, saveWidgetCtx, setChatMenu, type WCtx } from './widget-store.js';
@@ -47,7 +46,7 @@ const PAGE = 6;
 /**
  * The menu's fixed height (Telegram allows 50–600). It must fit the chat area of a small phone (~520 px under the
  * header) and of a small Telegram Web window, so the back button never hides under the app's header. Every screen
- * in its fullest state fits it: measured at 320 and 430 px wide, the tallest (home with «Админка», another shop
+ * in its fullest state fits it: measured at 320 and 430 px wide, the tallest (home with another shop
  * and deals waiting) is 495 px. Nothing scrolls inside a widget, so long titles are cut to one line and lists of
  * things to answer show three rows.
  */
@@ -365,10 +364,7 @@ export class TelegramWidgetService {
       this.prisma.offer.count({ where: { sellerId: acc, status: 'PENDING', from: 'BUYER' } }),
     ]);
     const n = (...st: string[]) => counts.filter((x) => st.includes(x.status)).reduce((a, x) => a + x._count, 0);
-    // The owner's admin account sees «Админка» on home (it opens the same panel as /admin, password and all).
-    const me = await this.prisma.user.findUnique({ where: { id: acc }, select: { role: true, tgUsername: true } }).catch(() => null);
-    const ad = me?.role === 'ADMIN' && ownerUsername(me.tgUsername ?? undefined) ? 1 : 0;
-    return { s: 'h', u: this.username(accounts, ctx), n: [n('PUBLISHED', 'RESERVED'), n('HIDDEN'), n('DRAFT'), n('SOLD')], w: requests + offers, k: accounts.length > 1 ? 1 : 0, ad };
+    return { s: 'h', u: this.username(accounts, ctx), n: [n('PUBLISHED', 'RESERVED'), n('HIDDEN'), n('DRAFT'), n('SOLD')], w: requests + offers, k: accounts.length > 1 ? 1 : 0 };
   }
 
   private async list(accounts: Account[], ctx: WCtx, f: string, page: number): Promise<WidgetState> {

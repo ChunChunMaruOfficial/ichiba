@@ -50,8 +50,9 @@ export const allowlisted = (tgUserId: number | string) => {
   return !list.length || list.includes(String(tgUserId));
 };
 
-/** The owner's Telegram, the only one let into /admin unless TELEGRAM_ADMIN_USERNAMES names others. */
-export const OWNER_USERNAMES = ['ChunChunMaruOn'];
+/** The fallback owner's Telegram when TELEGRAM_ADMIN_USERNAMES is not set (keeps existing installs working). */
+const FALLBACK_OWNER_USERNAMES = ['ChunChunMaruOn'];
+const parseUsernames = (raw: string | undefined) => (raw ?? '').split(',').map((s) => s.trim().replace(/^@/, '')).filter(Boolean);
 
 /**
  * A third gate that is always on: the Telegram account's @username must be one of TELEGRAM_ADMIN_USERNAMES (by
@@ -60,8 +61,8 @@ export const OWNER_USERNAMES = ['ChunChunMaruOn'];
  * released. A Telegram without a username, or one renamed, is refused (fail closed).
  */
 export const ownerUsername = (username: string | undefined) => {
-  const env = (process.env.TELEGRAM_ADMIN_USERNAMES ?? '').split(',').map((s) => s.trim().replace(/^@/, '')).filter(Boolean);
-  const list = (env.length ? env : OWNER_USERNAMES).map((s) => s.toLowerCase());
+  const env = parseUsernames(process.env.TELEGRAM_ADMIN_USERNAMES);
+  const list = (env.length ? env : FALLBACK_OWNER_USERNAMES).map((s) => s.toLowerCase());
   return !!username && list.includes(username.toLowerCase());
 };
 

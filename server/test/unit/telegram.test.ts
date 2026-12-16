@@ -61,3 +61,11 @@ test('security notifications always reach a linked chat, even with every switch 
   assert.equal((await notifier.target('u1', 'security'))?.chatId, '700001');
   assert.equal(await notifier.target('u1', 'account'), null, 'other groups still follow their switch');
 });
+
+test('the user bot shows no admin panel: no admin commands and no «Админка» tile', async () => {
+  const { SHOP_COMMANDS } = await import('../../src/telegram/profile.js');
+  const { toView } = await import('../../src/telegram/widget-view.js');
+  assert.deepEqual(SHOP_COMMANDS.map((c) => c.command), ['menu']);
+  const view = toView({ s: 'h', u: 'shop', n: [0, 0, 0, 0], w: 0, k: 0, ad: 1, e: 'Магазин ichiba' });
+  assert.doesNotMatch(JSON.stringify(view), /Админка|"A"/);
+});

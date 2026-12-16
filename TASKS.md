@@ -32,11 +32,11 @@
 - [x] T2.6 — Проверки и коммит `feat: security notification category` — — проверки пройдены
 
 ### Пункт 3. Убрать упоминания админки из пользовательского бота
-- [ ] T3.1 — Удалить сообщение «🛡 Вы администратор ichiba» и установку админских команд для чата в `claim` — `server/src/telegram/telegram.ts` — сборка, тест
-- [ ] T3.2 — Убрать импорт `ownerUsername` из `telegram.ts`; меню команд пользовательского бота (`SHOP_COMMANDS`) не содержит админских команд — `telegram.ts` — тест `telegram.test.ts`
-- [ ] T3.3 — Убрать кнопку «Админка» из главной экрана виджета (`ad` в состоянии и отрисовке); обработчик `A` в `telegram.ts` оставить для старых сообщений — `widget.ts`, `widget-src.ts`/`widget-view.ts` — `build:widgets`, тест
-- [ ] T3.4 — Вынести зашитый ник владельца в конфиг (env) в `admin/access.ts`, не меняя поведение; проверить, что в пользовательской части ник не упоминается — `server/src/telegram/admin/access.ts`, `.env.example` (если есть) — сборка, тест `telegram-admin.test.ts`
-- [ ] T3.5 — Проверки и коммит `fix: remove admin mentions from user bot` — — проверки пройдены
+- [x] T3.1 — Удалить сообщение «🛡 Вы администратор ichiba» и установку админских команд для чата в `claim` — `server/src/telegram/telegram.ts` — сборка, тест
+- [x] T3.2 — Убрать импорт `ownerUsername` из `telegram.ts`; меню команд пользовательского бота (`SHOP_COMMANDS`) не содержит админских команд — `telegram.ts` — тест `telegram.test.ts`
+- [x] T3.3 — Убрать кнопку «Админка» из главной экрана виджета (`ad` в состоянии и отрисовке); обработчик `A` в `telegram.ts` оставить для старых сообщений — `widget.ts`, `widget-src.ts`/`widget-view.ts` — `build:widgets`, тест
+- [x] T3.4 — Вынести зашитый ник владельца в конфиг (env) в `admin/access.ts`, не меняя поведение; проверить, что в пользовательской части ник не упоминается — `server/src/telegram/admin/access.ts`, `.env.example` (если есть) — сборка, тест `telegram-admin.test.ts`
+- [x] T3.5 — Проверки и коммит `fix: remove admin mentions from user bot` — — проверки пройдены
 
 ## Блок Б. Сделки и скорость ответа
 
