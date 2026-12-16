@@ -33,6 +33,8 @@ import { recordActivity } from '../activity/activity.js';
 
 /** Negotiation rules from frame 13. */
 const OFFER_TTL_MS = 48 * 3600 * 1000;
+const REMIND_24H_MS = 24 * 3600 * 1000;
+const REMIND_6H_MS = 6 * 3600 * 1000;
 const MAX_ROUNDS = 3;
 const MIN_SHARE = 0.3;
 const COOLDOWN_AFTER_DECLINE_MS = 24 * 3600 * 1000;
@@ -392,6 +394,26 @@ export class OffersService {
   @Cron(CronExpression.EVERY_10_MINUTES)
   expire() {
     return withJobLock(this.redis, 'offers.expire', 10 * 60_000, async () => {
+      // Reminders to the side that has to answer: once ≤ 24 h left, once ≤ 6 h left.
+      const now = Date.now();
+      const soon = await this.prisma.offer.findMany({
+        where: { status: 'PENDING', expiresAt: { gt: new Date(now), lte: new Date(now + REMIND_24H_MS) } },
+        include: { listing: { select: { title: true } } },
+        take: 500,
+      });
+      for (const o of soon) {
+        const left = o.expiresAt.getTime() - now;
+        const userId = o.from === 'BUYER' ? o.sellerId : o.buyerId;
+        if (left <= REMIND_6H_MS) {
+          if (o.reminded6At) continue;
+          const { count } = await this.prisma.offer.updateMany({ where: { id: o.id, status: 'PENDING', reminded6At: null }, data: { reminded6At: new Date(now) } });
+          if (count) await this.notifications.notify(userId, 'offer_reminder', { offerId: o.id, listingId: o.listingId, title: o.listing.title, amount: o.amount, hours: 6 });
+        } else {
+          if (o.reminded24At) continue;
+          const { count } = await this.prisma.offer.updateMany({ where: { id: o.id, status: 'PENDING', reminded24At: null }, data: { reminded24At: new Date(now) } });
+          if (count) await this.notifications.notify(userId, 'offer_reminder', { offerId: o.id, listingId: o.listingId, title: o.listing.title, amount: o.amount, hours: 24 });
+        }
+      }
       const stale = await this.prisma.offer.findMany({ where: { status: 'PENDING', expiresAt: { lt: new Date() } }, include: { listing: { select: { title: true } } } });
       for (const o of stale) {
         const { count } = await this.prisma.offer.updateMany({ where: { id: o.id, status: 'PENDING' }, data: { status: 'EXPIRED' } });

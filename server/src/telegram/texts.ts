@@ -11,6 +11,7 @@ const t = (p: P) => `«${s(p.title)}»`;
 const lower = (v: unknown) => s(String(v ?? '').toLowerCase());
 const byn = (v: unknown) => `${typeof v === 'number' ? v.toLocaleString('ru-RU') : s(v)} BYN`;
 const stars = (n: unknown) => '★'.repeat(Math.min(5, Math.max(0, Number(n) || 0)));
+const remindHours = (p: P) => `${Number(p.hours) === 6 ? 6 : 24} ч`;
 
 /**
  * Groups a user can switch off one by one in settings (and in the bot's «Уведомления»). `interest` = someone saved an
@@ -55,6 +56,7 @@ const TEXT: Record<string, (p: P) => [string, string, string]> = {
   request_declined: (p) => ['✖️', 'Запрос отклонён', `Продавец отклонил запрос на ${t(p)}${p.reason ? `: ${lower(p.reason)}` : ''}`],
   request_cancelled: (p) => ['✖️', 'Сделка отменена', `Сделка по ${t(p)} отменена`],
   request_expired: (p) => ['⌛', 'Запрос отменён', p.reason ? `Запрос на ${t(p)} отменён: ${lower(p.reason)}` : `Запрос на ${t(p)} отменён — не было ответа 48 часов`],
+  request_reminder: (p) => ['⏰', 'Запрос ждёт ответа', `Запрос на ${t(p)} ждёт ответа — осталось ${remindHours(p)}`],
   dispute_opened: (p) => ['⚠️', 'Открыт спор', `${p.by === 'buyer' ? 'Покупатель' : 'Продавец'} открыл спор по ${t(p)}${p.reason ? `: ${s(p.reason)}` : ''} — сделка заморожена до решения администратора`],
   dispute_resolved: (p) => ['⚖️', 'Спор решён', `Спор по ${t(p)} решён: ${p.outcome === 'complete' ? 'сделка завершена' : 'сделка отменена'}${p.reason ? ` — ${s(p.reason)}` : ''}`],
   deal_handed_over: (p) => ['📦', 'Вещь передана', `Продавец отметил ${t(p)} как переданную — подтвердите получение`],
@@ -76,6 +78,7 @@ const TEXT: Record<string, (p: P) => [string, string, string]> = {
   offer_accepted: (p) => ['🤝', 'Предложение принято', `Предложение ${byn(p.amount)} за ${t(p)} принято`],
   offer_declined: (p) => ['✖️', 'Предложение отклонено', p.auto ? `Продавец не готов продать ${t(p)} за ${byn(p.amount)}` : `Предложение ${byn(p.amount)} за ${t(p)} отклонено`],
   offer_expired: (p) => ['⌛', 'Предложение истекло', `Предложение ${byn(p.amount)} за ${t(p)} истекло`],
+  offer_reminder: (p) => ['⏰', 'Предложение ждёт ответа', `Предложение ${byn(p.amount)} за ${t(p)} ждёт ответа — осталось ${remindHours(p)}`],
   offer_likers: (p) => ['🎁', 'Цена для вас', `@${s(p.seller)} снизил цену для вас: ${t(p)} за <b>${byn(p.amount)}</b> вместо ${s(p.price)} — 48 часов`],
   offer_auto_accepted: (p) => ['🤝', 'Предложение принято автоматически', `Предложение @${s(p.buyer)} ${byn(p.amount)} за ${t(p)} принято автоматически — сделка открыта`],
   follow_new_item: (p) => ['✨', 'Новая вещь', `@${s(p.seller)} выставил ${t(p)}`],

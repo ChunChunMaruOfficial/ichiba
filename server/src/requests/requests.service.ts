@@ -15,6 +15,8 @@ import { RecommendationsService, SIGNAL_WEIGHTS } from '../recommendations/recom
 import { RedisService } from '../redis/redis.js';
 
 const REPLY_MS = 48 * 3600 * 1000;
+const REMIND_24H_MS = 24 * 3600 * 1000;
+const REMIND_6H_MS = 6 * 3600 * 1000;
 /** Deals per page of «Мои покупки» / «Мои продажи». */
 const PAGE = 60;
 /** Ways to receive an item a buyer can choose. Pickup was folded into "in person" (older deals keep it). */
@@ -574,6 +576,27 @@ export class RequestsService {
   }
 
   private async sweepNow() {
+    // Reminders to the seller while a request still waits for an answer: once ≤ 24 h left, once ≤ 6 h left.
+    const now = Date.now();
+    const soon = await this.prisma.buyRequest.findMany({
+      where: { status: 'PENDING_SELLER', source: { not: 'AUCTION' }, expiresAt: { gt: new Date(now), lte: new Date(now + REMIND_24H_MS) } },
+      select: { id: true, sellerId: true, expiresAt: true, reminded24At: true, reminded6At: true, items: { take: 1, select: { listing: { select: { title: true } } } } },
+      take: 500,
+    });
+    for (const r of soon) {
+      const left = (r.expiresAt as Date).getTime() - now;
+      const title = r.items[0]?.listing.title;
+      if (left <= REMIND_6H_MS) {
+        if (r.reminded6At) continue;
+        const { count } = await this.prisma.buyRequest.updateMany({ where: { id: r.id, status: 'PENDING_SELLER', reminded6At: null }, data: { reminded6At: new Date(now) } });
+        if (count) await this.notifications.notify(r.sellerId, 'request_reminder', { requestId: r.id, title, hours: 6 });
+      } else {
+        if (r.reminded24At) continue;
+        const { count } = await this.prisma.buyRequest.updateMany({ where: { id: r.id, status: 'PENDING_SELLER', reminded24At: null }, data: { reminded24At: new Date(now) } });
+        if (count) await this.notifications.notify(r.sellerId, 'request_reminder', { requestId: r.id, title, hours: 24 });
+      }
+    }
+
     const expired = await this.prisma.buyRequest.findMany({
       where: { status: { in: ['PENDING_SELLER', 'ACCEPTED'] }, expiresAt: { lt: new Date() }, source: { not: 'AUCTION' } },
       include: requestInclude,

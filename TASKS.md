@@ -41,12 +41,12 @@
 ## Блок Б. Сделки и скорость ответа
 
 ### Пункт 4. Напоминания о запросах и предложениях
-- [ ] T4.1 — Изучить модели `BuyRequest`/`Offer` (поля `expiresAt`, `status`), где создаются запросы/предложения и их сроки — `server/prisma/schema.prisma`, `requests.service.ts`, `offers.ts` — чтение кода
-- [ ] T4.2 — Добавить в Prisma nullable-поля отметок напоминаний (24 ч / 6 ч) для `BuyRequest` и `Offer` + миграция (обратно совместимая) — `schema.prisma`, `server/prisma/migrations/*` — `npm --prefix server run build`
-- [ ] T4.3 — Напоминания по запросам в существующем `@Cron` (`requests.service.ts sweep`, с `withJobLock`): за 24 и 6 часов до `expiresAt`, только `PENDING_SELLER`, с учётом категории `deals`; текст «⏰ Запрос на «Название» ждёт ответа — осталось 24 ч»; отметка в БД, повторно не слать — `requests.service.ts`, `texts.ts`/`notifier.ts` при необходимости — юнит-тест
-- [ ] T4.4 — Напоминания по предложениям в существующем `@Cron` (`offers.ts`): за 24 и 6 часов до истечения, только `PENDING`, категория `offers`; отметка в БД — `offers.ts` — юнит-тест
-- [ ] T4.5 — Не отправлять, если продавец уже ответил или срок прошёл; идемпотентность после перезапуска (отметка в БД) — `requests.service.ts`, `offers.ts` — юнит-тест
-- [ ] T4.6 — Проверки и коммит `feat: request/offer reply reminders` — — проверки пройдены
+- [x] T4.1 — Изучить модели `BuyRequest`/`Offer` (поля `expiresAt`, `status`), где создаются запросы/предложения и их сроки — `server/prisma/schema.prisma`, `requests.service.ts`, `offers.ts` — чтение кода
+- [x] T4.2 — Добавить в Prisma nullable-поля отметок напоминаний (24 ч / 6 ч) для `BuyRequest` и `Offer` + миграция (обратно совместимая) — `schema.prisma`, `server/prisma/migrations/*` — `npm --prefix server run build`
+- [x] T4.3 — Напоминания по запросам в существующем `@Cron` (`requests.service.ts sweep`, с `withJobLock`): за 24 и 6 часов до `expiresAt`, только `PENDING_SELLER`, с учётом категории `deals`; текст «⏰ Запрос на «Название» ждёт ответа — осталось 24 ч»; отметка в БД, повторно не слать — `requests.service.ts`, `texts.ts`/`notifier.ts` при необходимости — юнит-тест
+- [x] T4.4 — Напоминания по предложениям в существующем `@Cron` (`offers.ts`): за 24 и 6 часов до истечения, только `PENDING`, категория `offers`; отметка в БД — `offers.ts` — юнит-тест
+- [x] T4.5 — Не отправлять, если продавец уже ответил или срок прошёл; идемпотентность после перезапуска (отметка в БД) — `requests.service.ts`, `offers.ts` — юнит-тест
+- [x] T4.6 — Проверки и коммит `feat: request/offer reply reminders` — — проверки пройдены
 
 ### Пункт 5. Информация о покупателе в карточке запроса
 - [ ] T5.1 — Найти существующие данные: число завершённых сделок, средний рейтинг, дата регистрации (схема и сервисы); email/телефон не использовать — `schema.prisma`, `reviews`/`users`/`requests` — чтение кода

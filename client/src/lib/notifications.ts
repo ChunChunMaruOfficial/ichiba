@@ -37,6 +37,8 @@ export interface NotificationRow {
     sewn?: boolean;
     /** telegram_linked: the Telegram username the account was linked to. */
     tgUsername?: string | null;
+    /** request_reminder / offer_reminder: hours left to answer (24 or 6). */
+    hours?: number;
   };
   readAt: string | null;
   createdAt: string;
@@ -52,6 +54,7 @@ const NOTIFICATION_TEXT: Record<string, (p: NotificationRow["payload"]) => strin
   request_cancelled: (p) => `Сделка по «${p.title}» отменена`,
   // The seller gets this one with a reason; the buyer's copy means the seller didn't answer in time.
   request_expired: (p) => (p.reason ? `Запрос на «${p.title}» отменён: ${p.reason.toLowerCase()}` : `Запрос на «${p.title}» отменён — не было ответа 48 часов`),
+  request_reminder: (p) => `Запрос на «${p.title}» ждёт ответа — осталось ${p.hours ?? 24} ч`,
   dispute_opened: (p) => `${p.by === "buyer" ? "Покупатель" : "Продавец"} открыл спор по «${p.title}»${p.reason ? `: ${p.reason}` : ""} — сделка заморожена до решения администратора`,
   deal_handed_over: (p) => `Продавец отметил «${p.title}» как переданную — подтвердите получение`,
   deal_in_transit: (p) => `«${p.title}» в пути${p.trackingNumber ? `, трек ${p.trackingNumber}` : ""}`,
@@ -73,6 +76,7 @@ const NOTIFICATION_TEXT: Record<string, (p: NotificationRow["payload"]) => strin
   offer_accepted: (p) => `Предложение ${p.amount} BYN за «${p.title}» принято`,
   offer_declined: (p) => (p.auto ? `Продавец не готов продать «${p.title}» за ${p.amount} BYN` : `Предложение ${p.amount} BYN за «${p.title}» отклонено`),
   offer_expired: (p) => `Предложение ${p.amount} BYN за «${p.title}» истекло`,
+  offer_reminder: (p) => `Предложение ${p.amount} BYN за «${p.title}» ждёт ответа — осталось ${p.hours ?? 24} ч`,
   follow_new_item: (p) => `@${p.seller} выставил «${p.title}»`,
   listing_blocked: (p) => `«${p.title}» снята модератором${p.reason ? `: ${p.reason}` : ""}`,
   listing_unblocked: (p) => `«${p.title}» снова опубликована`,

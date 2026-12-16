@@ -69,3 +69,10 @@ test('the user bot shows no admin panel: no admin commands and no «Админк
   const view = toView({ s: 'h', u: 'shop', n: [0, 0, 0, 0], w: 0, k: 0, ad: 1, e: 'Магазин ichiba' });
   assert.doesNotMatch(JSON.stringify(view), /Админка|"A"/);
 });
+
+test('reply reminders read like the site asks them', () => {
+  assert.match(notificationMessage('request_reminder', { title: 'Плащ', hours: 24 }), /^⏰ <b>.*<\/b>\n\nЗапрос на «Плащ» ждёт ответа — осталось 24 ч/);
+  assert.match(notificationMessage('offer_reminder', { title: 'Куртка', amount: 900, hours: 6 }), /Предложение 900 BYN за «Куртка» ждёт ответа — осталось 6 ч/);
+  assert.equal(categoryOf('request_reminder'), 'deals');
+  assert.equal(categoryOf('offer_reminder'), 'offers');
+});

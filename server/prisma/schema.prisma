@@ -521,6 +521,9 @@ model BuyRequest {
   reason          String?
   cancelledById   String?
   expiresAt       DateTime?
+  /// When the seller got the 24 h / 6 h reply reminder (never twice).
+  reminded24At    DateTime?
+  reminded6At     DateTime?
   handedOverAt    DateTime?
   completedAt     DateTime?
   createdAt       DateTime       @default(now())
@@ -621,6 +624,9 @@ model Offer {
   requestId String?     @unique
   request   BuyRequest? @relation(fields: [requestId], references: [id])
   expiresAt DateTime
+  /// When the side that must answer got the 24 h / 6 h reminder (never twice).
+  reminded24At DateTime?
+  reminded6At  DateTime?
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
 
