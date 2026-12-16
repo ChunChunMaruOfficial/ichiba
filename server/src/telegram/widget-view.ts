@@ -19,6 +19,7 @@ export interface View {
 const STATUS: Record<string, string> = { P: 'В продаже', R: 'Идёт сделка', H: 'Снята с продажи', D: 'Черновик', S: 'Продана', B: 'Снята модератором' };
 /** Same order as TG_CATEGORIES (texts.ts). */
 const CATEGORIES = ['Сделки', 'Предложения цены', 'Аукционы', 'Сообщения', 'Интерес к вещам', 'Вечерняя сводка', 'Избранное и подписки', 'Аккаунт'];
+const ALWAYS_ON = '🔐 Безопасность — всегда включено';
 const EMPTY_LIST: Record<string, string> = { a: 'Вещей в продаже нет', h: 'Снятых вещей нет', d: 'Черновиков нет', s: 'Проданных пока нет' };
 
 const byn = (n: unknown) => (typeof n === 'number' ? `${n.toLocaleString('ru-RU')} BYN` : 'договорная');
@@ -150,5 +151,5 @@ function stats(d: Data): Block[] {
 
 function nots(d: Data): Block[] {
   const q = arr<number>(d.q);
-  return [...CATEGORIES.map((label, k) => ['s', label, q[k] ? 1 : 0, `nt:${k}`]), ['k', [['Отключить Telegram', 'K', 'x', 'Точно отключить?']]]];
+  return [...CATEGORIES.map((label, k) => ['s', label, q[k] ? 1 : 0, `nt:${k}`]), ['p', ALWAYS_ON], ['k', [['Отключить Telegram', 'K', 'x', 'Точно отключить?']]]];
 }

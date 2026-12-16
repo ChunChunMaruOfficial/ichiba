@@ -23,7 +23,7 @@ import { nextBumpAt } from '../stats/stats.js';
 import { tg } from './bot-api.js';
 import { linkedAccounts } from './notifier.js';
 import { refusal, TelegramShopService } from './shop.js';
-import { PURCHASE_STATUS, TG_CATEGORIES, tgPrefsOf } from './texts.js';
+import { alwaysOn, PURCHASE_STATUS, TG_CATEGORIES, tgPrefsOf } from './texts.js';
 import { MENU_HTML } from './widget-html.js';
 import { toView } from './widget-view.js';
 import { ownerUsername } from './admin/access.js';
@@ -285,7 +285,7 @@ export class TelegramWidgetService {
         return this.nots(accounts, ctx);
       case 'nt': {
         const cat = TG_CATEGORIES[c.n] as (typeof TG_CATEGORIES)[number] | undefined;
-        if (cat) {
+        if (cat && !alwaysOn(cat)) {
           const u = await this.prisma.user.findUniqueOrThrow({ where: { id: acc }, select: { tgPrefs: true } });
           const prefs = tgPrefsOf(u.tgPrefs);
           await this.prisma.user.update({ where: { id: acc }, data: { tgPrefs: { ...prefs, [cat]: !prefs[cat] } } });

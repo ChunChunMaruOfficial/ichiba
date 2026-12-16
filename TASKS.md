@@ -24,12 +24,12 @@
 - [x] T1.7 — Проверки (сборка, тесты, линтер) и коммит `feat: confirm /stop` — — проверки пройдены
 
 ### Пункт 2. Категория «Безопасность»
-- [ ] T2.1 — Добавить `security` в `TG_CATEGORIES` и `TgCategory` — `server/src/telegram/texts.ts` — сборка
-- [ ] T2.2 — `categoryOf('telegram_linked')` → `security`; остальные типы без изменений — `texts.ts` — юнит-тест
-- [ ] T2.3 — `tgPrefsOf` и `TelegramNotifier.target`: категория `security` всегда включена (значение `false` игнорируется) — `texts.ts`, `server/src/telegram/notifier.ts` — тест: выключенный `account` не блокирует `telegram_linked`
-- [ ] T2.4 — Подписи: `security` → «🔐 Безопасность — всегда включено»; в `shop.prefs` показывать строкой без кнопки-переключателя; в виджете (`widget.ts`/`widget-src.ts`/`widget-view.ts`) — также без переключателя — `shop.ts`, `widget.ts`, `widget-src.ts` (при необходимости) — сборка, `build:widgets`, тест
-- [ ] T2.5 — Проверить обратную совместимость существующих `tgPrefs` (JSON, миграция БД не требуется; если понадобится — nullable-миграция) и записать вывод в REPORT — `server/prisma/schema.prisma` (только чтение) — проверка кода + тест
-- [ ] T2.6 — Проверки и коммит `feat: security notification category` — — проверки пройдены
+- [x] T2.1 — Добавить `security` в `TG_CATEGORIES` и `TgCategory` — `server/src/telegram/texts.ts` — сборка
+- [x] T2.2 — `categoryOf('telegram_linked')` → `security`; остальные типы без изменений — `texts.ts` — юнит-тест
+- [x] T2.3 — `tgPrefsOf` и `TelegramNotifier.target`: категория `security` всегда включена (значение `false` игнорируется) — `texts.ts`, `server/src/telegram/notifier.ts` — тест: выключенный `account` не блокирует `telegram_linked`
+- [x] T2.4 — Подписи: `security` → «🔐 Безопасность — всегда включено»; в `shop.prefs` показывать строкой без кнопки-переключателя; в виджете (`widget.ts`/`widget-src.ts`/`widget-view.ts`) — также без переключателя — `shop.ts`, `widget.ts`, `widget-src.ts` (при необходимости) — сборка, `build:widgets`, тест
+- [x] T2.5 — Проверить обратную совместимость существующих `tgPrefs` (JSON, миграция БД не требуется; если понадобится — nullable-миграция) и записать вывод в REPORT — `server/prisma/schema.prisma` (только чтение) — проверка кода + тест
+- [x] T2.6 — Проверки и коммит `feat: security notification category` — — проверки пройдены
 
 ### Пункт 3. Убрать упоминания админки из пользовательского бота
 - [ ] T3.1 — Удалить сообщение «🛡 Вы администратор ichiba» и установку админских команд для чата в `claim` — `server/src/telegram/telegram.ts` — сборка, тест

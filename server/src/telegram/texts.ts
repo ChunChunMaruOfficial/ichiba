@@ -17,11 +17,15 @@ const stars = (n: unknown) => '★'.repeat(Math.min(5, Math.max(0, Number(n) || 
  * item, put it in a cart or followed the shop (anonymous, at most one ping per item an hour); `digest` = the evening
  * summary of the day.
  */
-export const TG_CATEGORIES = ['deals', 'offers', 'auctions', 'chat', 'interest', 'digest', 'favorites', 'account'] as const;
+export const TG_CATEGORIES = ['deals', 'offers', 'auctions', 'chat', 'interest', 'digest', 'favorites', 'account', 'security'] as const;
 export type TgCategory = (typeof TG_CATEGORIES)[number];
 export type TgPrefs = Record<TgCategory, boolean>;
-/** Everything is on until switched off. */
-export const tgPrefsOf = (raw: unknown): TgPrefs => Object.fromEntries(TG_CATEGORIES.map((c) => [c, (raw as Partial<TgPrefs> | null)?.[c] !== false])) as TgPrefs;
+/** `security` (a new login to Telegram) cannot be switched off: it is always on. */
+export const ALWAYS_ON: readonly TgCategory[] = ['security'];
+export const alwaysOn = (c: TgCategory) => ALWAYS_ON.includes(c);
+/** Everything is on until switched off; the always-on groups stay on whatever is stored. */
+export const tgPrefsOf = (raw: unknown): TgPrefs =>
+  Object.fromEntries(TG_CATEGORIES.map((c) => [c, alwaysOn(c) || (raw as Partial<TgPrefs> | null)?.[c] !== false])) as TgPrefs;
 
 /** What a buyer reads about a purchase on its way (the bot's «Покупки» and the widget's same screen). */
 export const PURCHASE_STATUS = {
@@ -35,6 +39,7 @@ export const PURCHASE_STATUS = {
 } as const;
 
 export const categoryOf = (type: string): TgCategory => {
+  if (type === 'telegram_linked') return 'security';
   if (type.startsWith('offer_')) return 'offers';
   if (type.startsWith('auction_')) return 'auctions';
   if (/^(request_|deal_|dispute_|review_)/.test(type)) return 'deals';

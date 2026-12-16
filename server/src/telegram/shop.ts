@@ -23,7 +23,7 @@ import { nextBumpAt } from '../stats/stats.js';
 import { type InlineButton, type Keyboard, tg, TelegramError } from './bot-api.js';
 import { signed } from './callbacks.js';
 import { linkButton, linkedAccounts, notificationKeyboard, TelegramNotifier, UNLINK } from './notifier.js';
-import { notificationMessage, PURCHASE_STATUS, TG_CATEGORIES, type TgCategory, tgPrefsOf } from './texts.js';
+import { alwaysOn, notificationMessage, PURCHASE_STATUS, TG_CATEGORIES, type TgCategory, tgPrefsOf } from './texts.js';
 
 export type Account = Awaited<ReturnType<typeof linkedAccounts>>[number];
 
@@ -78,6 +78,7 @@ export const CATEGORY_LABELS: Record<TgCategory, string> = {
   digest: 'Вечерняя сводка за день',
   favorites: 'Избранное и подписки',
   account: 'Модерация и аккаунт',
+  security: '🔐 Безопасность — всегда включено',
 };
 
 /** A short fingerprint of a size for a button (sizes may be Cyrillic: bytes, not characters, are limited). */
@@ -630,9 +631,9 @@ export class TelegramShopService {
     const u = await this.prisma.user.findUniqueOrThrow({ where: { id: acc.id }, select: { tgPrefs: true } });
     const prefs = tgPrefsOf(u.tgPrefs);
     return this.show(ctx, {
-      html: `${note ? `${note}\n\n` : ''}🔔 <b>Что присылать</b> · @${h(acc.username)}\n\nНажмите, чтобы включить или выключить.`,
+      html: `${note ? `${note}\n\n` : ''}🔔 <b>Что присылать</b> · @${h(acc.username)}\n\nНажмите, чтобы включить или выключить.\n\n${CATEGORY_LABELS.security}`,
       keyboard: this.rows(
-        ...TG_CATEGORIES.map((c, i) => [this.btn(ctx, `${prefs[c] ? '✅' : '⬜️'} ${CATEGORY_LABELS[c]}`, `N:${acc.id}:${i}`)]),
+        ...TG_CATEGORIES.map((c, i) => (alwaysOn(c) ? [] : [this.btn(ctx, `${prefs[c] ? '✅' : '⬜️'} ${CATEGORY_LABELS[c]}`, `N:${acc.id}:${i}`)])).filter((r) => r.length > 0),
         [this.btn(ctx, '🔌 Отключить этот магазин от Telegram', `k:${acc.id}`)],
         [this.btn(ctx, '← Меню', `m:${acc.id}`)],
       ),
@@ -643,6 +644,7 @@ export class TelegramShopService {
     const acc = this.account(ctx, accId);
     const c = TG_CATEGORIES[i];
     if (!acc || !c) return this.accounts(ctx);
+    if (alwaysOn(c)) return this.prefs(ctx, acc.id);
     const u = await this.prisma.user.findUniqueOrThrow({ where: { id: acc.id }, select: { tgPrefs: true } });
     const prefs = tgPrefsOf(u.tgPrefs);
     await this.prisma.user.update({ where: { id: acc.id }, data: { tgPrefs: { ...prefs, [c]: !prefs[c] } } });

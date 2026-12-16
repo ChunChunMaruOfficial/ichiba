@@ -23,8 +23,10 @@ test('groups and preferences: everything on until switched off', () => {
   assert.equal(categoryOf('auction_bid'), 'auctions');
   assert.equal(categoryOf('price_drop'), 'favorites');
   assert.equal(categoryOf('brand_approved'), 'account');
-  assert.deepEqual(tgPrefsOf(null), { deals: true, offers: true, auctions: true, chat: true, interest: true, digest: true, favorites: true, account: true });
+  assert.deepEqual(tgPrefsOf(null), { deals: true, offers: true, auctions: true, chat: true, interest: true, digest: true, favorites: true, account: true, security: true });
   assert.equal(tgPrefsOf({ chat: false }).chat, false);
+  assert.equal(categoryOf('telegram_linked'), 'security');
+  assert.equal(tgPrefsOf({ security: false }).security, true, 'security cannot be switched off');
 });
 
 test('links match the site', () => {
@@ -45,4 +47,17 @@ test('buttons: answer a request or an offer in Telegram, open the rest on the si
   // Telegram refuses non-https link buttons (localhost): none are sent then.
   process.env.APP_URL = 'http://localhost:3000';
   assert.deepEqual(notificationKeyboard('price_drop', { listingId: 'L' }), []);
+});
+
+test('security notifications always reach a linked chat, even with every switch off', async () => {
+  const { TelegramNotifier } = await import('../../src/telegram/notifier.js');
+  const prisma = {
+    user: {
+      findUnique: async () => ({ username: 'shop', tgChatId: '700001', tgPrefs: { account: false, security: false, deals: false }, deletedAt: null, blockedAt: null, sessionVersion: 1, tgSessionVersion: 1 }),
+      count: async () => 1,
+    },
+  };
+  const notifier = new TelegramNotifier(prisma as never, { client: null } as never);
+  assert.equal((await notifier.target('u1', 'security'))?.chatId, '700001');
+  assert.equal(await notifier.target('u1', 'account'), null, 'other groups still follow their switch');
 });
