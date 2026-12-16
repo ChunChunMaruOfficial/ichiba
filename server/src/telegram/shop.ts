@@ -19,6 +19,7 @@ import { ListingsService } from '../listings/listings.service.js';
 import { esc as h } from '../mail/templates.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { RequestsService } from '../requests/requests.service.js';
+import type { ChatService } from '../chat/chat.js';
 import { RedisService } from '../redis/redis.js';
 import { nextBumpAt } from '../stats/stats.js';
 import { type InlineButton, type Keyboard, tg, TelegramError } from './bot-api.js';
@@ -44,7 +45,7 @@ interface Screen {
 }
 
 /** What the bot waits for the seller to type, and for which item or account. */
-type Awaiting = { k: 'price'; lid: string } | { k: 'search'; acc: string } | { k: 'tracking'; rid: string };
+type Awaiting = { k: 'price'; lid: string } | { k: 'search'; acc: string } | { k: 'tracking'; rid: string } | { k: 'chat'; tid: string };
 
 const PAGE = 8;
 const AWAIT_TTL_S = 300;
@@ -121,6 +122,7 @@ export class TelegramShopService {
     private readonly listings: ListingsService,
     private readonly notifier: TelegramNotifier,
     @Optional() private readonly requests?: RequestsService,
+    @Optional() private readonly chat?: ChatService,
   ) {}
 
   // ---------- plumbing ----------
@@ -202,6 +204,7 @@ export class TelegramShopService {
     if (o?.k === 'price' && typeof o.lid === 'string' && id.test(o.lid)) return { k: 'price', lid: o.lid };
     if (o?.k === 'search' && typeof o.acc === 'string' && id.test(o.acc)) return { k: 'search', acc: o.acc };
     if (o?.k === 'tracking' && typeof o.rid === 'string' && id.test(o.rid)) return { k: 'tracking', rid: o.rid };
+    if (o?.k === 'chat' && typeof o.tid === 'string' && id.test(o.tid)) return { k: 'chat', tid: o.tid };
     return null;
   }
 
@@ -816,10 +819,57 @@ export class TelegramShopService {
     });
   }
 
-  /** A typed message while the bot waits for something (a price, a search, a tracking number). False: nothing was awaited. */
+  /** «Ответить здесь» under a chat notification: waits for the reply text and sends it through the chat service. */
+  async askChatReply(ctx: Ctx, threadId: string) {
+    const t = await this.prisma.thread.findUnique({ where: { id: threadId }, select: { buyerId: true, sellerId: true, listing: { select: { title: true } } } });
+    if (!t || !ctx.accounts.some((a) => a.id === t.buyerId || a.id === t.sellerId)) return this.gone(ctx);
+    await this.setSlot(ctx.chatId, { k: 'chat', tid: threadId });
+    await tg('sendMessage', {
+      chat_id: ctx.chatId,
+      text: `💬 Ответ в чат по ${title(t.listing.title)}.\n\nПришлите текст сообщения — он уйдёт собеседнику в чат на ichiba.\n<i>Отмена: /cancel</i>`,
+      parse_mode: 'HTML',
+      reply_markup: { force_reply: true, input_field_placeholder: 'Сообщение' },
+    });
+  }
+
+  /** A typed message while the bot waits for something (a price, a search, a tracking number, a chat reply). False: nothing was awaited. */
   async typed(ctx: Ctx, text: string): Promise<boolean> {
     const slot = await this.takeSlot(ctx.chatId);
     if (!slot) return false;
+    if (slot.k === 'chat') {
+      const body = text.trim();
+      const askAgain = (why: string) =>
+        tg('sendMessage', { chat_id: ctx.chatId, text: `${why} Пришлите текст ещё раз. Отмена: /cancel`, parse_mode: 'HTML', reply_markup: { force_reply: true } });
+      if (!body) {
+        await this.setSlot(ctx.chatId, slot);
+        await askAgain('Сообщение пустое.');
+        return true;
+      }
+      if (body.length > 2000) {
+        await this.setSlot(ctx.chatId, slot);
+        await askAgain('Слишком длинное сообщение — не больше 2000 символов.');
+        return true;
+      }
+      const t = await this.prisma.thread.findUnique({ where: { id: slot.tid }, select: { buyerId: true, sellerId: true } });
+      const acc = t && ctx.accounts.find((a) => a.id === t.buyerId || a.id === t.sellerId);
+      const siteRow = linkButton('Открыть чат на сайте', `/messages/${slot.tid}`);
+      const site: Keyboard = siteRow.length ? [siteRow] : [];
+      if (!t || !acc) {
+        await this.notifier.send(String(ctx.chatId), '⚠️ Диалог не найден или недоступен для этого аккаунта.', site);
+        return true;
+      }
+      try {
+        if (!this.chat) throw new Error('chat service is unavailable');
+        await this.chat.send(acc.id, slot.tid, { body, photoIds: [], videoIds: [] });
+        await this.notifier.send(String(ctx.chatId), '✅ Отправлено');
+      } catch (e) {
+        const why = refusal(e);
+        if (!why) throw e;
+        this.logger.warn(`chat reply ${slot.tid}: ${(e as Error).message}`);
+        await this.notifier.send(String(ctx.chatId), `⚠️ ${h(why)}`, site);
+      }
+      return true;
+    }
     if (slot.k === 'tracking') {
       const track = text.trim().slice(0, 64);
       if (track.length < 3) {

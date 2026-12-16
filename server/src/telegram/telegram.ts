@@ -470,6 +470,11 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
     const ctx: Ctx = { chatId, messageId: q.message.message_id, hasPhoto: !!q.message.photo?.length, accounts };
     try {
       if (data.startsWith('stop:')) return void (await this.onStop(ctx, data, answer));
+      const chatReply = /^cr:([0-9a-f-]{36})$/.exec(data);
+      if (chatReply) {
+        await answer();
+        return this.shop.askChatReply(ctx, chatReply[1]);
+      }
       const deal = DEAL.exec(data);
       const card = /^W(?::([0-9a-f-]{36}))?$/.exec(data);
       // «Подбор»: the buttons under the swipe photo.

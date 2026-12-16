@@ -4,7 +4,7 @@ import { appUrl } from '../mail/templates.js';
 import { photoUrls } from '../media/media.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RedisService } from '../redis/redis.js';
-import { botEnabled, chatGone, type Keyboard, tg, TelegramError } from './bot-api.js';
+import { botEnabled, chatGone, type InlineButton, type Keyboard, tg, TelegramError } from './bot-api.js';
 import { signed } from './callbacks.js';
 import { buyerPayloadFor } from './buyer-info.js';
 import { categoryOf, chatMessage, notificationMessage, notificationPath, openLabel, type TgCategory, tgPrefsOf } from './texts.js';
@@ -113,7 +113,8 @@ export class TelegramNotifier {
     const to = await this.target(userId, 'chat');
     if (!to || !(await this.once(`chat:${userId}:${m.threadId}`, CHAT_COOLDOWN_S))) return;
     const reply = linkButton('Ответить', `/messages/${m.threadId}`);
-    await this.send(to.chatId, chatMessage(m.from, m.title, m.preview) + to.footer, reply.length ? [reply] : []);
+    const here: InlineButton = { text: 'Ответить здесь', callback_data: signed(to.chatId, `cr:${m.threadId}`) };
+    await this.send(to.chatId, chatMessage(m.from, m.title, m.preview) + to.footer, [[here], ...(reply.length ? [reply] : [])]);
   }
 
   /** A message of a group the user may switch off (interest, digest), with the account footer and its own buttons. */

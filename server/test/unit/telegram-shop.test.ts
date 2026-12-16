@@ -584,3 +584,47 @@ test('the bot routes handover and tracking buttons and refuses with «⚠️ …
   assert.ok(calls.some((c) => c.method === 'answerCallbackQuery' && /⚠️ Сделка уже завершена/.test(String(c.body.text))));
   delete (globalThis as unknown as { fail?: boolean }).fail;
 });
+
+test('a chat notification has «Ответить здесь»; the bot sends the typed reply and explains refusals', async () => {
+  const THREAD = '34343434-3434-4343-8343-343434343434';
+  const sent: Array<{ user: string; body: string }> = [];
+  const refused: string[] = [];
+  const { TelegramNotifier } = await import('../../src/telegram/notifier.js');
+  const prisma = {
+    user: {
+      findUnique: async () => ({ username: 'shop', tgChatId: String(CHAT), tgPrefs: null, deletedAt: null, blockedAt: null, sessionVersion: 1, tgSessionVersion: 1 }),
+      count: async () => 1,
+      findMany: async () => [{ id: A, username: 'usell', tgPrefs: null, sessionVersion: 1, tgSessionVersion: 1 }],
+    },
+    thread: { findUnique: async () => ({ buyerId: B, sellerId: A, listing: { title: 'Плащ' } }) },
+  };
+  const notifier = new TelegramNotifier(prisma as never, { client: null } as never);
+  calls = [];
+  await notifier.chat(B, { threadId: THREAD, from: 'uaa', title: 'Плащ', preview: 'Ещё в продаже?' });
+  const kb = buttons().map((b) => ({ text: (b as { text?: string }).text, data: verified(CHAT, b.callback_data) }));
+  assert.ok(kb.some((b) => b.text === 'Ответить здесь' && b.data === `cr:${THREAD}`), 'the reply-here button is signed for this chat');
+  assert.ok(!calls.some((c) => /Ответить здесь/.test(String(c.body.text))), 'the message text is unchanged');
+
+  const chat = {
+    send: async (userId: string, id: string, input: { body: string }) => {
+      if (input.body === 'closed') throw new HttpException({ message: 'Диалог закрыт' }, 409);
+      sent.push({ user: userId, body: `${id} ${input.body}` });
+    },
+  };
+  const shop = new TelegramShopService(prisma as never, { client: null } as never, {} as never, notifier as never, undefined, chat as never);
+  const ctx = ctxOf([A]);
+  calls = [];
+  await shop.askChatReply(ctx, THREAD);
+  assert.equal((calls.at(-1)?.body.reply_markup as { force_reply?: boolean }).force_reply, true);
+  assert.equal(await shop.typed(ctx, 'Да, в продаже'), true);
+  assert.deepEqual(sent, [{ user: A, body: `${THREAD} Да, в продаже` }]);
+  assert.match(sentText(), /✅ Отправлено/);
+
+  await shop.askChatReply(ctx, THREAD);
+  calls = [];
+  await shop.typed(ctx, 'closed');
+  assert.match(sentText(), /⚠️ Диалог закрыт/);
+  assert.ok(buttons().some((b) => (b as { text?: string }).text === 'Открыть чат на сайте'), 'a link to the chat on the site');
+  refused.push('ok');
+  assert.equal(refused.length, 1);
+});
