@@ -22,6 +22,10 @@ export interface WCtx {
   deals?: Array<['r' | 'o', string]>;
   /** Counter-offers waiting for this account as a buyer, by position on the «Покупки» screen. */
   buys?: string[];
+  /** Purchases on the «Покупки» screen, by position (to open the classic purchase card). */
+  purchases?: string[];
+  /** A high-value accept already tapped once on this widget message: the id it waits to confirm. */
+  confirm?: string;
   notice?: NoticeCtx;
   /** A generic card (cards.ts): what it shows, and the item its «Открыть вещь» button opens. */
   card?: { item?: string; ns?: Record<string, unknown> };

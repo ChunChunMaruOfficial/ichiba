@@ -24,6 +24,7 @@ import { tg } from './bot-api.js';
 import { linkedAccounts } from './notifier.js';
 import { refusal, TelegramShopService } from './shop.js';
 import { alwaysOn, PURCHASE_STATUS, TG_CATEGORIES, tgPrefsOf } from './texts.js';
+import { offerNeedsConfirm, requestNeedsConfirm } from './deal-confirm.js';
 import { MENU_HTML } from './widget-html.js';
 import { toView } from './widget-view.js';
 import { UNLINK } from './notifier.js';
@@ -78,9 +79,9 @@ export interface Command {
 export function parseCommand(data: string | undefined): Command | null {
   const d = data ?? '';
   let m: RegExpExecArray | null;
-  if (/^([hdtnxbEHUSBOKAV]|na|nx)$/.test(d)) return { op: d, f: '', n: 0 };
+  if (/^([hdtnxbEHUSBOKAVQ]|na|nx)$/.test(d)) return { op: d, f: '', n: 0 };
   if ((m = /^l:([ahds]):(\d{1,4})$/.exec(d))) return { op: 'l', f: m[1], n: Number(m[2]) };
-  if ((m = /^(o|Z|da|dx|nt|xa|ba|bx):(\d{1,2})$/.exec(d))) return { op: m[1], f: '', n: Number(m[2]) };
+  if ((m = /^(o|Z|da|dx|nt|xa|ba|bx|po):(\d{1,2})$/.exec(d))) return { op: m[1], f: '', n: Number(m[2]) };
   if ((m = /^P:(\d{1,6})$/.exec(d))) return { op: 'P', f: '', n: Number(m[1]) };
   return null;
 }
@@ -231,6 +232,11 @@ export class TelegramWidgetService {
       await this.swipe?.open(chatId, acc);
       return { ...(await this.home(accounts, ctx)), t: 'Подбор открыт ниже' };
     }
+    if (c.op === 'Q') {
+      // Search needs typed text: the classic prompt (force_reply) takes it and shows the results.
+      await this.shop?.askSearch?.({ chatId, accounts }, acc);
+      return { ...(await this.home(accounts, ctx)), t: 'Поиск открыт ниже' };
+    }
     if (c.op === 'K') {
       // «Отключить Telegram от магазина» (confirmed in the widget): this chat only.
       await this.prisma.user.updateMany({ where: { id: acc, tgChatId: String(chatId) }, data: UNLINK });
@@ -259,14 +265,34 @@ export class TelegramWidgetService {
         const [kind, id] = deal;
         const row = kind === 'r' ? await this.prisma.buyRequest.findUnique({ where: { id }, select: { sellerId: true } }) : await this.prisma.offer.findUnique({ where: { id }, select: { sellerId: true } });
         if (!row || row.sellerId !== acc) return this.deals(accounts, ctx);
+        if (c.op === 'da') {
+          const big =
+            kind === 'r'
+              ? await this.prisma.buyRequest
+                  .findUnique({ where: { id }, select: { priceTotal: true, items: { select: { listing: { select: { price: true } } } } } })
+                  .then((r) => !!r && Array.isArray(r.items) && requestNeedsConfirm(r.priceTotal, r.items.map((i) => i.listing.price)))
+              : await this.prisma.offer.findUnique({ where: { id }, select: { amount: true, listing: { select: { price: true } } } }).then((o) => !!o?.listing && offerNeedsConfirm(o.amount, o.listing.price));
+          if (big && ctx.confirm !== id) {
+            ctx.confirm = id;
+            return { ...(await this.deals(accounts, ctx)), t: 'Нажмите ещё раз, чтобы подтвердить принятие' };
+          }
+        }
+        ctx.confirm = undefined;
         if (c.op === 'da') await (kind === 'r' ? this.requests.accept(acc, id) : this.offers.accept(acc, id));
         else await (kind === 'r' ? this.requests.decline(acc, id, null) : this.offers.decline(acc, id));
         audit(c.op === 'da' ? 'accepted' : 'declined', id);
+        if (c.op === 'da' && kind === 'r') await this.shop?.sellerRequestCard?.({ chatId, accounts }, id);
         const next = await this.deals(accounts, ctx);
-        return { ...next, t: c.op === 'da' ? '✅ Принято — договоритесь о передаче в «Сделках» на сайте' : '✖️ Отклонено' };
+        return { ...next, t: c.op === 'da' ? '✅ Принято — договоритесь о передаче ниже' : '✖️ Отклонено' };
       }
       case 'b':
         return this.buys(accounts, ctx);
+      case 'po': {
+        const id = ctx.purchases?.[c.n];
+        if (!id) return this.buys(accounts, ctx);
+        await this.shop?.purchase?.({ chatId, accounts }, id);
+        return { ...(await this.buys(accounts, ctx)), t: 'Карточка покупки открыта ниже' };
+      }
       case 'ba':
       case 'bx': {
         // A counter-offer from a seller to this account as a buyer.
@@ -561,17 +587,17 @@ export class TelegramWidgetService {
         where: { buyerId: acc, status: { in: Object.keys(PURCHASE_STATUS) as Array<keyof typeof PURCHASE_STATUS> } },
         orderBy: { updatedAt: 'desc' },
         take: 4,
-        select: { status: true, priceTotal: true, items: { select: { listing: { select: { title: true } } }, take: 1 } },
+        select: { id: true, status: true, priceTotal: true, items: { select: { listing: { select: { title: true } } }, take: 1 } },
       }),
     ]);
     const [nc, np] = await Promise.all([
       this.prisma.offer.count({ where: { buyerId: acc, status: 'PENDING', from: 'SELLER' } }),
       this.prisma.buyRequest.count({ where: { buyerId: acc, status: { in: Object.keys(PURCHASE_STATUS) as Array<keyof typeof PURCHASE_STATUS> } } }),
     ]);
-    Object.assign(ctx, { buys: counters.map((o) => o.id), item: undefined });
+    Object.assign(ctx, { buys: counters.map((o) => o.id), purchases: purchases.map((r) => r.id), item: undefined });
     const rows = [
         ...counters.map((o, k) => ['c', short(o.listing.title, 40), o.amount, 'Продавец предлагает свою цену', k]),
-        ...purchases.map((r) => ['p', short(r.items[0]?.listing.title ?? '', 40), r.priceTotal, PURCHASE_STATUS[r.status as keyof typeof PURCHASE_STATUS] ?? '', 0]),
+        ...purchases.map((r, k) => ['p', short(r.items[0]?.listing.title ?? '', 40), r.priceTotal, PURCHASE_STATUS[r.status as keyof typeof PURCHASE_STATUS] ?? '', k]),
     ].slice(0, WIDGET_ROWS);
     // Counter-offers first (they wait for an answer), three rows at most: one screen, one height.
     return { s: 'b', u: this.username(accounts, ctx), m: Math.max(0, nc + np - rows.length), i: rows };
@@ -591,27 +617,49 @@ export class TelegramWidgetService {
           ? await this.prisma.buyRequest.findUnique({ where: { id: notice.id }, select: { sellerId: true } }).then((r) => (r ? [r.sellerId] : []))
           : await this.prisma.offer.findUnique({ where: { id: notice.id }, select: { sellerId: true, buyerId: true } }).then((o) => (o ? [o.sellerId, o.buyerId] : []));
       const actor = accounts.find((a) => parties.includes(a.id));
-      if (!actor) shown.d = '⚠️ Этот Telegram не подключён к аккаунту, которому адресовано предложение';
-      else {
-        try {
-          if (c.op === 'na') {
-            const requestId = notice.k === 'r' ? (await this.requests.accept(actor.id, notice.id), notice.id) : (await this.offers.accept(actor.id, notice.id)).requestId;
-            shown.d = notice.k === 'r' ? '✅ Принято — договоритесь с покупателем о передаче' : '✅ Принято — сделка открыта';
-            if (requestId) shown.u = siteLink(`/deals/${requestId}`) ?? shown.u;
-          } else {
-            if (notice.k === 'r') await this.requests.decline(actor.id, notice.id, null);
-            else await this.offers.decline(actor.id, notice.id);
-            shown.d = '✖️ Отклонено';
+            if (!actor) {
+        shown.d = '⚠️ Этот Telegram не подключён к аккаунту, которому адресовано предложение';
+        shown.a = 0;
+      } else {
+        // A high-value accept asks once more on the same card, like the classic buttons.
+        const confirmKey = `na:${notice.id}`;
+        const big =
+          c.op === 'na' &&
+          (notice.k === 'r'
+            ? await this.prisma.buyRequest
+                .findUnique({ where: { id: notice.id }, select: { priceTotal: true, items: { select: { listing: { select: { price: true } } } } } })
+                .then((r) => !!r && Array.isArray(r.items) && requestNeedsConfirm(r.priceTotal, r.items.map((i) => i.listing.price)))
+            : await this.prisma.offer.findUnique({ where: { id: notice.id }, select: { amount: true, listing: { select: { price: true } } } }).then((o) => !!o?.listing && offerNeedsConfirm(o.amount, o.listing.price)));
+        if (big && ctx.confirm !== confirmKey) {
+          ctx.confirm = confirmKey;
+          shown.x = [...(Array.isArray(shown.x) ? (shown.x as string[]) : []), 'Нажмите «Принять» ещё раз, чтобы подтвердить'];
+          ctx.notice = { ...notice, ns: shown };
+          await this.save(chatId, messageId, ctx);
+        } else {
+          ctx.confirm = undefined;
+          try {
+            if (c.op === 'na') {
+              const requestId = notice.k === 'r' ? (await this.requests.accept(actor.id, notice.id), notice.id) : (await this.offers.accept(actor.id, notice.id)).requestId;
+              shown.d = notice.k === 'r' ? '✅ Принято — договоритесь с покупателем о передаче' : '✅ Принято — сделка открыта';
+              if (requestId) shown.u = siteLink(`/deals/${requestId}`) ?? shown.u;
+              if (notice.k === 'r') await this.shop?.sellerRequestCard?.({ chatId, accounts }, notice.id);
+            } else {
+              if (notice.k === 'r') await this.requests.decline(actor.id, notice.id, null);
+              else await this.offers.decline(actor.id, notice.id);
+              shown.d = '✖️ Отклонено';
+            }
+            this.logger.log(`chat ${chatId} account ${actor.id}: ${c.op === 'na' ? 'accepted' : 'declined'} ${notice.k} ${notice.id} (card)`);
+          } catch (e) {
+            const why = refusal(e);
+            if (why == null) throw e;
+            // Already answered on the site, expired, not this side's turn: the card says so and stops asking.
+            shown.d = `⚠️ ${why}`;
           }
-          this.logger.log(`chat ${chatId} account ${actor.id}: ${c.op === 'na' ? 'accepted' : 'declined'} ${notice.k} ${notice.id} (card)`);
-        } catch (e) {
-          const why = refusal(e);
-          if (why == null) throw e;
-          // Already answered on the site, expired, not this side's turn: the card says so and stops asking.
-          shown.d = `⚠️ ${why}`;
+          shown.a = 0;
+          ctx.notice = { ...notice, ns: shown };
+          await this.save(chatId, messageId, ctx);
         }
       }
-      shown.a = 0;
       ctx.notice = { ...notice, ns: shown };
       await this.save(chatId, messageId, ctx);
     }

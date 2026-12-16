@@ -776,7 +776,7 @@ export class TelegramShopService {
     });
   }
 
-  private async askSearch(ctx: Ctx, accId: string) {
+  async askSearch(ctx: Ctx, accId: string) {
     const acc = this.account(ctx, accId);
     if (!acc) return this.accounts(ctx);
     await this.setSlot(ctx.chatId, { k: 'search', acc: acc.id });

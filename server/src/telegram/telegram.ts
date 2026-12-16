@@ -25,6 +25,7 @@ import { TelegramSwipeService } from './swipe.js';
 import { TelegramWidgetService } from './widget.js';
 import { notificationMessage, TG_CATEGORIES, tgPrefsOf } from './texts.js';
 import { buyerPayloadFor } from './buyer-info.js';
+import { offerNeedsConfirm, requestNeedsConfirm } from './deal-confirm.js';
 
 /** A «Подключить» link works this long; the settings page asks for a fresh one after that. */
 const LINK_TTL_MS = 15 * 60_000;
@@ -34,8 +35,6 @@ const RATE_PER_MIN = 40;
 const LEGACY = /^(rq|of):([adDb]):([0-9a-f-]{36})$/;
 /** Parses signed deal callbacks: the old steps plus `A` (confirm a high-value accept). */
 const DEAL = /^(rq|of):([adDbAhHct]):([0-9a-f-]{36})$/;
-/** Accepting needs one more tap from this amount up, or when the sum is below the listing price. */
-const CONFIRM_ACCEPT_FROM = 50;
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
 /**
@@ -604,11 +603,11 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
             where: { id },
             select: { priceTotal: true, buyer: { select: { username: true } }, items: { select: { listing: { select: { title: true, price: true } } } } },
           });
-          if (r && (r.priceTotal >= CONFIRM_ACCEPT_FROM || r.priceTotal < r.items.reduce((s, i) => s + (i.listing.price ?? 0), 0))) {
+          if (r && requestNeedsConfirm(r.priceTotal, r.items.map((i) => i.listing.price))) {
             const more = r.items.length > 1 ? ` и ещё ${r.items.length - 1}` : '';
             question = `Принять запрос @${h(r.buyer.username)} на «${h(r.items[0]?.listing.title ?? '')}${more}» за ${r.priceTotal.toLocaleString('ru-RU')} BYN?`;
           }
-        } else if (offerRow && (offerRow.amount >= CONFIRM_ACCEPT_FROM || offerRow.amount < (offerRow.listing.price ?? 0))) {
+        } else if (offerRow && offerNeedsConfirm(offerRow.amount, offerRow.listing.price)) {
           const nick = offerRow.from === 'SELLER' ? offerRow.seller.username : offerRow.buyer.username;
           question = `Принять предложение @${h(nick)} на «${h(offerRow.listing.title)}» за ${offerRow.amount.toLocaleString('ru-RU')} BYN?`;
         }

@@ -59,6 +59,7 @@ function home(d: Data): Block[] {
   if (n.some((x) => x > 0)) B.push(['g', [[n[0], 'В продаже', 'l:a:0'], [n[1], 'Сняты', 'l:h:0'], [n[2], 'Черновики', 'l:d:0'], [n[3], 'Проданы', 'l:s:0']]]);
   const tiles: unknown[] = [
     ['box', 'Вещи', 'l:a:0'],
+    ['key', 'Найти вещь', 'Q'],
     ['bag', 'Сделки', 'd', num(d.w) || undefined],
     ['cart', 'Покупки', 'b'],
     ['chart', 'Статистика', 't'],
@@ -135,7 +136,7 @@ function buys(d: Data): Block[] {
   if (!rows.length) return [['e', 'cart', 'Активных покупок нет', 'Найдите вещь в подборе — листайте и лайкайте', '👗 Подбор вещей', 'V']];
   // A counter-offer from the seller is answered right in its row; the rest only say where they stand.
   const B: Block[] = rows.map(([kind, title, amount, text, k]) =>
-    kind === 'c' ? ['a', 'tag', `${byn(amount)} · ${title}`, text, `ba:${k}`, `bx:${k}`] : ['a', 'cart', `${byn(amount)} · ${title}`, text],
+    kind === 'c' ? ['a', 'tag', `${byn(amount)} · ${title}`, text, `ba:${k}`, `bx:${k}`] : ['r', `${byn(amount)} · ${title}`, `po:${k}`, 'cart', text],
   );
   if (num(d.m)) B.push(['p', `Ещё ${num(d.m)} — на сайте`]);
   return B;

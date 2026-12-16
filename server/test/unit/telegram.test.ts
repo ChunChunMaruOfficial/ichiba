@@ -99,3 +99,14 @@ test('notification categories are named for the seller', async () => {
   assert.equal(CATEGORY_LABELS.interest, 'Активность вокруг моих вещей');
   assert.equal(CATEGORY_LABELS.favorites, 'Новости по моим избранным');
 });
+
+test('the widget offers search and opens a purchase card, and the classic screen fallback stays', async () => {
+  const { parseCommand } = await import('../../src/telegram/widget.js');
+  const { toView } = await import('../../src/telegram/widget-view.js');
+  assert.deepEqual(parseCommand('Q'), { op: 'Q', f: '', n: 0 });
+  assert.deepEqual(parseCommand('po:2'), { op: 'po', f: '', n: 2 });
+  const home = toView({ s: 'h', u: 'shop', n: [0, 0, 0, 0], w: 0, k: 0 });
+  assert.match(JSON.stringify(home), /Найти вещь/);
+  const buys = toView({ s: 'b', u: 'shop', i: [['p', 'Кеды', 50, 'В пути', 1]] });
+  assert.match(JSON.stringify(buys), /"po:1"/);
+});
