@@ -695,3 +695,43 @@ test('a purchase card shows status, sum, tracking and chat link; «Получи�
   await shop.typed(ctx, 'закрыто');
   assert.match(sentText(), /⚠️ Спор уже нельзя открыть/);
 });
+
+test('search results page through pages keeping the query out of button data', async () => {
+  const skips: number[] = [];
+  const queries: string[] = [];
+  const prisma = {
+    listing: {
+      count: async () => 10,
+      findMany: async (q: { skip: number; where: { title?: { contains: string } } }) => {
+        skips.push(q.skip);
+        if (q.where.title) queries.push(q.where.title.contains);
+        return Array.from({ length: 2 }, (_, i) => ({ id: i === 0 ? A : B, title: `Плащ ${q.skip + i}`, price: 100, status: 'PUBLISHED' }));
+      },
+    },
+  };
+  const notifier = {
+    send: async (chatId: string, text: string, keyboard: unknown) =>
+      calls.push({ method: 'sendMessage', body: { chat_id: chatId, text, reply_markup: { inline_keyboard: keyboard } } }),
+    coverOf: async () => null,
+  };
+  const shop = new TelegramShopService(prisma as never, { client: null } as never, {} as never, notifier as never);
+  const ctx = ctxOf([A]);
+  await shop.askSearch(ctx, A);
+  calls = [];
+  assert.equal(await shop.typed(ctx, 'плащ'), true);
+  assert.deepEqual(skips, [0]);
+  assert.deepEqual(queries, ['плащ']);
+  assert.match(sentText(), /Нашлось: 10\. Страница 1 из 2/);
+  const next = buttons().find((b) => (b as { text?: string }).text === 'Дальше ›');
+  assert.ok(next, 'a next page button');
+  assert.equal(verified(CHAT, next!.callback_data), `ls:${A}:1`);
+  assert.ok(!String(next!.callback_data).includes('плащ'), 'the query stays out of callback data');
+
+  calls = [];
+  await shop.button(ctx, `ls:${A}:1`);
+  assert.deepEqual(skips, [0, 8]);
+  assert.deepEqual(queries, ['плащ', 'плащ']);
+  assert.match(sentText(), /Страница 2 из 2/);
+  const back = buttons().find((b) => (b as { text?: string }).text === '‹ Назад');
+  assert.equal(verified(CHAT, back!.callback_data), `ls:${A}:0`);
+});

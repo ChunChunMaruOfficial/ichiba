@@ -113,6 +113,8 @@ export class TelegramShopService {
   private readonly logger = new Logger('TelegramShop');
   /** Typed-input slots when Redis is not configured (one instance). */
   private readonly slots = new Map<number, { v: Awaiting; until: number }>();
+  /** The last search text per chat and account (10 minutes): keeps the query out of the 64-byte button data. */
+  private readonly searches = new Map<string, { q: string; until: number }>();
   /** Called when this bot starts waiting for typed text: the admin panel's pending question gives way (one input per chat). */
   onSlot?: (chatId: number) => Promise<unknown>;
 
@@ -214,6 +216,32 @@ export class TelegramShopService {
     return this.redis.client?.del(`ichiba:tg:await:${chatId}`).catch(() => undefined);
   }
 
+  private async rememberSearch(chatId: number, accId: string, q: string) {
+    if (this.redis.client) {
+      try {
+        await this.redis.client.set(`ichiba:tg:search:${chatId}:${accId}`, q, 'EX', 600);
+        return;
+      } catch {
+        // Redis down: in memory.
+      }
+    }
+    if (this.searches.size > 5000) this.searches.clear();
+    this.searches.set(`${chatId}:${accId}`, { q, until: Date.now() + 600_000 });
+  }
+
+  private async recallSearch(chatId: number, accId: string): Promise<string | null> {
+    if (this.redis.client) {
+      try {
+        const q = await this.redis.client.get(`ichiba:tg:search:${chatId}:${accId}`);
+        if (q) return q;
+      } catch {
+        // fall through to memory
+      }
+    }
+    const m = this.searches.get(`${chatId}:${accId}`);
+    return m && m.until > Date.now() ? m.q : null;
+  }
+
   private account(ctx: Ctx, id: string | undefined) {
     return id ? (ctx.accounts.find((a) => a.id === id) ?? null) : ctx.accounts.length === 1 ? ctx.accounts[0] : null;
   }
@@ -274,6 +302,7 @@ export class TelegramShopService {
   async list(ctx: Ctx, accId: string, f: Filter, page: number, query?: string): Promise<void> {
     const acc = this.account(ctx, accId);
     if (!acc) return this.accounts(ctx);
+    if (query) await this.rememberSearch(ctx.chatId, acc.id, query);
     const statuses: string[] = query ? ['PUBLISHED', 'RESERVED', 'HIDDEN', 'DRAFT', 'SOLD'] : [...FILTERS[f].statuses];
     const where = {
       sellerId: acc.id,
@@ -286,7 +315,7 @@ export class TelegramShopService {
     const items = await this.prisma.listing.findMany({
       where,
       orderBy: f === 's' && !query ? [{ soldAt: 'desc' }, { updatedAt: 'desc' }] : [{ updatedAt: 'desc' }],
-      skip: query ? 0 : p * PAGE,
+      skip: p * PAGE,
       take: PAGE,
       select: { id: true, title: true, price: true, status: true },
     });
@@ -295,7 +324,7 @@ export class TelegramShopService {
     const heading = query ? '🔎 Поиск по названию' : FILTERS[f].title;
     const summary = total
       ? query
-        ? `Нашлось: ${total}${total > PAGE ? ` (показаны первые ${PAGE})` : ''}`
+        ? `Нашлось: ${total}. Страница ${p + 1} из ${pages}.`
         : `Всего: ${total}. Нажмите на вещь, чтобы изменить её.`
       : query
         ? 'Ничего не нашлось.'
@@ -305,10 +334,10 @@ export class TelegramShopService {
       html: `${heading} · @${h(acc.username)}\n\n${summary}`,
       keyboard: this.rows(
         ...items.map((l) => [this.btn(ctx, `${mark(l.status)}${short(l.title, 32)} · ${byn(l.price)}`, `v:${l.id}`)]),
-        !query && pages > 1 && [
-          this.btn(ctx, p > 0 ? '‹ Назад' : '·', p > 0 ? `l:${acc.id}:${f}:${p - 1}` : 'x'),
+        pages > 1 && [
+          this.btn(ctx, p > 0 ? '‹ Назад' : '·', p > 0 ? (query ? `ls:${acc.id}:${p - 1}` : `l:${acc.id}:${f}:${p - 1}`) : 'x'),
           this.btn(ctx, `${p + 1} / ${pages}`, 'x'),
-          this.btn(ctx, p < pages - 1 ? 'Дальше ›' : '·', p < pages - 1 ? `l:${acc.id}:${f}:${p + 1}` : 'x'),
+          this.btn(ctx, p < pages - 1 ? 'Дальше ›' : '·', p < pages - 1 ? (query ? `ls:${acc.id}:${p + 1}` : `l:${acc.id}:${f}:${p + 1}`) : 'x'),
         ],
         [this.btn(ctx, '← Меню', `m:${acc.id}`)],
       ),
@@ -777,6 +806,11 @@ export class TelegramShopService {
     if (data === 'x') return true;
     if ((m = new RegExp(`^m:(${U})$`).exec(data))) return this.menu(ctx, m[1]).then(() => true);
     if ((m = new RegExp(`^l:(${U}):([ahds]):(\\d{1,4})$`).exec(data))) return this.list(ctx, m[1], m[2] as Filter, Number(m[3])).then(() => true);
+    if ((m = new RegExp(`^ls:(${U}):(\\d{1,4})$`).exec(data))) {
+      const acc = this.account(ctx, m[1]);
+      if (!acc) return this.accounts(ctx).then(() => true);
+      return this.recallSearch(ctx.chatId, acc.id).then((q) => (q ? this.list(ctx, acc.id, 'a', Number(m![2]), q) : this.askSearch(ctx, acc.id))).then(() => true);
+    }
     if ((m = new RegExp(`^([qtnfk]):(${U})$`).exec(data))) {
       const [, op, acc] = m;
       if (!this.account(ctx, acc)) return this.accounts(ctx).then(() => true);
