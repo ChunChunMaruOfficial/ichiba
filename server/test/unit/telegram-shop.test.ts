@@ -415,3 +415,84 @@ test('a request notification in Telegram carries the buyer line', async () => {
   await notifier.notification(B, 'request_new', { requestId: L, title: 'Плащ', price: 120, buyer: 'uaa' });
   assert.match(sentText(), /👤 Покупатель: завершённых сделок — 2 · рейтинг 5 \(отзывов: 4\)/);
 });
+
+test('accepting a request or an offer from 50 BYN (or below the listing price) asks once more', async () => {
+  const REQ = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  const OFF = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+  const calls: string[] = [];
+  let reqPrice = 100;
+  let reqListing = 120;
+  let offerAmount = 70;
+  let offerListing = 100;
+  const prisma = {
+    user: { findMany: async () => [{ id: A, username: 'usell', tgPrefs: null, sessionVersion: 1, tgSessionVersion: 1 }], findUnique: async () => null },
+    buyRequest: {
+      findUnique: async () => ({ sellerId: A, priceTotal: reqPrice, buyerId: B, buyer: { id: B, username: 'ubuyer' }, items: [{ listingId: L, listing: { title: 'Плащ', price: reqListing } }] }),
+      count: async () => 0,
+    },
+    offer: {
+      findUnique: async () => ({ sellerId: A, buyerId: B, listingId: L, from: 'BUYER', amount: offerAmount, listing: { title: 'Куртка', price: offerListing }, buyer: { username: 'ubuyer' }, seller: { username: 'usell' } }),
+    },
+    review: { aggregate: async () => ({ _avg: { rating: 5 }, _count: 2 }) },
+  };
+  const requests = { accept: async (_u: string, id: string) => void calls.push(`accept request ${id}`) };
+  const offers = { accept: async (_u: string, id: string) => (calls.push(`accept offer ${id}`), { requestId: 'deal-1' }) };
+  const bot = new TelegramBotService(prisma as never, {} as never, {} as never, requests as never, offers as never, {} as never, { client: null } as never, {} as never);
+  const tap = (update_id: number, data: string) =>
+    bot.handle({ update_id, callback_query: { id: `q${update_id}`, from: { id: CHAT }, data: signed(CHAT, data), message: { message_id: 9, chat: { id: CHAT, type: 'private' } } } });
+
+  calls.length = 0;
+  (globalThis as unknown as { fetch: typeof fetch }).fetch = (async (url: string, init: { body: string }) => {
+    const body = JSON.parse(init.body);
+    calls.push(`${String(url).split('/').pop()} ${body.text ?? body.caption ?? ''} ${JSON.stringify(body.reply_markup?.inline_keyboard ?? [])}`);
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { headers: { 'content-type': 'application/json' } });
+  }) as typeof fetch;
+  try {
+    await tap(1, `rq:a:${REQ}`);
+    assert.equal(calls.filter((c) => c.startsWith('accept')).length, 0, 'nothing accepted yet');
+    const edit = calls.find((c) => c.startsWith('editMessageText'))!;
+    assert.match(edit, /Принять запрос @ubuyer на «Плащ» за 100 BYN\?/);
+    assert.ok(edit.includes(`rq:A:${REQ}`), 'a confirm button');
+    assert.ok(edit.includes(`rq:b:${REQ}`), 'a back button');
+    calls.length = 0;
+    await tap(2, `rq:A:${REQ}`);
+    assert.deepEqual(calls.filter((c) => c.startsWith('accept')), [`accept request ${REQ}`]);
+    assert.ok(calls.some((c) => c.includes('Запрос принят')));
+
+    // «← Назад» restores the original request buttons.
+    calls.length = 0;
+    await tap(3, `rq:b:${REQ}`);
+    const back = calls.find((c) => c.startsWith('editMessageText'))!;
+    assert.ok(back.includes(`rq:a:${REQ}`) && back.includes(`rq:d:${REQ}`));
+    assert.match(back, /Хотят купить/);
+
+    // A small request at its listing price is accepted in one tap, as before.
+    reqPrice = 30;
+    reqListing = 30;
+    calls.length = 0;
+    await tap(4, `rq:a:${REQ}`);
+    assert.ok(calls.some((c) => c.startsWith('accept request')), 'small sum: one tap');
+    assert.ok(!calls.some((c) => c.startsWith('editMessageText')));
+
+    // Offer: 70 BYN from 100 → confirm; the yes accepts.
+    calls.length = 0;
+    await tap(5, `of:a:${OFF}`);
+    assert.equal(calls.filter((c) => c.startsWith('accept')).length, 0);
+    const offerEdit = calls.find((c) => c.startsWith('editMessageText'))!;
+    assert.match(offerEdit, /Принять предложение @ubuyer на «Куртка» за 70 BYN\?/);
+    assert.ok(offerEdit.includes(`of:A:${OFF}`));
+    calls.length = 0;
+    await tap(6, `of:A:${OFF}`);
+    assert.deepEqual(calls.filter((c) => c.startsWith('accept')), [`accept offer ${OFF}`]);
+
+    // Offer below its listing price even under 50 BYN → also asks.
+    offerAmount = 20;
+    offerListing = 30;
+    calls.length = 0;
+    await tap(7, `of:a:${OFF}`);
+    assert.ok(calls.some((c) => c.startsWith('editMessageText') && c.includes('20 BYN')));
+    assert.equal(calls.filter((c) => c.startsWith('accept')).length, 0);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

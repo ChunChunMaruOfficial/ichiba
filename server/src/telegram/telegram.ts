@@ -23,7 +23,8 @@ import { applyAvatar, applyProfile } from './profile.js';
 import { type Ctx, TelegramShopService } from './shop.js';
 import { TelegramSwipeService } from './swipe.js';
 import { TelegramWidgetService } from './widget.js';
-import { TG_CATEGORIES, tgPrefsOf } from './texts.js';
+import { notificationMessage, TG_CATEGORIES, tgPrefsOf } from './texts.js';
+import { buyerPayloadFor } from './buyer-info.js';
 
 /** A «Подключить» link works this long; the settings page asks for a fresh one after that. */
 const LINK_TTL_MS = 15 * 60_000;
@@ -31,6 +32,10 @@ const LINK_TTL_MS = 15 * 60_000;
 const RATE_PER_MIN = 40;
 /** Buttons sent before they were signed: only these two shapes are still taken unsigned (and authorised as before). */
 const LEGACY = /^(rq|of):([adDb]):([0-9a-f-]{36})$/;
+/** Parses signed deal callbacks: the old steps plus `A` (confirm a high-value accept). */
+const DEAL = /^(rq|of):([adDbA]):([0-9a-f-]{36})$/;
+/** Accepting needs one more tap from this amount up, or when the sum is below the listing price. */
+const CONFIRM_ACCEPT_FROM = 50;
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
 /**
@@ -465,7 +470,7 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
     const ctx: Ctx = { chatId, messageId: q.message.message_id, hasPhoto: !!q.message.photo?.length, accounts };
     try {
       if (data.startsWith('stop:')) return void (await this.onStop(ctx, data, answer));
-      const deal = LEGACY.exec(data);
+      const deal = DEAL.exec(data);
       const card = /^W(?::([0-9a-f-]{36}))?$/.exec(data);
       // «Подбор»: the buttons under the swipe photo.
       if (data.startsWith('swipe:') && this.swipe && accounts.some(a => a.id === data.slice(6))) {
@@ -507,7 +512,10 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
       tg('editMessageReplyMarkup', { chat_id: ctx.chatId, message_id: ctx.messageId, reply_markup: { inline_keyboard: keyboard } }).catch(() => undefined);
     const offerRow =
       kind === 'of'
-        ? await this.prisma.offer.findUnique({ where: { id }, select: { sellerId: true, buyerId: true, listingId: true, from: true } })
+        ? await this.prisma.offer.findUnique({
+            where: { id },
+            select: { sellerId: true, buyerId: true, listingId: true, from: true, amount: true, listing: { select: { title: true, price: true } }, buyer: { select: { username: true } }, seller: { select: { username: true } } },
+          })
         : null;
     const target =
       kind === 'rq'
@@ -527,15 +535,72 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
       await setKeyboard([[{ text: `Да, отклонить ${what}`, style: 'danger', callback_data: sign(`${kind}:D:${id}`) }], [{ text: '← Назад', callback_data: sign(`${kind}:b:${id}`) }]]);
       return answer();
     }
+    const editCard = async (text: string, keyboard: Keyboard) => {
+      const markup = { inline_keyboard: keyboard };
+      try {
+        await tg('editMessageText', { chat_id: ctx.chatId, message_id: ctx.messageId, text, parse_mode: 'HTML', link_preview_options: { is_disabled: true }, reply_markup: markup });
+      } catch {
+        await tg('editMessageCaption', { chat_id: ctx.chatId, message_id: ctx.messageId, caption: text, parse_mode: 'HTML', reply_markup: markup }).catch(() => undefined);
+      }
+    };
     if (step === 'b') {
-      await setKeyboard(original);
+      let text: string | null = null;
+      if (kind === 'rq') {
+        const r = await this.prisma.buyRequest.findUnique({
+          where: { id },
+          select: { sellerId: true, priceTotal: true, buyer: { select: { id: true, username: true } }, items: { select: { listingId: true, listing: { select: { title: true } } } } },
+        });
+        if (r && target?.ids.includes(r.sellerId)) {
+          const more = r.items.length > 1 ? ` и ещё ${r.items.length - 1}` : '';
+          text = notificationMessage('request_new', {
+            requestId: id,
+            title: `${r.items[0]?.listing.title ?? ''}${more}`,
+            price: r.priceTotal,
+            buyer: r.buyer.username,
+            ...(await buyerPayloadFor(this.prisma, r.buyer.id)),
+          });
+        }
+      } else if (offerRow) {
+        const p =
+          offerRow.from === 'SELLER'
+            ? { offerId: id, listingId: target!.listingId, title: offerRow.listing.title, amount: offerRow.amount, by: offerRow.seller.username }
+            : { offerId: id, listingId: target!.listingId, title: offerRow.listing.title, amount: offerRow.amount, price: offerRow.listing.price, buyer: offerRow.buyer.username };
+        text = notificationMessage(offerRow.from === 'SELLER' ? 'offer_countered' : 'offer_new', p);
+      }
+      if (text) await editCard(text, original);
+      else await setKeyboard(original);
       return answer();
     }
 
     const dealLink = (requestId?: string) => linkButton('Открыть сделку', requestId ? `/deals/${requestId}` : kind === 'rq' ? `/deals/${id}` : '/sales');
     const done = { text: '', callback_data: sign('done') };
     try {
+      // A high-value accept asks once more, right on the card; old one-tap buttons keep working for small sums.
       if (step === 'a') {
+        let question: string | null = null;
+        if (kind === 'rq') {
+          const r = await this.prisma.buyRequest.findUnique({
+            where: { id },
+            select: { priceTotal: true, buyer: { select: { username: true } }, items: { select: { listing: { select: { title: true, price: true } } } } },
+          });
+          if (r && (r.priceTotal >= CONFIRM_ACCEPT_FROM || r.priceTotal < r.items.reduce((s, i) => s + (i.listing.price ?? 0), 0))) {
+            const more = r.items.length > 1 ? ` и ещё ${r.items.length - 1}` : '';
+            question = `Принять запрос @${h(r.buyer.username)} на «${h(r.items[0]?.listing.title ?? '')}${more}» за ${r.priceTotal.toLocaleString('ru-RU')} BYN?`;
+          }
+        } else if (offerRow && (offerRow.amount >= CONFIRM_ACCEPT_FROM || offerRow.amount < (offerRow.listing.price ?? 0))) {
+          const nick = offerRow.from === 'SELLER' ? offerRow.seller.username : offerRow.buyer.username;
+          question = `Принять предложение @${h(nick)} на «${h(offerRow.listing.title)}» за ${offerRow.amount.toLocaleString('ru-RU')} BYN?`;
+        }
+        if (question) {
+          const keyboard: Keyboard = [
+            [{ text: '✅ Да, принять', style: 'success', callback_data: sign(`${kind}:A:${id}`) }],
+            [{ text: '← Назад', callback_data: sign(`${kind}:b:${id}`) }],
+          ];
+          await editCard(question, keyboard);
+          return answer();
+        }
+      }
+      if (step === 'a' || step === 'A') {
         const requestId = kind === 'rq' ? (await this.requests.accept(actor.id, id), id) : (await this.offers.accept(actor.id, id)).requestId;
         this.logger.log(`chat ${ctx.chatId} account ${actor.id}: accepted ${what} ${id}`);
         await setKeyboard([[{ ...done, text: kind === 'rq' ? '✅ Запрос принят' : '✅ Предложение принято' }], dealLink(requestId)].filter((r) => r.length));
