@@ -14,10 +14,11 @@
  *     short-lived, chat-bound slot (5 min) that only accepts the one value it waits for.
  */
 import { createHash } from 'node:crypto';
-import { HttpException, Injectable, Logger } from '@nestjs/common';
+import { HttpException, Injectable, Logger, Optional } from '@nestjs/common';
 import { ListingsService } from '../listings/listings.service.js';
 import { esc as h } from '../mail/templates.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import type { RequestsService } from '../requests/requests.service.js';
 import { RedisService } from '../redis/redis.js';
 import { nextBumpAt } from '../stats/stats.js';
 import { type InlineButton, type Keyboard, tg, TelegramError } from './bot-api.js';
@@ -43,7 +44,7 @@ interface Screen {
 }
 
 /** What the bot waits for the seller to type, and for which item or account. */
-type Awaiting = { k: 'price'; lid: string } | { k: 'search'; acc: string };
+type Awaiting = { k: 'price'; lid: string } | { k: 'search'; acc: string } | { k: 'tracking'; rid: string };
 
 const PAGE = 8;
 const AWAIT_TTL_S = 300;
@@ -119,6 +120,7 @@ export class TelegramShopService {
     private readonly redis: RedisService,
     private readonly listings: ListingsService,
     private readonly notifier: TelegramNotifier,
+    @Optional() private readonly requests?: RequestsService,
   ) {}
 
   // ---------- plumbing ----------
@@ -199,6 +201,7 @@ export class TelegramShopService {
     const id = new RegExp(`^${UUID}$`);
     if (o?.k === 'price' && typeof o.lid === 'string' && id.test(o.lid)) return { k: 'price', lid: o.lid };
     if (o?.k === 'search' && typeof o.acc === 'string' && id.test(o.acc)) return { k: 'search', acc: o.acc };
+    if (o?.k === 'tracking' && typeof o.rid === 'string' && id.test(o.rid)) return { k: 'tracking', rid: o.rid };
     return null;
   }
 
@@ -756,10 +759,94 @@ export class TelegramShopService {
     return true;
   }
 
-  /** A typed message while the bot waits for something (a price, a search). False: nothing was awaited. */
+  /** The seller's card of an accepted request: status, buyer, tracking when there is one, and what can be done next. */
+  async sellerRequestCard(ctx: Ctx, id: string, note?: string) {
+    const r = await this.prisma.buyRequest.findUnique({
+      where: { id },
+      select: { sellerId: true, status: true, priceTotal: true, trackingNumber: true, buyer: { select: { username: true } }, items: { take: 1, select: { listing: { select: { title: true } } } } },
+    });
+    const mine = r && ctx.accounts.some((a) => a.id === r.sellerId);
+    if (!r || !mine) return this.gone(ctx);
+    const st = r.status;
+    const titleText = title(r.items[0]?.listing.title ?? '');
+    const html = [
+      st === 'WAITING_HANDOVER' ? `✅ <b>Запрос принят</b>` : `📦 <b>Сделка</b>`,
+      '',
+      `${titleText} · <b>${byn(r.priceTotal)}</b>`, 
+      `👤 Покупатель: @${h(r.buyer.username)}`,
+      `Статус: ${PURCHASE_STATUS[st as keyof typeof PURCHASE_STATUS] ?? st}`,
+      r.trackingNumber ? `🔢 Трек: <code>${h(r.trackingNumber)}</code>` : '',
+      st === 'WAITING_HANDOVER' ? '\nОтметьте передачу вещи или укажите трек-номер.' : '',
+      note ? `\n${note}` : '',
+    ]
+      .filter((x) => x !== '')
+      .join('\n');
+    const link = linkButton('Открыть сделку', `/deals/${id}`);
+    const keyboard = this.rows(
+      st === 'WAITING_HANDOVER' && [this.btn(ctx, '📦 Передал', `rq:h:${id}`), this.btn(ctx, '🔢 Указать трек', `rq:t:${id}`)],
+      st === 'HANDED_OVER' && [{ text: '✅ Передано', callback_data: signed(ctx.chatId, 'done') }],
+      st === 'IN_TRANSIT' && [{ text: '🚚 В пути', callback_data: signed(ctx.chatId, 'done') }],
+      link,
+    );
+    return this.show(ctx, { html, keyboard });
+  }
+
+  /** «📦 Передал»: asks once more before marking the item handed over. */
+  async sellerConfirmHandover(ctx: Ctx, id: string) {
+    const r = await this.prisma.buyRequest.findUnique({ where: { id }, select: { sellerId: true, status: true } });
+    if (!r || !ctx.accounts.some((a) => a.id === r.sellerId)) return this.gone(ctx);
+    if (r.status !== 'WAITING_HANDOVER') return this.sellerRequestCard(ctx, id);
+    return this.show(ctx, {
+      html: '📦 Отметить как переданную?',
+      keyboard: this.rows([this.btn(ctx, '✅ Да, передал', `rq:H:${id}`)], [this.btn(ctx, '← Назад', `rq:c:${id}`)]),
+    });
+  }
+
+  /** «🔢 Указать трек»: waits five minutes for a tracking number typed as text. */
+  async askTracking(ctx: Ctx, id: string) {
+    const r = await this.prisma.buyRequest.findUnique({ where: { id }, select: { sellerId: true, status: true, items: { take: 1, select: { listing: { select: { title: true } } } } } });
+    if (!r || !ctx.accounts.some((a) => a.id === r.sellerId)) return this.gone(ctx);
+    if (r.status !== 'WAITING_HANDOVER') return this.sellerRequestCard(ctx, id);
+    await this.setSlot(ctx.chatId, { k: 'tracking', rid: id });
+    await tg('sendMessage', {
+      chat_id: ctx.chatId,
+      text: `🔢 Пришлите трек-номер для ${title(r.items[0]?.listing.title ?? '')}.\n\n<i>Отмена: /cancel</i>`,
+      parse_mode: 'HTML',
+      reply_markup: { force_reply: true, input_field_placeholder: 'Трек-номер' },
+    });
+  }
+
+  /** A typed message while the bot waits for something (a price, a search, a tracking number). False: nothing was awaited. */
   async typed(ctx: Ctx, text: string): Promise<boolean> {
     const slot = await this.takeSlot(ctx.chatId);
     if (!slot) return false;
+    if (slot.k === 'tracking') {
+      const track = text.trim().slice(0, 64);
+      if (track.length < 3) {
+        await this.setSlot(ctx.chatId, slot);
+        await tg('sendMessage', { chat_id: ctx.chatId, text: 'Трек-номер слишком короткий. Пришлите номер ещё раз. Отмена: /cancel', parse_mode: 'HTML', reply_markup: { force_reply: true } });
+        return true;
+      }
+      const r = await this.prisma.buyRequest.findUnique({ where: { id: slot.rid }, select: { sellerId: true, status: true } });
+      const seller = r && ctx.accounts.find((a) => a.id === r.sellerId);
+      if (!r || !seller) {
+        await this.gone(ctx);
+        return true;
+      }
+      if (r.status !== 'WAITING_HANDOVER') {
+        await this.sellerRequestCard(ctx, slot.rid, '⚠️ Сделка уже в другом статусе — трек не изменён.');
+        return true;
+      }
+      try {
+        if (!this.requests) throw new Error('requests service is unavailable');
+        await this.requests.setTracking(seller.id, slot.rid, track);
+        return (await this.sellerRequestCard(ctx, slot.rid), true);
+      } catch (e) {
+        const why = refusal(e);
+        this.logger.warn(`tracking ${slot.rid}: ${(e as Error).message}`);
+        return (await this.sellerRequestCard(ctx, slot.rid, `⚠️ ${h(why ?? 'Не получилось сохранить трек — попробуйте ещё раз')}`), true);
+      }
+    }
     if (slot.k === 'search') {
       const q = text.trim().slice(0, 60);
       if (q.length < 2) {

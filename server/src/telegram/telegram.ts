@@ -33,7 +33,7 @@ const RATE_PER_MIN = 40;
 /** Buttons sent before they were signed: only these two shapes are still taken unsigned (and authorised as before). */
 const LEGACY = /^(rq|of):([adDb]):([0-9a-f-]{36})$/;
 /** Parses signed deal callbacks: the old steps plus `A` (confirm a high-value accept). */
-const DEAL = /^(rq|of):([adDbA]):([0-9a-f-]{36})$/;
+const DEAL = /^(rq|of):([adDbAhHct]):([0-9a-f-]{36})$/;
 /** Accepting needs one more tap from this amount up, or when the sum is below the listing price. */
 const CONFIRM_ACCEPT_FROM = 50;
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -531,6 +531,22 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
         ? notificationKeyboard('request_new', { requestId: id }, ctx.chatId)
         : notificationKeyboard(offerRow?.from === 'SELLER' ? 'offer_countered' : 'offer_new', { offerId: id, listingId: target!.listingId }, ctx.chatId);
     const what = kind === 'rq' ? 'запрос' : 'предложение';
+    // Seller actions on an accepted request: handover (with a confirm) and a tracking number typed as text.
+    if (kind === 'rq' && (step === 'h' || step === 'H' || step === 't' || step === 'c')) {
+      if (step === 'h') return (await answer(), this.shop.sellerConfirmHandover(ctx, id));
+      if (step === 't') return (await answer(), this.shop.askTracking(ctx, id));
+      if (step === 'c') return (await answer(), this.shop.sellerRequestCard(ctx, id));
+      try {
+        await this.requests.handedOver(actor.id, id);
+        this.logger.log(`chat ${ctx.chatId} account ${actor.id}: handed over ${id}`);
+        await answer('Передано!');
+        return this.shop.sellerRequestCard(ctx, id);
+      } catch (e) {
+        if (!(e instanceof HttpException)) throw e;
+        const body = e.getResponse() as { message?: string } | string;
+        return answer(`⚠️ ${typeof body === 'string' ? body : (body.message ?? 'Не получилось')}`, true);
+      }
+    }
     if (step === 'd') {
       await setKeyboard([[{ text: `Да, отклонить ${what}`, style: 'danger', callback_data: sign(`${kind}:D:${id}`) }], [{ text: '← Назад', callback_data: sign(`${kind}:b:${id}`) }]]);
       return answer();
@@ -603,7 +619,8 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
       if (step === 'a' || step === 'A') {
         const requestId = kind === 'rq' ? (await this.requests.accept(actor.id, id), id) : (await this.offers.accept(actor.id, id)).requestId;
         this.logger.log(`chat ${ctx.chatId} account ${actor.id}: accepted ${what} ${id}`);
-        await setKeyboard([[{ ...done, text: kind === 'rq' ? '✅ Запрос принят' : '✅ Предложение принято' }], dealLink(requestId)].filter((r) => r.length));
+        if (kind === 'rq') await this.shop.sellerRequestCard(ctx, id);
+        else await setKeyboard([[{ ...done, text: '✅ Предложение принято' }], dealLink(requestId)].filter((r) => r.length));
         return answer(kind === 'rq' ? 'Принято! Договоритесь с покупателем о передаче' : 'Принято! Сделка открыта');
       }
       if (kind === 'rq') await this.requests.decline(actor.id, id, null);
@@ -658,7 +675,7 @@ export class TelegramController {
   @Patch('prefs')
   async prefs(@CurrentUser() user: AuthUser, @Body(new ZodPipe(PrefsDto)) dto: z.infer<typeof PrefsDto>) {
     const u = await this.prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { tgPrefs: true } });
-        const prefs = tgPrefsOf({ ...tgPrefsOf(u.tgPrefs), ...Object.fromEntries(Object.entries(dto).filter(([, v]) => v !== undefined)) });
+    const prefs = tgPrefsOf({ ...tgPrefsOf(u.tgPrefs), ...Object.fromEntries(Object.entries(dto).filter(([, v]) => v !== undefined)) });
     await this.prisma.user.update({ where: { id: user.id }, data: { tgPrefs: prefs } });
     return prefs;
   }

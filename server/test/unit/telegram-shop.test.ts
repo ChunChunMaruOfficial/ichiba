@@ -437,7 +437,8 @@ test('accepting a request or an offer from 50 BYN (or below the listing price) a
   };
   const requests = { accept: async (_u: string, id: string) => void calls.push(`accept request ${id}`) };
   const offers = { accept: async (_u: string, id: string) => (calls.push(`accept offer ${id}`), { requestId: 'deal-1' }) };
-  const bot = new TelegramBotService(prisma as never, {} as never, {} as never, requests as never, offers as never, {} as never, { client: null } as never, {} as never);
+  const shop = { sellerRequestCard: async (_ctx: Ctx, id: string) => void calls.push(`card ${id}`) };
+  const bot = new TelegramBotService(prisma as never, {} as never, {} as never, requests as never, offers as never, shop as never, { client: null } as never, {} as never);
   const tap = (update_id: number, data: string) =>
     bot.handle({ update_id, callback_query: { id: `q${update_id}`, from: { id: CHAT }, data: signed(CHAT, data), message: { message_id: 9, chat: { id: CHAT, type: 'private' } } } });
 
@@ -457,7 +458,7 @@ test('accepting a request or an offer from 50 BYN (or below the listing price) a
     calls.length = 0;
     await tap(2, `rq:A:${REQ}`);
     assert.deepEqual(calls.filter((c) => c.startsWith('accept')), [`accept request ${REQ}`]);
-    assert.ok(calls.some((c) => c.includes('Запрос принят')));
+    assert.ok(calls.includes(`card ${REQ}`), 'the accepted card opens');
 
     // «← Назад» restores the original request buttons.
     calls.length = 0;
@@ -495,4 +496,91 @@ test('accepting a request or an offer from 50 BYN (or below the listing price) a
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test('an accepted request card: «Передал» asks once, «Указать трек» takes typed text and shows service errors', async () => {
+  const REQ = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+  const row = { sellerId: A, status: 'WAITING_HANDOVER', priceTotal: 120, trackingNumber: null as string | null, buyer: { username: 'uaa' }, items: [{ listing: { title: 'Плащ' } }] };
+  const tracked: string[] = [];
+  const prisma = { buyRequest: { findUnique: async () => row } };
+  const notifier = {
+    send: async (chatId: string, text: string, keyboard: unknown) =>
+      calls.push({ method: 'sendMessage', body: { chat_id: chatId, text, reply_markup: { inline_keyboard: keyboard } } }),
+    coverOf: async () => null,
+  };
+  const requests = {
+    setTracking: async (sellerId: string, id: string, trackingNumber: string) => {
+      tracked.push(`${sellerId} ${id} ${trackingNumber}`);
+      if (trackingNumber === 'BAD') throw new HttpException({ message: 'Трек-номер нужен только для доставки' }, 400);
+      row.status = 'IN_TRANSIT';
+      row.trackingNumber = trackingNumber;
+    },
+  };
+  const shop = new TelegramShopService(prisma as never, { client: null } as never, {} as never, notifier as never, requests as never);
+  const ctx = ctxOf([A]);
+
+  calls = [];
+  await shop.sellerRequestCard(ctx, REQ);
+  assert.match(sentText(), /Запрос принят[\s\S]*Плащ[\s\S]*120 BYN[\s\S]*@uaa[\s\S]*Договоритесь о передаче/);
+  const cardCbs = buttons().map((b) => verified(CHAT, b.callback_data)).filter(Boolean);
+  assert.ok(cardCbs.includes(`rq:h:${REQ}`) && cardCbs.includes(`rq:t:${REQ}`), '«Передал» and «Указать трек»');
+
+  calls = [];
+  await shop.sellerConfirmHandover(ctx, REQ);
+  assert.match(sentText(), /Отметить как переданную\?/);
+  const cbs = buttons().map((b) => verified(CHAT, b.callback_data));
+  assert.ok(cbs.includes(`rq:H:${REQ}`) && cbs.includes(`rq:c:${REQ}`));
+
+  calls = [];
+  await shop.askTracking(ctx, REQ);
+  assert.equal((calls.at(-1)?.body.reply_markup as { force_reply?: boolean }).force_reply, true);
+
+  calls = [];
+  assert.equal(await shop.typed(ctx, 'AB 123'), true);
+  assert.deepEqual(tracked, [`${A} ${REQ} AB 123`]);
+  assert.match(sentText(), /В пути[\s\S]*AB 123/, 'the card shows the new status and the tracking number');
+
+  row.status = 'WAITING_HANDOVER';
+  row.trackingNumber = null;
+  await shop.askTracking(ctx, REQ);
+  calls = [];
+  await shop.typed(ctx, 'BAD');
+  assert.match(sentText(), /⚠️ Трек-номер нужен только для доставки/);
+  assert.ok(!buttons().some((b) => verified(CHAT, b.callback_data) === 'done'));
+});
+
+test('the bot routes handover and tracking buttons and refuses with «⚠️ …»', async () => {
+  const REQ = '12121212-1212-4121-8121-121212121212';
+  const seen: string[] = [];
+  const prisma = {
+    user: { findMany: async () => [{ id: A, username: 'usell', tgPrefs: null, sessionVersion: 1, tgSessionVersion: 1 }], findUnique: async () => null },
+    buyRequest: { findUnique: async () => ({ sellerId: A }), count: async () => 0 },
+  };
+  const shop = {
+    sellerConfirmHandover: async (_c: Ctx, id: string) => void seen.push(`confirm ${id}`),
+    askTracking: async (_c: Ctx, id: string) => void seen.push(`track ${id}`),
+    sellerRequestCard: async (_c: Ctx, id: string) => void seen.push(`card ${id}`),
+  };
+  const requests = {
+    handedOver: async (_u: string, id: string) => {
+      seen.push(`handed ${id}`);
+      if (id === REQ && (globalThis as unknown as { fail?: boolean }).fail) throw new HttpException({ message: 'Сделка уже завершена' }, 409);
+    },
+  };
+  const bot = new TelegramBotService(prisma as never, {} as never, {} as never, requests as never, {} as never, shop as never, { client: null } as never, {} as never);
+  const tap = (update_id: number, data: string) =>
+    bot.handle({ update_id, callback_query: { id: `q${update_id}`, from: { id: CHAT }, data: signed(CHAT, data), message: { message_id: 9, chat: { id: CHAT, type: 'private' } } } });
+
+  calls = [];
+  await tap(1, `rq:h:${REQ}`);
+  await tap(2, `rq:t:${REQ}`);
+  await tap(3, `rq:c:${REQ}`);
+  await tap(4, `rq:H:${REQ}`);
+  assert.deepEqual(seen, [`confirm ${REQ}`, `track ${REQ}`, `card ${REQ}`, `handed ${REQ}`, `card ${REQ}`]);
+
+  (globalThis as unknown as { fail?: boolean }).fail = true;
+  calls = [];
+  await tap(5, `rq:H:${REQ}`);
+  assert.ok(calls.some((c) => c.method === 'answerCallbackQuery' && /⚠️ Сделка уже завершена/.test(String(c.body.text))));
+  delete (globalThis as unknown as { fail?: boolean }).fail;
 });
