@@ -151,5 +151,13 @@ function stats(d: Data): Block[] {
 
 function nots(d: Data): Block[] {
   const q = arr<number>(d.q);
-  return [...CATEGORIES.map((label, k) => ['s', label, q[k] ? 1 : 0, `nt:${k}`]), ['p', ALWAYS_ON], ['k', [['Отключить Telegram', 'K', 'x', 'Точно отключить?']]]];
+  const dt = num(d.dt);
+  const df = num(d.df);
+  return [
+    ...CATEGORIES.map((label, k) => ['s', label, q[k] ? 1 : 0, `nt:${k}`]),
+    ['p', ALWAYS_ON],
+    ['ch', [['Сводка 09:00', 'dgt:0', dt === 0], ['Сводка 21:00', 'dgt:1', dt === 1]]],
+    ['ch', [['Ежедневно', 'dgf:0', df === 0], ['Раз в неделю', 'dgf:1', df === 1]]],
+    ['k', [['Отключить Telegram', 'K', 'x', 'Точно отключить?']]],
+  ];
 }

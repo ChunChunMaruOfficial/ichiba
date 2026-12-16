@@ -23,7 +23,7 @@ test('groups and preferences: everything on until switched off', () => {
   assert.equal(categoryOf('auction_bid'), 'auctions');
   assert.equal(categoryOf('price_drop'), 'favorites');
   assert.equal(categoryOf('brand_approved'), 'account');
-  assert.deepEqual(tgPrefsOf(null), { deals: true, offers: true, auctions: true, chat: true, interest: true, digest: true, favorites: true, account: true, security: true });
+  assert.deepEqual(tgPrefsOf(null), { deals: true, offers: true, auctions: true, chat: true, interest: true, digest: true, favorites: true, account: true, security: true, digestTime: '21:00', digestFreq: 'daily' });
   assert.equal(tgPrefsOf({ chat: false }).chat, false);
   assert.equal(categoryOf('telegram_linked'), 'security');
   assert.equal(tgPrefsOf({ security: false }).security, true, 'security cannot be switched off');
@@ -109,4 +109,53 @@ test('the widget offers search and opens a purchase card, and the classic screen
   assert.match(JSON.stringify(home), /Найти вещь/);
   const buys = toView({ s: 'b', u: 'shop', i: [['p', 'Кеды', 50, 'В пути', 1]] });
   assert.match(JSON.stringify(buys), /"po:1"/);
+});
+
+test('digest settings: 21:00 daily by default, 09:00 and weekly kept, junk falls back', () => {
+  assert.equal(tgPrefsOf(null).digestTime, '21:00');
+  assert.equal(tgPrefsOf(null).digestFreq, 'daily');
+  const p = tgPrefsOf({ digestTime: '09:00', digestFreq: 'weekly', deals: false });
+  assert.equal(p.digestTime, '09:00');
+  assert.equal(p.digestFreq, 'weekly');
+  assert.equal(p.deals, false);
+  assert.equal(tgPrefsOf({ digestTime: '12:00', digestFreq: 'monthly' }).digestTime, '21:00');
+  assert.equal(tgPrefsOf({ digestTime: '12:00', digestFreq: 'monthly' }).digestFreq, 'daily');
+});
+
+test('the summary runs at 09:00 and 21:00 Minsk, respects the chosen time and weekly is Mondays only', async () => {
+  const { TelegramInterest } = await import('../../src/telegram/interest.js');
+  const users = [
+    { id: 'u1', username: 'morning', tgPrefs: { digestTime: '09:00', digestFreq: 'daily' } },
+    { id: 'u2', username: 'evening', tgPrefs: { digestTime: '21:00', digestFreq: 'daily' } },
+    { id: 'u3', username: 'weekly', tgPrefs: { digestTime: '21:00', digestFreq: 'weekly' } },
+  ];
+  const statDays: Array<{ sellerId: string; day: Date }> = [];
+  const prisma = {
+    user: { findMany: async () => users },
+    listingStat: {
+      findMany: async (q: { where: { day: Date; listing: { sellerId: string } } }) => {
+        statDays.push({ sellerId: q.where.listing.sellerId, day: q.where.day });
+        return [{ views: 5, favorites: 1, carts: 0, chats: 0, offers: 0, requests: 0, listing: { title: 'Плащ' } }];
+      },
+    },
+  };
+  const sent: string[] = [];
+  const notifier = { enabled: true, direct: async (userId: string) => (sent.push(userId), {}) };
+  const svc = new TelegramInterest(prisma as never, { client: null } as never, { onTrack: () => 0 } as never, notifier as never);
+
+  // Monday 2026-12-14 21:00 Minsk (18:00 UTC).
+  await svc.digest(Date.UTC(2026, 11, 14, 18, 0, 0));
+  assert.deepEqual(sent.sort(), ['u2', 'u3'], 'evening daily and Monday weekly');
+
+  // Tuesday 2026-12-15 21:00 Minsk: the weekly seller gets nothing.
+  sent.length = 0;
+  await svc.digest(Date.UTC(2026, 11, 15, 18, 0, 0));
+  assert.deepEqual(sent, ['u2']);
+
+  // Monday 2026-12-14 09:00 Minsk (06:00 UTC): only the morning seller, about yesterday (13 Dec).
+  sent.length = 0;
+  statDays.length = 0;
+  await svc.digest(Date.UTC(2026, 11, 14, 6, 0, 0));
+  assert.deepEqual(sent, ['u1']);
+  assert.equal(statDays[0].day.toISOString().slice(0, 10), '2026-12-13', '09:00 summarizes yesterday');
 });

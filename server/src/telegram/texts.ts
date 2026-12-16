@@ -36,13 +36,23 @@ const buyerLine = (p: P) => {
  */
 export const TG_CATEGORIES = ['deals', 'offers', 'auctions', 'chat', 'interest', 'digest', 'favorites', 'account', 'security'] as const;
 export type TgCategory = (typeof TG_CATEGORIES)[number];
-export type TgPrefs = Record<TgCategory, boolean>;
+export const DIGEST_TIMES = ['09:00', '21:00'] as const;
+export type DigestTime = (typeof DIGEST_TIMES)[number];
+export const DIGEST_FREQS = ['daily', 'weekly'] as const;
+export type DigestFreq = (typeof DIGEST_FREQS)[number];
+export type TgPrefs = Record<TgCategory, boolean> & { digestTime: DigestTime; digestFreq: DigestFreq };
 /** `security` (a new login to Telegram) cannot be switched off: it is always on. */
 export const ALWAYS_ON: readonly TgCategory[] = ['security'];
 export const alwaysOn = (c: TgCategory) => ALWAYS_ON.includes(c);
 /** Everything is on until switched off; the always-on groups stay on whatever is stored. */
-export const tgPrefsOf = (raw: unknown): TgPrefs =>
-  Object.fromEntries(TG_CATEGORIES.map((c) => [c, alwaysOn(c) || (raw as Partial<TgPrefs> | null)?.[c] !== false])) as TgPrefs;
+export const tgPrefsOf = (raw: unknown): TgPrefs => {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<TgPrefs>;
+  return {
+    ...(Object.fromEntries(TG_CATEGORIES.map((c) => [c, alwaysOn(c) || r[c] !== false])) as Record<TgCategory, boolean>),
+    digestTime: DIGEST_TIMES.includes(r.digestTime as DigestTime) ? (r.digestTime as DigestTime) : '21:00',
+    digestFreq: DIGEST_FREQS.includes(r.digestFreq as DigestFreq) ? (r.digestFreq as DigestFreq) : 'daily',
+  };
+};
 
 /** What a buyer reads about a purchase on its way (the bot's «Покупки» and the widget's same screen). */
 export const PURCHASE_STATUS = {

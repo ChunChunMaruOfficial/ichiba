@@ -99,23 +99,33 @@ export class TelegramInterest implements OnModuleInit {
     await this.notifier.direct(sellerId, 'interest', `👤 <b>Новый подписчик</b>\n\nНа магазин подписаны: <b>${total}</b>. Они увидят ваши новые вещи первыми.`, () => this.shopButton(seller.username));
   }
 
-  /** Every evening at 21:00 Minsk: the day of each seller who gets the summary. */
-  @Cron('0 21 * * *', { timeZone: 'Europe/Minsk' })
+  /** Twice a day, 09:00 and 21:00 Minsk: each seller who chose this time and frequency gets the summary. */
+  @Cron('0 9,21 * * *', { timeZone: 'Europe/Minsk' })
   async evening() {
     if (!this.notifier.enabled) return;
     await withJobLock(this.redis, 'telegram-digest', 30 * 60_000, () => this.digest());
   }
 
+  /**
+   * The summary run: 09:00 Minsk covers yesterday (the day is over), 21:00 covers today. A seller gets it only when
+   * their chosen time matches the slot; «раз в неделю» sends only on Mondays (Europe/Minsk).
+   */
   async digest(now = Date.now()) {
     const d = new Date(now + MINSK_OFFSET_MS);
-    const day = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+    const slot = d.getUTCHours() < 15 ? '09:00' : '21:00';
+    const summaryDay = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - (slot === '09:00' ? 1 : 0)));
+    const monday = d.getUTCDay() === 1;
     const sellers = await this.prisma.user.findMany({
-      where: { tgChatId: { not: null }, deletedAt: null, blockedAt: null, listings: { some: { stats: { some: { day } } } } },
+      where: { tgChatId: { not: null }, deletedAt: null, blockedAt: null, listings: { some: { stats: { some: { day: summaryDay } } } } },
       select: { id: true, username: true, tgPrefs: true },
     });
     let sent = 0;
     for (const s of sellers) {
-      if (!tgPrefsOf(s.tgPrefs).digest) continue;
+      const prefs = tgPrefsOf(s.tgPrefs);
+      if (!prefs.digest) continue;
+      if (prefs.digestTime !== slot) continue;
+      if (prefs.digestFreq === 'weekly' && !monday) continue;
+      const day = summaryDay;
       const rows = await this.prisma.listingStat.findMany({ where: { day, listing: { sellerId: s.id } }, select: { views: true, favorites: true, carts: true, chats: true, offers: true, requests: true, listing: { select: { title: true } } } });
       const t: DayTotals = { views: 0, favorites: 0, carts: 0, chats: 0, offers: 0, requests: 0 };
       for (const r of rows) for (const k of Object.keys(t) as StatField[]) t[k] += r[k];

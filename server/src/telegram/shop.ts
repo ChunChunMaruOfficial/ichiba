@@ -26,7 +26,7 @@ import { type InlineButton, type Keyboard, tg, TelegramError } from './bot-api.j
 import { signed } from './callbacks.js';
 import { linkButton, linkedAccounts, notificationKeyboard, TelegramNotifier, UNLINK } from './notifier.js';
 import { buyerPayloadFor } from './buyer-info.js';
-import { alwaysOn, notificationMessage, PURCHASE_STATUS, TG_CATEGORIES, type TgCategory, tgPrefsOf } from './texts.js';
+import { alwaysOn, DIGEST_FREQS, DIGEST_TIMES, type DigestFreq, type DigestTime, notificationMessage, PURCHASE_STATUS, TG_CATEGORIES, type TgCategory, tgPrefsOf } from './texts.js';
 
 export type Account = Awaited<ReturnType<typeof linkedAccounts>>[number];
 
@@ -746,10 +746,28 @@ export class TelegramShopService {
       html: `${note ? `${note}\n\n` : ''}🔔 <b>Что присылать</b> · @${h(acc.username)}\n\nНажмите, чтобы включить или выключить.\n\n${CATEGORY_LABELS.security}`,
       keyboard: this.rows(
         ...TG_CATEGORIES.map((c, i) => (alwaysOn(c) ? [] : [this.btn(ctx, `${prefs[c] ? '✅' : '⬜️'} ${CATEGORY_LABELS[c]}`, `N:${acc.id}:${i}`)])).filter((r) => r.length > 0),
+        [
+          this.btn(ctx, `${prefs.digestTime === '09:00' ? '✅' : '⬜️'} 🕘 Сводка в 09:00`, `dt:${acc.id}:0`),
+          this.btn(ctx, `${prefs.digestTime === '21:00' ? '✅' : '⬜️'} 🌙 Сводка в 21:00`, `dt:${acc.id}:1`),
+        ],
+        [
+          this.btn(ctx, `${prefs.digestFreq === 'daily' ? '✅' : '⬜️'} Ежедневно`, `df:${acc.id}:0`),
+          this.btn(ctx, `${prefs.digestFreq === 'weekly' ? '✅' : '⬜️'} Раз в неделю`, `df:${acc.id}:1`),
+        ],
         [this.btn(ctx, '🔌 Отключить этот магазин от Telegram', `k:${acc.id}`)],
         [this.btn(ctx, '← Меню', `m:${acc.id}`)],
       ),
     });
+  }
+
+  private async setDigest(ctx: Ctx, accId: string, kind: 'time' | 'freq', i: number) {
+    const acc = this.account(ctx, accId);
+    if (!acc) return this.accounts(ctx);
+    const u = await this.prisma.user.findUniqueOrThrow({ where: { id: acc.id }, select: { tgPrefs: true } });
+    const prefs = tgPrefsOf(u.tgPrefs);
+    const next = kind === 'time' ? { ...prefs, digestTime: DIGEST_TIMES[i] as DigestTime } : { ...prefs, digestFreq: DIGEST_FREQS[i] as DigestFreq };
+    await this.prisma.user.update({ where: { id: acc.id }, data: { tgPrefs: tgPrefsOf(next) } });
+    return this.prefs(ctx, acc.id);
   }
 
   private async togglePref(ctx: Ctx, accId: string, i: number) {
@@ -837,6 +855,8 @@ export class TelegramShopService {
     }
     if ((m = new RegExp(`^K:(${U})$`).exec(data))) return this.unlink(ctx, m[1]).then(() => true);
     if ((m = new RegExp(`^N:(${U}):(\\d)$`).exec(data))) return this.togglePref(ctx, m[1], Number(m[2])).then(() => true);
+    if ((m = new RegExp(`^dt:(${U}):([01])$`).exec(data))) return this.setDigest(ctx, m[1], 'time', Number(m[2])).then(() => true);
+    if ((m = new RegExp(`^df:(${U}):([01])$`).exec(data))) return this.setDigest(ctx, m[1], 'freq', Number(m[2])).then(() => true);
     if ((m = new RegExp(`^([rw]):(${U})$`).exec(data))) return this.deal(ctx, m[1] as 'r' | 'w', m[2]).then(() => true);
     if ((m = new RegExp(`^P:(${U}):(\\d{1,6})$`).exec(data))) return this.setPrice(ctx, m[1], Number(m[2])).then(() => true);
     if ((m = new RegExp(`^y:(${U}):(\\d{1,2})$`).exec(data))) return this.confirmSize(ctx, m[1], Number(m[2])).then(() => true);

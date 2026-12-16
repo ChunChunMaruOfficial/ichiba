@@ -23,7 +23,7 @@ import { nextBumpAt } from '../stats/stats.js';
 import { tg } from './bot-api.js';
 import { linkedAccounts } from './notifier.js';
 import { refusal, TelegramShopService } from './shop.js';
-import { alwaysOn, PURCHASE_STATUS, TG_CATEGORIES, tgPrefsOf } from './texts.js';
+import { alwaysOn, DIGEST_FREQS, DIGEST_TIMES, type DigestFreq, type DigestTime, PURCHASE_STATUS, TG_CATEGORIES, tgPrefsOf } from './texts.js';
 import { offerNeedsConfirm, requestNeedsConfirm } from './deal-confirm.js';
 import { MENU_HTML } from './widget-html.js';
 import { toView } from './widget-view.js';
@@ -82,6 +82,7 @@ export function parseCommand(data: string | undefined): Command | null {
   if (/^([hdtnxbEHUSBOKAVQ]|na|nx)$/.test(d)) return { op: d, f: '', n: 0 };
   if ((m = /^l:([ahds]):(\d{1,4})$/.exec(d))) return { op: 'l', f: m[1], n: Number(m[2]) };
   if ((m = /^(o|Z|da|dx|nt|xa|ba|bx|po):(\d{1,2})$/.exec(d))) return { op: m[1], f: '', n: Number(m[2]) };
+  if ((m = /^(dgt|dgf):([01])$/.exec(d))) return { op: m[1], f: '', n: Number(m[2]) };
   if ((m = /^P:(\d{1,6})$/.exec(d))) return { op: 'P', f: '', n: Number(m[1]) };
   return null;
 }
@@ -313,8 +314,16 @@ export class TelegramWidgetService {
         if (cat && !alwaysOn(cat)) {
           const u = await this.prisma.user.findUniqueOrThrow({ where: { id: acc }, select: { tgPrefs: true } });
           const prefs = tgPrefsOf(u.tgPrefs);
-          await this.prisma.user.update({ where: { id: acc }, data: { tgPrefs: { ...prefs, [cat]: !prefs[cat] } } });
+          await this.prisma.user.update({ where: { id: acc }, data: { tgPrefs: tgPrefsOf({ ...prefs, [cat]: !prefs[cat] }) } });
         }
+        return this.nots(accounts, ctx);
+      }
+      case 'dgt':
+      case 'dgf': {
+        const u = await this.prisma.user.findUniqueOrThrow({ where: { id: acc }, select: { tgPrefs: true } });
+        const prefs = tgPrefsOf(u.tgPrefs);
+        const next = c.op === 'dgt' ? { ...prefs, digestTime: (DIGEST_TIMES[c.n] ?? '21:00') as DigestTime } : { ...prefs, digestFreq: (DIGEST_FREQS[c.n] ?? 'daily') as DigestFreq };
+        await this.prisma.user.update({ where: { id: acc }, data: { tgPrefs: tgPrefsOf(next) } });
         return this.nots(accounts, ctx);
       }
     }
@@ -512,7 +521,13 @@ export class TelegramWidgetService {
     const u = await this.prisma.user.findUniqueOrThrow({ where: { id: ctx.acc! }, select: { tgPrefs: true } });
     const prefs = tgPrefsOf(u.tgPrefs);
     ctx.item = undefined;
-    return { s: 'n', u: this.username(accounts, ctx), q: TG_CATEGORIES.map((c) => (prefs[c] ? 1 : 0)) };
+    return {
+      s: 'n',
+      u: this.username(accounts, ctx),
+      q: TG_CATEGORIES.map((c) => (prefs[c] ? 1 : 0)),
+      dt: prefs.digestTime === '21:00' ? 1 : 0,
+      df: prefs.digestFreq === 'weekly' ? 1 : 0,
+    };
   }
 
   /**

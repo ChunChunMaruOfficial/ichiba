@@ -766,3 +766,38 @@ test('/status lists linked shops without the welcome; /list opens the same menu 
   await say(3, '/list');
   assert.deepEqual(seen, ['menu', 'menu'], '/list is an alias of /menu');
 });
+
+test('settings screen has digest time and frequency buttons; tapping saves the choice', async () => {
+  const saved: Array<Record<string, unknown>> = [];
+  let prefs: Record<string, unknown> = {};
+  const prisma = {
+    user: {
+      findUniqueOrThrow: async () => ({ tgPrefs: prefs }),
+      update: async (q: { data: { tgPrefs: Record<string, unknown> } }) => {
+        prefs = q.data.tgPrefs;
+        saved.push(prefs);
+      },
+    },
+  };
+  const notifier = {
+    send: async (chatId: string, text: string, keyboard: unknown) =>
+      calls.push({ method: 'sendMessage', body: { chat_id: chatId, text, reply_markup: { inline_keyboard: keyboard } } }),
+  };
+  const shop = new TelegramShopService(prisma as never, { client: null } as never, {} as never, notifier as never);
+  const ctx = ctxOf([A]);
+  calls = [];
+  await shop.prefs(ctx, A);
+  const labels = buttons().map((b) => (b as { text?: string }).text ?? '').join('\n');
+  assert.match(labels, /Сводка в 09:00/);
+  assert.match(labels, /Сводка в 21:00/);
+  assert.match(labels, /Ежедневно/);
+  assert.match(labels, /Раз в неделю/);
+  assert.ok(buttons().some((b) => verified(CHAT, b.callback_data) === `dt:${A}:0`));
+  assert.ok(buttons().some((b) => verified(CHAT, b.callback_data) === `df:${A}:1`));
+
+  await shop.button(ctx, `dt:${A}:0`);
+  assert.equal(saved.at(-1)?.digestTime, '09:00');
+  await shop.button(ctx, `df:${A}:1`);
+  assert.equal(saved.at(-1)?.digestFreq, 'weekly');
+  assert.equal(saved.at(-1)?.digestTime, '09:00', 'the other choice is kept');
+});
