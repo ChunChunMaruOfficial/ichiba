@@ -18,15 +18,15 @@ export const importRoutes: Routes = {
     if (o.tg.length) {
       lines.push('', '<b>Telegram-каналы</b>');
       for (const s of o.tg) {
-        lines.push(`${s.enabled ? '🟢' : '⏸'} t.me/${h(s.channel)} → @${h(s.username)} · в продаже ${s.live}/${s.all} · ${dt(s.lastSyncAt)}\n   <i>посты: ${counts(s.posts)}</i>`);
-        rows.push([btn(`${s.enabled ? '⏸ Пауза' : '▶️ Включить'} ${clip(s.channel, 22)}`, 'imports.tg', { channel: s.channel, enabled: !s.enabled })]);
+        lines.push(`${s.enabled ? '🟢' : '⏸'} t.me/${h(s.channel)} → @${h(s.username)} · в продаже ${s.live}/${s.all} · последняя синхронизация ${dt(s.lastSyncAt)}\n   <i>посты: ${counts(s.posts)}</i>`);
+        rows.push([btn(`${s.enabled ? '⏸ Пауза' : '▶️ Включить'} ${clip(s.channel, 22)}`, 'imports.tg', { channel: s.channel, enabled: !s.enabled }), btn('🔄 Синхронизировать', 'imports.tg.sync', { channel: s.channel })]);
       }
     }
     if (o.shops.length) {
       lines.push('', '<b>Сайты брендов</b>');
       for (const s of o.shops) {
-        lines.push(`${s.enabled ? '🟢' : '⏸'} ${h(s.key)} → @${h(s.username)} · в продаже ${s.live}/${s.all} · ${dt(s.lastSyncAt)}\n   <i>товары: ${counts(s.products)}</i>`);
-        rows.push([btn(`${s.enabled ? '⏸ Пауза' : '▶️ Включить'} ${clip(s.key, 22)}`, 'imports.shop', { key: s.key, enabled: !s.enabled })]);
+        lines.push(`${s.enabled ? '🟢' : '⏸'} ${h(s.key)} → @${h(s.username)} · в продаже ${s.live}/${s.all} · последняя синхронизация ${dt(s.lastSyncAt)}\n   <i>товары: ${counts(s.products)}</i>`);
+        rows.push([btn(`${s.enabled ? '⏸ Пауза' : '▶️ Включить'} ${clip(s.key, 22)}`, 'imports.shop', { key: s.key, enabled: !s.enabled }), btn('🔄 Синхронизировать', 'imports.shop.sync', { key: s.key })]);
       }
     }
     if (o.hand.length) {
@@ -46,5 +46,14 @@ export const importRoutes: Routes = {
   async 'imports.shop'({ api, p }) {
     await api('PATCH', `/admin/imports/shops/${encodeURIComponent(str(p.key))}`, { enabled: p.enabled === true });
     return toast(p.enabled === true ? '▶️ Магазин включён' : '⏸ Магазин на паузе', go('imports'));
+  },
+  /** «Синхронизировать сейчас» (item 17): источник импорта запускается прямо сейчас (за PIN, item 4). */
+  async 'imports.tg.sync'({ api, p }) {
+    await api('POST', `/admin/imports/tg/${encodeURIComponent(str(p.channel))}/sync`);
+    return toast('🔄 Синхронизация запущена — результат через несколько минут', go('imports'));
+  },
+  async 'imports.shop.sync'({ api, p }) {
+    await api('POST', `/admin/imports/shops/${encodeURIComponent(str(p.key))}/sync`);
+    return toast('🔄 Синхронизация запущена — результат через несколько минут', go('imports'));
   },
 };

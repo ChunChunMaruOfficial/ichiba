@@ -165,7 +165,7 @@ export const GROUP_ACTIONS: Record<LogGroup, Array<{ code: string; label: string
     { code: 'journal_article_edited', label: 'Статья правится' },
     { code: 'user_registered', label: 'Регистрация' },
     { code: 'brand_registered', label: 'Регистрация бренда' },
-    { code: 'suggestion_sent', label: 'Предложение improvement' },
+    { code: 'suggestion_sent', label: 'Предложение улучшения' },
   ],
 };
 

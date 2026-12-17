@@ -1,8 +1,13 @@
-import { Body, Controller, Get, Param, Patch, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
+import { background } from '../common/background.js';
 import { ZodPipe } from '../common/zod.js';
 import { AdminGuard } from '../moderation/moderation.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { TgImportService } from '../tg/tg-import.service.js';
+import { ShopImportService } from '../shops/shop-import.service.js';
+import { TG_SOURCES } from '../tg/sources.js';
+import { SHOP_SOURCES } from '../shops/sources.js';
 import { BATCHES } from './hand-batches.js';
 
 /**
@@ -17,7 +22,11 @@ const Enabled = z.object({ enabled: z.boolean() });
 @Controller('admin/imports')
 @UseGuards(AdminGuard)
 export class AdminImportsController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly tg: TgImportService,
+    private readonly shops: ShopImportService,
+  ) {}
 
   @Get()
   async overview() {
@@ -28,6 +37,25 @@ export class AdminImportsController {
   @Patch('tg/:channel')
   async toggleTg(@Param('channel') channel: string, @Body(new ZodPipe(Enabled)) dto: z.infer<typeof Enabled>) {
     await this.prisma.tgSource.update({ where: { channel }, data: { enabled: dto.enabled } });
+    return { ok: true };
+  }
+
+  /** «Синхронизировать сейчас» (item 17): the source's own importer runs in the background, outside the cron clock. */
+  @Post('tg/:channel/sync')
+  @HttpCode(200)
+  async syncTg(@Param('channel') channel: string) {
+    const cfg = TG_SOURCES.find((s) => s.channel === channel);
+    if (!cfg) return { ok: false, message: 'Канал не в списке источников' };
+    background(this.tg.syncSource(cfg), 'tg import manual').catch?.(() => undefined);
+    return { ok: true };
+  }
+
+  @Post('shops/:key/sync')
+  @HttpCode(200)
+  async syncShop(@Param('key') key: string) {
+    const cfg = SHOP_SOURCES.find((s) => s.key === key);
+    if (!cfg) return { ok: false, message: 'Магазин не в списке источников' };
+    background(this.shops.syncSource(cfg), 'shop import manual').catch?.(() => undefined);
     return { ok: true };
   }
 
