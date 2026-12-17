@@ -66,6 +66,13 @@ export const clip = (s: unknown, n: number) => {
   const t = String(s ?? '');
   return t.length > n ? `${t.slice(0, n - 1)}…` : t;
 };
+/** «3 дн.» / «5 ч» — how long a queue item has been waiting (item 15). */
+export const age = (d: unknown) => {
+  const t = d ? new Date(String(d)).getTime() : NaN;
+  if (Number.isNaN(t)) return '—';
+  const h = Math.max(0, Math.floor((Date.now() - t) / 3600_000));
+  return h < 48 ? `${Math.max(1, h)} ч` : `${Math.floor(h / 24)} дн.`;
+};
 export const num = (n: unknown) => (typeof n === 'number' ? n.toLocaleString('ru-RU') : h(n));
 export const byn = (n: unknown) => `${num(n)} BYN`;
 

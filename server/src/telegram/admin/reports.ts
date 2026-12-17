@@ -1,6 +1,6 @@
 import type { Routes } from './ctx.js';
 import { LISTING_STATUS } from './home.js';
-import { a, ask, btn, byn, clip, dt, go, h, int, menu, pager, screen, str, tabs, toast, type Btn } from './ui.js';
+import { a, age, ask, btn, byn, clip, dt, go, h, int, menu, pager, screen, str, tabs, toast, type Btn } from './ui.js';
 
 interface Report {
   id: string;
@@ -111,11 +111,14 @@ function actions(r: Report): Array<[string, string]> {
 export const reportRoutes: Routes = {
   async reports({ api, p }) {
     const tab = TABS.some(([t]) => t === p.tab) ? str(p.tab) : 'OPEN';
+    const order = p.order === 'new' ? 'new' : 'old'; // старые сверху по умолчанию (item 15)
     const { items } = await api<{ items: Report[] }>('GET', `/admin/reports?status=${tab}`);
-    const i = Math.min(int(p.i), Math.max(0, items.length - 1));
-    const rows: Btn[][] = [...tabs(TABS, tab, 'reports')];
-    if (!items.length) return screen(`🛡 <b>Модерация</b>\n\n${tab === 'OPEN' ? 'Открытых жалоб нет ✨' : 'Пусто'}`, [...rows, [menu()]]);
-    const r = items[i];
+    const sorted = [...items].sort((a, b) => (order === 'old' ? new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime() : new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()));
+    const i = Math.min(int(p.i), Math.max(0, sorted.length - 1));
+    const rows: Btn[][] = [...tabs(TABS, tab, 'reports', { order })];
+    if (!sorted.length) return screen(`🛡 <b>Модерация</b>\n\n${tab === 'OPEN' ? 'Открытых жалоб нет ✨' : 'Пусто'}`, [...rows, [menu()]]);
+    const r = sorted[i];
+    if (r.status === 'OPEN') rows.unshift([btn(`⏳ ${order === 'old' ? 'Старые сверху' : 'Новые сверху'}`, 'reports', { tab, order: order === 'old' ? 'new' : 'old', i: 0 })]);
     const reasons = details(r);
     const history = r.reportsOnTarget > 1
       ? await api<Entry[]>('GET', '/admin/reports/' + encodeURIComponent(r.id) + '/history').catch(() => [])
@@ -134,22 +137,28 @@ export const reportRoutes: Routes = {
       if (index + 1 < photos.length) row.push(btn('Фото →', 'reports', { tab, i, photo: index + 1 }));
       rows.push(row);
     }
-    for (const [label, action] of actions(r)) rows.push([btn(label, 'reports.act', { id: r.id, action, tab, i })]);
-    rows.push(pager('reports', { tab }, 'i', i, items.length));
-    rows.push([btn('🔄', 'reports', { tab, i }), menu()]);
-    const result = screen(`🛡 <b>Модерация</b> · ${i + 1} из ${items.length}\n\n${card(r, reasons, history)}`, rows);
+    for (const [label, action] of actions(r)) rows.push([btn(label, 'reports.act', { id: r.id, action, tab, i, order })]);
+    rows.push(pager('reports', { tab, order }, 'i', i, sorted.length));
+    rows.push([btn('🔄', 'reports', { tab, order, i }), menu()]);
+    const result = screen(`🛡 <b>Модерация</b> · ${i + 1} из ${sorted.length}\n\n${card(r, reasons, history)}${r.status === 'OPEN' ? `\n\n⏱ Ждёт: ${age(r.createdAt)}` : ''}`, rows);
     if (photo) result.photo = { url: photo.url, caption: `Фото №${photo.number} · ${clip(r.listing!.title, 80)}` };
     return result;
   },
 
   async 'reports.act'({ p }) {
     const action = str(p.action);
-    const text = `${h(ACTION[action] ?? action)}\n\nНапишите причину или комментарий — он попадёт в журнал модерации${action === 'block' || action === 'block_user' ? ' и (для вещи) его увидит продавец' : ''}.`;
-    return ask(text, go('reports.do', p), go('reports', { tab: p.tab, i: p.i }), { skip: action === 'dismiss' || action === 'unblock' ? 'Без комментария' : 'Причина из жалобы' });
+    // Блокировки требуют причину (item 16); отклонить жалобу и разблокировать можно без комментария.
+    const optional = action === 'dismiss' || action === 'unblock';
+    const text = `${h(ACTION[action] ?? action)}\n\nНапишите причину или комментарий — он попадёт в журнал модерации${action === 'block' || action === 'block_user' ? ' и (для вещи) его увидит продавец' : ''}.${optional ? '' : '\n\nПричина обязательна — от 3 символов.'}`;
+    return ask(text, go('reports.do', p), go('reports', { tab: p.tab, i: p.i }), optional ? { skip: 'Без комментария' } : {});
   },
 
   async 'reports.do'({ api, p }) {
-    await api('POST', `/admin/reports/${str(p.id)}/resolve`, { action: str(p.action), reason: str(p.input) || null });
+    const action = str(p.action);
+    const reason = str(p.input).trim();
+    if (!reason && action !== 'dismiss' && action !== 'unblock') return ask('⚠️ Причина обязательна — от 3 символов. Напишите ещё раз:', go('reports.do', { ...p, input: undefined }), go('reports', { tab: p.tab, i: p.i }));
+    if (reason && reason.length < 3) return ask('⚠️ Причина обязательна — от 3 символов. Напишите ещё раз:', go('reports.do', { ...p, input: undefined }), go('reports', { tab: p.tab, i: p.i }));
+    await api('POST', `/admin/reports/${str(p.id)}/resolve`, { action, reason: reason || null });
     return toast('✅ Готово', go('reports', { tab: p.tab, i: p.i }));
   },
 };

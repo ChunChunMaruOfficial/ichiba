@@ -109,10 +109,11 @@ export const brandRoutes: Routes = {
     return toast('✖️ Отклонено, продавцу ушло письмо', go('brands', { tab: p.tab, i: p.i }));
   },
   async 'brands.revoke'({ p }) {
-    return ask('↩️ Забрать статус. Причина для журнала:', go('brands.revokedo', p), go('brands', { tab: p.tab, i: p.i }), { skip: 'Без причины' });
+    return ask('↩️ Забрать статус. Причина для журнала (от 3 символов):', go('brands.revokedo', p), go('brands', { tab: p.tab, i: p.i }));
   },
   async 'brands.revokedo'({ api, p }) {
-    await api('POST', `/admin/brand-applications/users/${str(p.userId)}/revoke`, { note: str(p.input) || null, kind: p.kind === 'CATALOG' ? 'CATALOG' : 'BRAND' });
+    if (str(p.input).trim().length < 3) return toast('Причина обязательна — от 3 символов', go('brands', { tab: p.tab, i: p.i }), true);
+    await api('POST', `/admin/brand-applications/users/${str(p.userId)}/revoke`, { note: str(p.input), kind: p.kind === 'CATALOG' ? 'CATALOG' : 'BRAND' });
     return toast('↩️ Статус снят', go('brands', { tab: p.tab, i: p.i }));
   },
 };

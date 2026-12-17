@@ -41,15 +41,18 @@ function card(c: Complaint) {
 export const complaintRoutes: Routes = {
   async complaints({ api, p }) {
     const tab = TABS.some(([t]) => t === p.tab) ? str(p.tab) : 'NEW';
+    const order = p.order === 'new' ? 'new' : 'old'; // старые сверху (item 15)
     const { items } = await api<{ items: Complaint[] }>('GET', `/admin/complaints?status=${tab}`);
-    const i = Math.min(int(p.i), Math.max(0, items.length - 1));
-    const rows: Btn[][] = [...tabs(TABS, tab, 'complaints')];
-    if (!items.length) return screen(`📮 <b>Обращения</b>\n\n${tab === 'NEW' ? 'Новых обращений нет ✨' : 'Пусто'}`, [...rows, [menu()]]);
-    const c = items[i];
-    if (c.status === 'NEW') rows.push([btn('✍️ Ответить на почту', 'complaints.write', { id: c.id, n: c.number, tab, i })]);
-    rows.push(pager('complaints', { tab }, 'i', i, items.length));
-    rows.push([btn('🔄', 'complaints', { tab, i }), menu()]);
-    return screen(`📮 <b>Обращения</b> · ${i + 1} из ${items.length}\n\n${card(c)}`, rows);
+    const sorted = [...items].sort((a, b) => (order === 'old' ? new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime() : new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()));
+    const i = Math.min(int(p.i), Math.max(0, sorted.length - 1));
+    const rows: Btn[][] = [...tabs(TABS, tab, 'complaints', { order })];
+    if (!sorted.length) return screen(`📮 <b>Обращения</b>\n\n${tab === 'NEW' ? 'Новых обращений нет ✨' : 'Пусто'}`, [...rows, [menu()]]);
+    const c = sorted[i];
+    if (c.status === 'NEW') rows.unshift([btn(`⏳ ${order === 'old' ? 'Старые сверху' : 'Новые сверху'}`, 'complaints', { tab, order: order === 'old' ? 'new' : 'old', i: 0 })]);
+    if (c.status === 'NEW') rows.push([btn('✍️ Ответить на почту', 'complaints.write', { id: c.id, n: c.number, tab, i, order })]);
+    rows.push(pager('complaints', { tab, order }, 'i', i, sorted.length));
+    rows.push([btn('🔄', 'complaints', { tab, order, i }), menu()]);
+    return screen(`📮 <b>Обращения</b> · ${i + 1} из ${sorted.length}\n\n${card(c)}`, rows);
   },
 
   async 'complaints.write'({ p }) {

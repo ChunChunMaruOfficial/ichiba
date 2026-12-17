@@ -85,6 +85,7 @@ export const listingRoutes: Routes = {
     return ask('🚫 Причина блокировки — её увидит продавец (от 3 символов):', go('listing.blockdo', p), go('listing', p));
   },
   async 'listing.blockdo'({ api, p }) {
+    if (str(p.input).trim().length < 3) return toast('Причина обязательна — от 3 символов', go('listing', p), true);
     await api('POST', `/admin/listings/${str(p.id)}/block`, { reason: str(p.input) });
     return toast('🚫 Вещь заблокирована, продавец уведомлён', go('listings', { tab: p.tab, q: p.q, page: p.page }));
   },

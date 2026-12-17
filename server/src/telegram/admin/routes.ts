@@ -11,6 +11,7 @@ import { legacyRoutes } from './legacy.js';
 import { listingRoutes } from './listings.js';
 import { logRoutes } from './log.js';
 import { reportRoutes } from './reports.js';
+import { reviewDisputeRoutes } from './review-disputes.js';
 import { userActionRoutes } from './user-actions.js';
 import { userRoutes } from './users.js';
 
@@ -26,6 +27,7 @@ export const ROUTES: Routes = {
   ...brandRoutes,
   ...articleRoutes,
   ...logRoutes,
+  ...reviewDisputeRoutes,
   ...importRoutes,
   ...dbRoutes,
   ...dbRowRoutes,

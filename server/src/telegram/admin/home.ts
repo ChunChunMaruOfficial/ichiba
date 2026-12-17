@@ -68,15 +68,17 @@ const count = (n: number) => (n > 0 ? ` (${n})` : '');
 export const homeRoutes: Routes = {
   async home({ api, admin }) {
     const safe = <T>(p: Promise<T>) => p.catch(() => null);
-    const [stats, disputes, complaints, brands, journal] = await Promise.all([
+    const [stats, disputes, complaints, brands, journal, reviewDisputes] = await Promise.all([
       safe(api<Stats>('GET', '/admin/stats')),
       safe(api<{ items: unknown[] }>('GET', '/admin/disputes?status=open')),
       safe(api<{ items: unknown[] }>('GET', '/admin/complaints?status=NEW')),
       safe(api<{ items: unknown[] }>('GET', '/admin/brand-applications?status=PENDING')),
       safe(api<{ pending: number }>('GET', '/admin/journal?status=PENDING')),
+      safe(api<unknown[]>('GET', '/admin/product-reviews/disputes')),
     ]);
     const reports = stats?.openReports ?? 0;
-    const waiting = reports + (disputes?.items.length ?? 0) + (complaints?.items.length ?? 0) + (brands?.items.length ?? 0) + (journal?.pending ?? 0);
+    const reviewQueue = reviewDisputes?.length ?? 0;
+    const waiting = reports + (disputes?.items.length ?? 0) + (complaints?.items.length ?? 0) + (brands?.items.length ?? 0) + (journal?.pending ?? 0) + reviewQueue;
     const text = [
       '🏮 <b>Админка ichiba</b>',
       `<i>@${h(admin.username)}</i>`,
@@ -89,6 +91,7 @@ export const homeRoutes: Routes = {
       [btn(`⚖️ Споры${count(disputes?.items.length ?? 0)}`, 'disputes'), btn(`📮 Обращения${count(complaints?.items.length ?? 0)}`, 'complaints')],
       [btn('📦 Объявления', 'listings'), btn('👥 Пользователи', 'users')],
       [btn(`🏮 Бренды${count(brands?.items.length ?? 0)}`, 'brands'), btn(`📰 Статьи${count(journal?.pending ?? 0)}`, 'articles')],
+      [btn(`⭐ Споры об отзывах${count(reviewQueue)}`, 'reviewdisputes')],
       [btn('📜 Журнал', 'log'), btn('📥 Импорты', 'imports')],
       [btn('🗂 Откуда узнали', 'foundvia'), btn('🔔 Уведомления', 'notify')],
       [btn('🗄 База данных', 'db'), btn('🔒 Выйти', 'lock')],
