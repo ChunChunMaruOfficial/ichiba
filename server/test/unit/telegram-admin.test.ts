@@ -4,10 +4,9 @@ import { JwtService } from '@nestjs/jwt';
 import { allowlisted, lockedOutFor, logPrefsOf, unlocked } from '../../src/telegram/admin/access.js';
 import { groupOf, logLine } from '../../src/telegram/admin/activity-labels.js';
 import { AdminApi } from '../../src/telegram/admin/api.js';
-import { parseValue } from '../../src/telegram/admin/db.js';
 import { ROUTES } from '../../src/telegram/admin/routes.js';
 import { AdminStore } from '../../src/telegram/admin/store.js';
-import { fit, pager } from '../../src/telegram/admin/ui.js';
+import { fit, maskEmail, maskPhone, pager } from '../../src/telegram/admin/ui.js';
 import type { RedisService } from '../../src/redis/redis.js';
 
 const H = 3600_000;
@@ -57,16 +56,67 @@ test('a journal line escapes what sellers typed', () => {
   assert.match(line, /Выставил/);
 });
 
-test('DB values are parsed by the column type', () => {
-  const col = (type: string, extra: object = {}) => ({ name: 'c', type, nullable: true, enumValues: null, pk: false, secret: false, ...extra });
-  assert.deepEqual(parseValue(col('text'), 'NULL'), { ok: true, value: null });
-  assert.equal(parseValue(col('text', { nullable: false }), 'null').ok, false);
-  assert.deepEqual(parseValue(col('text[]'), '["a","b"]'), { ok: true, value: ['a', 'b'] });
-  assert.equal(parseValue(col('text[]'), 'a,b').ok, false);
-  assert.deepEqual(parseValue(col('boolean'), 'да'), { ok: true, value: 'true' });
-  assert.equal(parseValue(col('jsonb'), '{oops').ok, false);
-  assert.equal(parseValue(col('"Role"', { enumValues: ['USER', 'ADMIN'] }), 'ROOT').ok, false);
-  assert.deepEqual(parseValue(col('text'), ' hi '), { ok: true, value: ' hi ' });
+test('contacts are masked in lists, full only in the card', () => {
+  assert.equal(maskEmail('ab***@gmail.com'), 'ab***@gmail.com');
+  assert.equal(maskEmail('anna.sokolova@gmail.com'), 'an***@gmail.com');
+  assert.equal(maskEmail('a@x.by'), 'a***@x.by');
+  assert.equal(maskEmail(''), '');
+  assert.equal(maskPhone('+375291234567'), '+375 ** *** ** 67');
+  assert.equal(maskPhone(''), '');
+});
+
+test('retired routes answer softly and do nothing', async () => {
+  const { ROUTES } = await import('../../src/telegram/admin/routes.js');
+  const db = ROUTES['db.save'];
+  const del = ROUTES['user.deldo'];
+  const pass = ROUTES['user.pass'];
+  assert.ok(db && del && pass, 'the old routes still answer');
+  for (const [name, handler] of [['db.save', db], ['user.deldo', del], ['user.pass', pass]] as const) {
+    let ran = 0;
+    const r = await handler({ admin: { id: 'a', username: 'x', role: 'ADMIN', sessionVersion: 1 }, api: (() => { ran++; return Promise.resolve({}); }) as never, p: {} });
+    assert.equal(r.kind, 'toast', name);
+    assert.match((r as { text: string }).text, /устарела/);
+    assert.equal(ran, 0, `${name}: no API call is made`);
+  }
+});
+
+test('the database row card is read-only and hides secret values', async () => {
+  const { dbRowRoutes } = await import('../../src/telegram/admin/db-row.js');
+  const paths: Array<{ method: string; path: string }> = [];
+  const r = await dbRowRoutes['db.row']({
+    admin: { id: 'a', username: 'x', role: 'ADMIN', sessionVersion: 1 },
+    api: (async (method: string, path: string) => {
+      paths.push({ method, path });
+      return {
+        columns: [
+          { name: 'id', type: 'uuid', nullable: false, enumValues: null, pk: true, secret: false },
+          { name: 'passwordHash', type: 'text', nullable: true, enumValues: null, pk: false, secret: true },
+          { name: 'city', type: 'text', nullable: true, enumValues: null, pk: false, secret: false },
+        ],
+        rows: [{ id: 'u1', passwordHash: '$2a$10$secret', city: 'Минск' }],
+      };
+    }) as never,
+    p: { table: 'User', key: { id: 'u1' } },
+  });
+  const text = (r as { text: string }).text;
+  assert.match(text, /Минск/);
+  assert.doesNotMatch(text, /secret/, 'the hash value is never shown');
+  assert.match(text, /•••/);
+  assert.deepEqual(paths, [{ method: 'GET', path: '/admin/db/User?filter=%7B%22id%22%3A%22u1%22%7D' }], 'read-only: a single GET');
+  const kb = (r as { rows: Array<Array<{ text: string }>> }).rows.flat().map((b) => b.text);
+  assert.ok(!kb.some((t) => /Изменить|Удалить/.test(t)), 'no edit or delete buttons');
+});
+
+test('the users list offers no role, password or delete actions', async () => {
+  const { ROUTES } = await import('../../src/telegram/admin/routes.js');
+  const r = await ROUTES['user.edit']({
+    admin: { id: 'a', username: 'x', role: 'ADMIN', sessionVersion: 1 },
+    api: (async () => ({})) as never,
+    p: { id: 'u9' },
+  });
+  const kb = (r as { rows: Array<Array<{ text: string }>> }).rows.flat().map((b) => b.text);
+  for (const t of kb) assert.doesNotMatch(t, /админом|Снять админа|Почта|Телефон/, t);
+  assert.ok(kb.some((t) => t === 'Ник') && kb.some((t) => t === 'Город') && kb.some((t) => t === 'О себе'));
 });
 
 test('screens stay within Telegram’s limits', () => {

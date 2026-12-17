@@ -102,6 +102,21 @@ export const menu = (): Btn => btn('🏠 Меню', 'home');
 export const int = (v: unknown, min = 0) => Math.max(min, Math.floor(Number(v) || 0));
 export const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
+/** Lists show contacts masked (item 10): full values only in the card. `ab***@gmail.com`, `+375 ** *** 12 34`. */
+export const maskEmail = (v: unknown) => {
+  const s = String(v ?? '');
+  const at = s.indexOf('@');
+  if (at <= 0) return s;
+  const head = s.slice(0, Math.min(2, at));
+  return `${head}***${s.slice(at)}`;
+};
+export const maskPhone = (v: unknown) => {
+  const digits = String(v ?? '').replace(/\D/g, '');
+  if (digits.length < 4) return String(v ?? '');
+  const tail = digits.slice(-2);
+  return `+${digits.slice(0, 3).padEnd(3, '*')} ** *** ** ${tail}`;
+};
+
 /** Telegram's limit is 4096 characters; screens stay well under it, this is the last line of defence. */
 export function fit(html: string) {
   if (html.length <= 4000) return html;

@@ -25,35 +25,6 @@ const keyOf = (cols: Column[], row: Record<string, unknown>) => Object.fromEntri
 const rowsOf = (api: Ctx['api'], table: string, p: Record<string, unknown>) =>
   api<Rows>('GET', `/admin/db/${encodeURIComponent(table)}${qs({ q: p.q, page: p.apiPage, sort: p.sort, dir: p.dir, filter: p.filter ? JSON.stringify(p.filter) : undefined })}`);
 
-/** A typed value as the API expects it: NULL, arrays as JSON, booleans in words or digits, anything else as text. */
-export function parseValue(col: Column, raw: string): { ok: true; value: unknown } | { ok: false; error: string } {
-  const t = raw.trim();
-  if (t.toUpperCase() === 'NULL') return col.nullable ? { ok: true, value: null } : { ok: false, error: 'Колонка не допускает NULL' };
-  if (col.type.endsWith('[]')) {
-    try {
-      const v = JSON.parse(t) as unknown;
-      return Array.isArray(v) ? { ok: true, value: v } : { ok: false, error: 'Нужен JSON-массив, например ["a","b"]' };
-    } catch {
-      return { ok: false, error: 'Нужен JSON-массив, например ["a","b"]' };
-    }
-  }
-  if (/^jsonb?$/.test(col.type)) {
-    try {
-      JSON.parse(t);
-      return { ok: true, value: t };
-    } catch {
-      return { ok: false, error: 'Нужен корректный JSON' };
-    }
-  }
-  if (col.type === 'boolean') {
-    if (/^(true|да|1|yes)$/i.test(t)) return { ok: true, value: 'true' };
-    if (/^(false|нет|0|no)$/i.test(t)) return { ok: true, value: 'false' };
-    return { ok: false, error: 'Нужно true или false' };
-  }
-  if (col.enumValues && !col.enumValues.includes(t)) return { ok: false, error: `Одно из: ${col.enumValues.join(', ')}` };
-  return { ok: true, value: raw };
-}
-
 export const dbRoutes: Routes = {
   async db({ api, p }) {
     const { tables } = await api<{ tables: Array<{ name: string }> }>('GET', '/admin/db');
@@ -64,7 +35,7 @@ export const dbRoutes: Routes = {
     for (let i = 0; i < list.length; i += 3) rows.push(list.slice(i, i + 3).map((t) => btn(t.name, 'db.table', { table: t.name })));
     rows.push(pager('db', {}, 'page', page, pages));
     rows.push([menu()]);
-    return screen(`🗄 <b>База данных</b>\n\nТаблиц: <b>${tables.length}</b>. Секретные колонки (хэши, токены, пароли) скрыты и не редактируются, все правки попадают в журнал модерации.`, rows);
+    return screen(`🗄 <b>База данных</b>\n\nТаблиц: <b>${tables.length}</b>. Просмотр: таблицы, строки, поиск и сортировка. Секретные колонки (хэши, токены, PIN) скрыты; правки и удаление — только в админке на сайте.`, rows);
   },
 
   async 'db.table'({ api, p }) {

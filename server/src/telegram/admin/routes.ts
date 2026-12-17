@@ -7,6 +7,7 @@ import { dbRoutes } from './db.js';
 import { disputeRoutes } from './disputes.js';
 import { homeRoutes } from './home.js';
 import { importRoutes } from './imports.js';
+import { legacyRoutes } from './legacy.js';
 import { listingRoutes } from './listings.js';
 import { logRoutes } from './log.js';
 import { reportRoutes } from './reports.js';
@@ -28,4 +29,6 @@ export const ROUTES: Routes = {
   ...importRoutes,
   ...dbRoutes,
   ...dbRowRoutes,
+  // Retired screens answer softly and do nothing (items 8–9).
+  ...legacyRoutes,
 };

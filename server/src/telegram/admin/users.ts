@@ -1,7 +1,7 @@
 import { qs } from './api.js';
 import type { Routes } from './ctx.js';
 import { LISTING_STATUS } from './home.js';
-import { a, ask, btn, byn, clip, day, dt, go, h, int, menu, pager, screen, site, str, tabs, toast, type Btn } from './ui.js';
+import { a, ask, btn, byn, clip, day, dt, go, h, int, maskEmail, maskPhone, menu, pager, screen, site, str, tabs, toast, type Btn } from './ui.js';
 
 interface Row {
   id: string;
@@ -61,7 +61,7 @@ export const userRoutes: Routes = {
     const offset = (page * PER_PAGE) % API_PAGE;
     const pages = Math.max(1, Math.ceil(res.total / PER_PAGE));
     const rows: Btn[][] = [...tabs(TABS, tab, 'users', { q })];
-    for (const u of res.items.slice(offset, offset + PER_PAGE)) rows.push([btn(`${flags(u)} @${clip(u.username, 20)} · ${u.listings} вещ. · ${u.email ? clip(u.email, 20) : (u.phone ?? (u.via.join('+') || '—'))}`, 'user', { id: u.id, tab, q, page })]);
+    for (const u of res.items.slice(offset, offset + PER_PAGE)) rows.push([btn(`${flags(u)} @${clip(u.username, 20)} · ${u.listings} вещ. · ${u.email ? clip(maskEmail(u.email), 20) : (u.phone ? maskPhone(u.phone) : (u.via.join('+') || '—'))}`, 'user', { id: u.id, tab, q, page })]);
     rows.push(pager('users', { tab, q }, 'page', Math.min(page, pages - 1), pages));
     rows.push([btn(q ? `🔎 «${clip(q, 16)}» ✕` : '🔎 Поиск', q ? 'users' : 'users.find', { tab, q: '' }), menu()]);
     return screen(`👥 <b>Пользователи</b>${q ? ` · «${h(q)}»` : ''}\n\nНайдено: <b>${res.total}</b>`, rows);
@@ -105,8 +105,9 @@ export const userRoutes: Routes = {
     const P = { id, ...back };
     const rows: Btn[][] = [];
     if (!u.deletedAt) {
-      // An admin's password is never reset from the panel (the API refuses too).
-      rows.push([btn('✏️ Изменить', 'user.edit', P), ...(u.role !== 'ADMIN' ? [btn('🔑 Новый пароль', 'user.pass', P)] : [])]);
+      // Roles, passwords and deletion are site-only (item 9); harmless profile fields still edit from here,
+      // each change confirmed with the PIN (item 4, user.field).
+      rows.push([btn('✏️ Изменить', 'user.edit', P)]);
       if (!self) rows.push([u.blockedAt ? btn('✅ Разблокировать', 'user.unblock', P) : btn('🚫 Заблокировать', 'user.block', P), u.listingsHiddenAt ? btn('👁 Показать аккаунт', 'user.show', P) : btn('🙈 Скрыть аккаунт', 'user.hide', P)]);
       const revoke: Btn[] = [];
       if (u.brandVerifiedAt) revoke.push(btn('Отозвать «Бренд»', 'user.revoke', { ...P, kind: 'BRAND' }));
@@ -114,8 +115,8 @@ export const userRoutes: Routes = {
       rows.push(revoke);
     }
     rows.push([btn('📜 Журнал продавца', 'log', { q: u.username }), btn('🗄 Строка в базе', 'db.row', { table: 'User', key: { id } })]);
-    if (!u.deletedAt && !self) rows.push([btn('🗑 Удалить аккаунт', 'user.del', P)]);
-    rows.push(site('Профиль на сайте', `/u/${u.username}`));
+    // Роли, пароли, удаление и контакты — на сайте (item 9): одна ссылка, где всё это есть.
+    rows.push(site('🌐 Открыть на сайте', `/admin/users?q=${encodeURIComponent(u.username)}`));
     rows.push([btn('← К списку', 'users', back), menu()]);
     // Absent fields (null) drop out; the blank lines between blocks stay.
     return screen(lines.filter((l) => l !== null).join('\n'), rows);
