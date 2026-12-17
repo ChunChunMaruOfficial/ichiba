@@ -42,6 +42,8 @@ interface Account extends Admin {
 }
 
 const dedicated = () => !!process.env.TELEGRAM_ADMIN_BOT_TOKEN;
+/** The panel inside the shared notification bot: development only, off unless explicitly asked for (item 6). */
+const shared = () => process.env.TELEGRAM_ADMIN_SHARED === 'true';
 const token = () => process.env.TELEGRAM_ADMIN_BOT_TOKEN || botToken();
 const webhookSecret = () => createHmac('sha256', process.env.JWT_SECRET ?? '').update('telegram-admin-webhook').digest('hex').slice(0, 48);
 const webhookUrl = () =>
@@ -100,7 +102,7 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
 
   constructor(
     private readonly prisma: PrismaService,
-    redis: RedisService,
+    private readonly redis: RedisService,
     jwt: JwtService,
   ) {
     this.store = new AdminStore(redis);
@@ -110,7 +112,8 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
   }
 
   get enabled() {
-    return !!token();
+    // Production runs the panel in its own bot; the shared-bot mode is an explicit development fallback.
+    return dedicated() || (shared() && !!botToken());
   }
   get dedicated() {
     return dedicated();
@@ -121,11 +124,18 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
   }
 
   onApplicationBootstrap() {
-    if (!this.enabled) return;
+    if (!this.enabled) {
+      this.logger.warn('TELEGRAM_ADMIN_BOT_TOKEN не задан — админ-панель в Telegram не запущена.');
+      return;
+    }
+    if (!this.redis.client) {
+      this.logger.warn('Redis недоступен (REDIS_URL не задан): состояния экранов, маршруты кнопок и счётчики попыток не переживут перезапуск — админ-панель не запущена.');
+      return;
+    }
     // Fail closed and say so: without an id allowlist the panel opens for nobody (access.ts allowlisted).
     const ids = (process.env.TELEGRAM_ADMIN_IDS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
     if (!ids.length) this.logger.warn('TELEGRAM_ADMIN_IDS не задан или пуст — админка в Telegram закрыта для всех. Укажите числовые Telegram id администраторов через запятую.');
-    if (!dedicated()) this.logger.warn('TELEGRAM_ADMIN_BOT_TOKEN не задан: админ-панель не работает в отдельном боте (общий режим — только для разработки, TELEGRAM_ADMIN_SHARED=true).');
+    if (!dedicated()) this.logger.warn('Админ-панель работает внутри общего бота (TELEGRAM_ADMIN_SHARED=true) — этот режим только для разработки.');
     background(this.connect(), 'admin bot setup');
   }
   onModuleDestroy() {
