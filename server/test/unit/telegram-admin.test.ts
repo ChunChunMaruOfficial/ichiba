@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { JwtService } from '@nestjs/jwt';
-import { allowlisted, lockedOutFor, logPrefsOf, sessionMs, unlocked } from '../../src/telegram/admin/access.js';
+import { allowlisted, lockedOutFor, logPrefsOf, unlocked } from '../../src/telegram/admin/access.js';
 import { groupOf, logLine } from '../../src/telegram/admin/activity-labels.js';
 import { AdminApi } from '../../src/telegram/admin/api.js';
 import { parseValue } from '../../src/telegram/admin/db.js';
@@ -24,24 +24,19 @@ test('a bot session holds only until it expires or the account’s sessions are 
   assert.equal(unlocked({ session: null }, 0, '42', now), false);
 });
 
-test('wrong passwords lock the bot for a while', () => {
+test('wrong PINs lock the bot for a while', () => {
   const now = Date.now();
   assert.equal(lockedOutFor({ failed: { n: 4, until: null } }, now), 0);
   assert.ok(lockedOutFor({ failed: { n: 0, until: new Date(now + 60_000).toISOString() } }, now) > 0);
   assert.equal(lockedOutFor({ failed: { n: 0, until: new Date(now - 1).toISOString() } }, now), 0);
 });
 
-test('session length is bounded and the Telegram allowlist is a second gate', () => {
-  process.env.TELEGRAM_ADMIN_SESSION_HOURS = '1000';
-  assert.equal(sessionMs(), 72 * H);
-  process.env.TELEGRAM_ADMIN_SESSION_HOURS = '';
-  assert.equal(sessionMs(), 12 * H);
-  process.env.TELEGRAM_ADMIN_IDS = '';
-  assert.equal(allowlisted(5), true);
+test('the Telegram allowlist is the first gate: empty list = nobody', () => {
   process.env.TELEGRAM_ADMIN_IDS = '111, 222';
   assert.equal(allowlisted(222), true);
   assert.equal(allowlisted(5), false);
   process.env.TELEGRAM_ADMIN_IDS = '';
+  assert.equal(allowlisted(222), false, 'an empty list closes the panel for everyone');
 });
 
 test('journal notifications: on for everything until changed', () => {

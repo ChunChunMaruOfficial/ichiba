@@ -10,16 +10,13 @@ import { AdminBotService } from '../../src/telegram/admin/admin-bot.js';
 import type { TgUpdate } from '../../src/telegram/bot-api.js';
 
 /**
- * The whole way through, with a stand-in Bot API and a stand-in admin API: who gets in, the password, the lockout,
- * signed buttons, and that every API call carries short-lived tokens of the right account.
+ * The whole way through, with a stand-in Bot API and a stand-in admin API: who gets in (by Telegram id only), the
+ * 6-digit PIN, the lockout, signed buttons, and that every API call carries short-lived tokens of the right account.
  */
 process.env.JWT_SECRET = 'test-secret-for-admin-bot';
 process.env.TELEGRAM_BOT_TOKEN = 'T';
 delete process.env.TELEGRAM_ADMIN_BOT_TOKEN;
-delete process.env.TELEGRAM_ADMIN_IDS;
-delete process.env.TELEGRAM_ADMIN_USERNAMES;
-/** The admin panel opens only for the owner's Telegram username (access.ts ownerUsername). */
-let OWNER = 'ChunChunMaruOn';
+process.env.TELEGRAM_ADMIN_IDS = String(777);
 process.env.APP_URL = 'http://localhost:3000';
 // The text panel by default here; the widget tests switch it on.
 process.env.TELEGRAM_ADMIN_WIDGETS = 'false';
@@ -62,8 +59,8 @@ after(() => {
   apiServer.close();
 });
 
-const PASSWORD = 'correct horse battery';
-let account: { id: string; username: string; role: string; sessionVersion: number; tgSessionVersion: number | null; passwordHash: string | null; tgChatId: string; tgAdmin: unknown; blockedAt: null; deletedAt: null };
+const PIN = '123456';
+let account: { id: string; username: string; role: string; sessionVersion: number; tgSessionVersion: number | null; tgChatId: string; tgAdmin: unknown; blockedAt: null; deletedAt: null };
 const audit: string[] = [];
 
 const prisma = {
@@ -93,15 +90,15 @@ const prisma = {
 let bot: AdminBotService;
 let upd = 1;
 beforeEach(() => {
-  account = { id: 'a1', username: 'boss', role: 'ADMIN', sessionVersion: 2, tgSessionVersion: 2, passwordHash: bcrypt.hashSync(PASSWORD, 4), tgChatId: String(CHAT), tgAdmin: null, blockedAt: null, deletedAt: null };
+  account = { id: 'a1', username: 'boss', role: 'ADMIN', sessionVersion: 2, tgSessionVersion: 2, tgChatId: String(CHAT), tgAdmin: { pin: { hash: bcrypt.hashSync(PIN, 4), at: new Date().toISOString() } }, blockedAt: null, deletedAt: null };
   bot = new AdminBotService(prisma, { client: null } as unknown as RedisService, jwt);
   tgCalls.length = 0;
   apiCalls.length = 0;
   audit.length = 0;
 });
 
-const say = (text: string, chat = CHAT, from = CHAT): TgUpdate => ({ update_id: upd++, message: { message_id: ++msgId, chat: { id: chat, type: chat === from ? 'private' : 'group' }, from: { id: from, username: OWNER }, text } });
-const tap = (data: string, from = CHAT): TgUpdate => ({ update_id: upd++, callback_query: { id: `q${upd}`, from: { id: from, username: OWNER }, data, message: { message_id: msgId, chat: { id: from, type: 'private' } } } });
+const say = (text: string, chat = CHAT, from = CHAT): TgUpdate => ({ update_id: upd++, message: { message_id: ++msgId, chat: { id: chat, type: chat === from ? 'private' : 'group' }, from: { id: from }, text } });
+const tap = (data: string, from = CHAT): TgUpdate => ({ update_id: upd++, callback_query: { id: `q${upd}`, from: { id: from }, data, message: { message_id: msgId, chat: { id: from, type: 'private' } } } });
 const lastText = () => [...tgCalls].reverse().find((c) => c.method === 'sendMessage' || c.method === 'editMessageText')?.body.text as string;
 const buttons = () => {
   const c = [...tgCalls].reverse().find((x) => x.method === 'sendMessage' || x.method === 'editMessageText');
@@ -109,33 +106,56 @@ const buttons = () => {
 };
 const unlock = async () => {
   await bot.handle(say('/admin'));
-  await bot.handle(say(PASSWORD));
+  await bot.handle(say(PIN));
 };
 
-test('a linked admin is asked for the password first, and the password leaves the chat', async () => {
+test('a linked admin is asked for the PIN first, and the PIN leaves the chat', async () => {
   assert.equal(await bot.wants(say('/admin')), true);
   await bot.handle(say('/admin'));
-  assert.match(lastText(), /Введите пароль/);
-  assert.equal(apiCalls.length, 0, 'nothing is read before the password');
-  await bot.handle(say(PASSWORD));
-  assert.ok(tgCalls.some((c) => c.method === 'deleteMessage'), 'the message with the password is deleted');
-  assert.match(lastText(), /Админка открыта/);
+  assert.match(lastText(), /Введите PIN/);
+  assert.equal(apiCalls.length, 0, 'nothing is read before the PIN');
+  await bot.handle(say(PIN));
+  assert.ok(tgCalls.some((c) => c.method === 'deleteMessage'), 'the message with the PIN is deleted');
+  assert.match(lastText(), /Админка открыта до/);
+  assert.match(lastText(), /\(по Минску\)/);
   assert.match(lastText(), /Админка ichiba/);
   assert.deepEqual(audit, ['tg_admin_unlock']);
 });
 
-test('the same linked ADMIN account from a Telegram with another username gets nothing', async () => {
-  OWNER = 'not_the_owner';
+test('a Telegram id outside TELEGRAM_ADMIN_IDS gets nothing, even with the admin account linked', async () => {
+  process.env.TELEGRAM_ADMIN_IDS = String(999_999);
   try {
     assert.equal(await bot.wants(say('/admin')), false, 'falls through to the shop menu');
     await bot.handle(say('/admin'));
-    await bot.handle(say(PASSWORD));
-    assert.ok(!tgCalls.some((c) => /Введите пароль|Админка открыта/.test(String(c.body.text ?? ''))));
+    await bot.handle(say(PIN));
+    assert.ok(!tgCalls.some((c) => /Введите PIN|Админка открыта/.test(String(c.body.text ?? ''))));
     assert.equal(apiCalls.length, 0);
     assert.deepEqual(audit, []);
   } finally {
-    OWNER = 'ChunChunMaruOn';
+    process.env.TELEGRAM_ADMIN_IDS = String(CHAT);
   }
+});
+
+test('an empty allowlist closes the panel for everyone', async () => {
+  process.env.TELEGRAM_ADMIN_IDS = '';
+  try {
+    await bot.handle(say('/admin'));
+    assert.equal(apiCalls.length, 0);
+    assert.deepEqual(audit, []);
+    assert.ok(!tgCalls.some((c) => /Админка открыта/.test(String(c.body.text ?? ''))));
+  } finally {
+    process.env.TELEGRAM_ADMIN_IDS = String(CHAT);
+  }
+});
+
+test('without a PIN the panel sends to the site and nothing opens', async () => {
+  account.tgAdmin = {};
+  await bot.handle(say('/admin'));
+  assert.match(lastText(), /PIN не задан\. Задайте его на сайте: Админка → Безопасность → PIN для бота\./);
+  await bot.handle(say('123456'));
+  assert.match(lastText(), /PIN не задан/);
+  assert.equal(apiCalls.length, 0);
+  assert.ok(!tgCalls.some((c) => /Админка открыта/.test(String(c.body.text ?? ''))));
 });
 
 test('API calls carry the account’s own short-lived session and admin tokens', async () => {
@@ -149,25 +169,26 @@ test('API calls carry the account’s own short-lived session and admin tokens',
   assert.deepEqual([admin.sub, admin.purpose], ['a1', 'admin']);
 });
 
-test('wrong passwords are counted, logged and end in a lockout', async () => {
+test('wrong PINs are counted, logged and end in a lockout; the hint never says what was wrong', async () => {
   await bot.handle(say('/admin'));
   for (let i = 1; i <= 4; i++) {
     await bot.handle(say(`nope${i}`));
     assert.match(lastText(), new RegExp(`Осталось попыток: ${5 - i}`));
+    assert.doesNotMatch(lastText(), /парол|формат|символ/, 'no hint about what exactly was wrong');
   }
   await bot.handle(say('nope5'));
   assert.match(lastText(), /закрыта на 15 минут/);
-  await bot.handle(say(PASSWORD));
-  assert.match(lastText(), /Слишком много неверных паролей/, 'even the right password waits out the lockout');
+  await bot.handle(say(PIN));
+  assert.match(lastText(), /Слишком много неверных PIN/, 'even the right PIN waits out the lockout');
   assert.equal(audit.filter((a) => a === 'tg_admin_unlock_failed').length, 5);
 });
 
 test('guesses sent all at once still stop at five', async () => {
   await bot.handle(say('/admin'));
   await Promise.all(Array.from({ length: 12 }, (_, i) => bot.handle(say(`guess${i}`))));
-  assert.ok(audit.filter((a) => a === 'tg_admin_unlock_failed').length <= 5, 'at most five passwords are ever checked');
-  await bot.handle(say(PASSWORD));
-  assert.ok(!audit.includes('tg_admin_unlock'), 'the right password waits out the lockout too');
+  assert.ok(audit.filter((a) => a === 'tg_admin_unlock_failed').length <= 5, 'at most five PINs are ever checked');
+  await bot.handle(say(PIN));
+  assert.ok(!audit.includes('tg_admin_unlock'), 'the right PIN waits out the lockout too');
 });
 
 test('buttons are signed for this chat; forged or foreign ones do nothing', async () => {
@@ -183,12 +204,12 @@ test('buttons are signed for this chat; forged or foreign ones do nothing', asyn
   assert.equal(apiCalls.length, before, 'another Telegram account gets nowhere');
 });
 
-test('a password reset elsewhere closes the bot, and so does losing the role', async () => {
+test('a PIN change elsewhere (sessionVersion bump) closes the bot, and so does losing the role', async () => {
   await unlock();
   account.sessionVersion = 3;
   account.tgSessionVersion = 3;
   await bot.handle(say('/admin'));
-  assert.match(lastText(), /Введите пароль/);
+  assert.match(lastText(), /Введите PIN/);
   account.role = 'USER';
   assert.equal(await bot.wants(say('/admin')), false);
   await bot.handle(tap('ad:xxxxxxxxxxxx:0|zzzzzzzzzzz'));
@@ -209,9 +230,9 @@ test('/lock closes the session', async () => {
   await bot.handle(say('/lock'));
   assert.match(lastText(), /Админка закрыта/);
   const moderation = buttons();
-  assert.equal(moderation.length, 0, 'the password prompt has no buttons');
+  assert.equal(moderation.length, 0, 'the PIN prompt has no buttons');
   await bot.handle(say('/admin'));
-  assert.match(lastText(), /Введите пароль/);
+  assert.match(lastText(), /Введите PIN/);
 });
 
 test('/lock wins over a concurrent write of the 🔔 settings (keys are written in place)', async () => {
@@ -225,10 +246,10 @@ test('/lock wins over a concurrent write of the 🔔 settings (keys are written 
   assert.equal((account.tgAdmin as { session: unknown }).session, null);
 });
 
-test('a password typed after a shop button still goes to the panel, never to the shop', async () => {
+test('a PIN typed after a shop button still goes to the panel, never to the shop', async () => {
   await bot.handle(say('/admin'));
   await bot.forget(CHAT, { keepUnlock: true });
-  assert.equal(await bot.wants(say('some text')), true, 'the password prompt survives other buttons');
+  assert.equal(await bot.wants(say('some text')), true, 'the PIN prompt survives other buttons');
   await bot.forget(CHAT);
   assert.equal(await bot.wants(say('some text')), false, '/cancel or a new shop input drops it');
 });
@@ -242,7 +263,7 @@ test('the panel asking for text drops the shop’s pending input', async () => {
 
 test('a one-time screen is hidden by the sweep, not by a timer in the process', async () => {
   await unlock();
-  // Stand-in for the new-password screen: put an expiry on the panel as present() does.
+  // Stand-in for the one-time screen: put an expiry on the panel as present() does.
   const panel = (await bot.store.state(String(CHAT))).panel!;
   await bot.store.addExpiry(String(CHAT), panel, Date.now() - 1);
   await bot.sweepExpired();

@@ -22,6 +22,7 @@ const NAV: Array<[string, string]> = [
   ["/admin/journal", "Статьи"],
   ["/admin/log", "Журнал"],
   ["/admin/imports", "Импорты"],
+  ["/admin/security", "Безопасность"],
   ["/admin/db", "База данных"],
 ];
 

@@ -141,8 +141,9 @@ model User {
   tgSessionVersion     Int?
   /// Which groups go to Telegram: { deals, offers, auctions, chat, favorites, interest, digest, account } — all on when absent.
   tgPrefs              Json?
-  /// Admin bot (server/src/telegram/admin): { session: { until, sv }, failed: { n, until }, log: { mode, off, digestAt } }.
-  /// Only ADMIN accounts get one; the session opens with the account's password and dies with its sessionVersion.
+  /// Admin bot (server/src/telegram/admin): { session: { until, sv, chat }, failed: { n, until }, pin: { hash, at },
+  /// log: { mode, off, digestAt } }. Only ADMIN accounts get one; the session opens with the 6-digit PIN set on the
+  /// site (POST /admin/pin, never typed in the chat) and dies with its sessionVersion or after 30 minutes idle.
   tgAdmin              Json?
   /// SHA-256 of the one-time /start token from «Подключить Telegram», and until when it works.
   tgLinkTokenHash      String?   @unique

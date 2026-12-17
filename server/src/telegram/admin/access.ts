@@ -3,12 +3,15 @@ import type { LogGroup } from './activity-labels.js';
 /** User.tgAdmin: the bot's own state for an ADMIN account. */
 export interface TgAdminState {
   /**
-   * Opened with the account's password in one chat; dies at `until`, when the account's sessionVersion moves on, or
-   * when the account is linked to another Telegram (the unlock never travels with a re-link).
+   * Opened with the 6-digit PIN (set on the site, never typed as the site password) in one chat; dies at `until`,
+   * when the account's sessionVersion moves on, or when the account is linked to another Telegram (the unlock never
+   * travels with a re-link).
    */
   session?: { until: string; sv: number; chat?: string } | null;
-  /** Wrong passwords in a row; at MAX_FAILS the bot stops listening until `until`. */
+  /** Wrong PINs in a row; at MAX_FAILS the bot stops listening until `until`. */
   failed?: { n: number; until?: string | null } | null;
+  /** The panel's PIN: only its bcrypt hash, set on the site (POST /admin/pin). Null = the panel stays closed. */
+  pin?: { hash: string; at: string } | null;
   log?: LogPrefs;
 }
 export interface LogPrefs {

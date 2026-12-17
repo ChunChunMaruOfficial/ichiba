@@ -3,6 +3,7 @@ import {
   Body,
   CanActivate,
   Controller,
+  Delete,
   ExecutionContext,
   ForbiddenException,
   Get,
@@ -19,10 +20,12 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
+import * as bcrypt from 'bcryptjs';
 import type { Request } from 'express';
 import { ADMIN_COOKIE, AuthUser, CurrentUser, forgetSessionStatus, fromLoopback } from '../auth/auth.guard.js';
 import { ZodPipe } from '../common/zod.js';
 import type { Prisma, ReportStatus } from '../generated/prisma/client.js';
+import { stateOf } from '../telegram/admin/access.js';
 import { cardInclude, serializeCard } from '../listings/listing.serializer.js';
 import { photoUrls } from '../media/media.service.js';
 import { ListingsService, marketOf } from '../listings/listings.service.js';
@@ -124,10 +127,16 @@ const BlockDto = z.object({ reason: z.string().trim().min(3, 'Укажите п�
 const MarketDto = z.object({ market: z.enum(['brands', 'resale']), reason: z.string().trim().max(300).nullish() });
 
 /** Internal admin section of the same app (frame 30 item 7). */
+/** The Telegram panel's PIN: exactly six digits; the account's password confirms the change. */
+const PinDto = z.object({
+  pin: z.string().regex(/^\d{6}$/, 'PIN — ровно шесть цифр'),
+  password: z.string().min(1, 'Подтвердите паролем аккаунта'),
+});
+const PinDeleteDto = z.object({ password: z.string().min(1, 'Подтвердите паролем аккаунта') });
+
 @Controller('admin')
 @UseGuards(AdminGuard)
-export class AdminController {
-  constructor(
+export class AdminController {  constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
     private readonly listings: ListingsService,
@@ -138,6 +147,46 @@ export class AdminController {
   session() {
     return { ok: true };
   }
+
+  /** Is a bot PIN set for this admin's account (the Telegram panel asks before it opens). */
+  @Get('pin')
+  async pin(@CurrentUser() admin: AuthUser) {
+    const u = await this.prisma.user.findUnique({ where: { id: admin.id }, select: { tgAdmin: true } });
+    return { set: !!stateOf(u?.tgAdmin).pin?.hash };
+  }
+
+  /**
+   * Sets the Telegram panel's PIN (6 digits). Only from the site, with the account's password confirmed here — the
+   * password is never typed in the chat. Only the bcrypt hash is stored, in User.tgAdmin.pin; setting or changing
+   * the PIN closes every open bot session at once.
+   */
+  @Post('pin')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 3600_000 } })
+  async setPin(@CurrentUser() admin: AuthUser, @Body(new ZodPipe(PinDto)) dto: z.infer<typeof PinDto>) {
+    const u = await this.prisma.user.findUnique({ where: { id: admin.id }, select: { passwordHash: true, tgAdmin: true } });
+    if (!u?.passwordHash || !(await bcrypt.compare(dto.password, u.passwordHash))) throw new UnauthorizedException({ message: 'Неверный пароль аккаунта' });
+    const s = stateOf(u.tgAdmin);
+    await this.prisma.user.update({
+      where: { id: admin.id },
+      // The whole object at once: setting a PIN is rare and closes the session anyway, so a concurrent /lock loses
+      // nothing (it wanted the session closed too).
+      data: { tgAdmin: { ...s, pin: { hash: await bcrypt.hash(dto.pin, 10), at: new Date().toISOString() }, session: null, failed: null } as unknown as Prisma.InputJsonValue },
+    });
+    return { ok: true };
+  }
+
+  /** Removes the PIN: the panel then refuses to open until a new one is set on the site. */
+  @Delete('pin')
+  @HttpCode(200)
+  async removePin(@CurrentUser() admin: AuthUser, @Body(new ZodPipe(PinDeleteDto)) dto: z.infer<typeof PinDeleteDto>) {
+    const u = await this.prisma.user.findUnique({ where: { id: admin.id }, select: { passwordHash: true, tgAdmin: true } });
+    if (!u?.passwordHash || !(await bcrypt.compare(dto.password, u.passwordHash))) throw new UnauthorizedException({ message: 'Неверный пароль аккаунта' });
+    const s = stateOf(u.tgAdmin);
+    await this.prisma.user.update({ where: { id: admin.id }, data: { tgAdmin: { ...s, pin: null, session: null, failed: null } as unknown as Prisma.InputJsonValue } });
+    return { ok: true };
+  }
+
 
   @Get('stats')
   async stats() {

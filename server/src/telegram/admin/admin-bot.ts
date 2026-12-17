@@ -19,7 +19,7 @@ import { Panel } from './panel.js';
 import { ROUTES } from './routes.js';
 import { notifyRoutes } from './notify.js';
 import { AdminStore, type ChatState } from './store.js';
-import { ask, btn, go, h, type Go, type Result, type Screen } from './ui.js';
+import { ask, btn, go, h, menu, screen, type Go, type Result, type Screen } from './ui.js';
 import { ADMIN_WIDGET_HTML } from './widget-html.js';
 import { split, toModel } from './widget-model.js';
 
@@ -36,7 +36,8 @@ type Mode = 'widget' | 'panel';
 
 interface Account extends Admin {
   chat: string;
-  passwordHash: string | null;
+  /** The panel's PIN: only its bcrypt hash, set on the site (POST /admin/pin); the account password never enters the chat. */
+  pinHash: string | null;
   tgAdmin: unknown;
 }
 
@@ -47,15 +48,17 @@ const webhookUrl = () =>
   process.env.TELEGRAM_ADMIN_WEBHOOK_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}/telegram/admin-webhook` : null);
 
 /**
- * The admin panel in Telegram. Runs in its own bot when TELEGRAM_ADMIN_BOT_TOKEN is set, otherwise inside the
- * notification bot behind /admin. Who gets in, checked on every single update:
+ * The admin panel in Telegram, in its own bot (TELEGRAM_ADMIN_BOT_TOKEN — required). Who gets in, checked on every
+ * single update:
  *  1. a private chat, written by the Telegram account itself;
- *  2. that Telegram is linked (settings → Telegram) to an account with role ADMIN, not blocked or deleted — read
+ *  2. that Telegram's numeric id is in TELEGRAM_ADMIN_IDS (required, an empty list closes the panel for everyone);
+ *  3. the Telegram is linked (settings → Telegram) to an account with role ADMIN, not blocked or deleted — read
  *     from the database each time, so a role taken away closes the bot at once;
- *  3. optional TELEGRAM_ADMIN_IDS allowlist;
- *  4. the account's password typed in the bot (deleted from the chat at once), good for TELEGRAM_ADMIN_SESSION_HOURS
- *     and only while the account's sessionVersion is the same (a password reset or a block ends it); five wrong
- *     passwords lock the bot for 15 minutes; every unlock and failure goes to the moderation log.
+ *  4. the account's 6-digit PIN typed in the bot (deleted from the chat at once), set on the site with the account's
+ *     password (Админка → Безопасность → PIN для бота; the site password itself is never typed in the chat); good for
+ *     TELEGRAM_ADMIN_SESSION_HOURS (2 by default, 1–12) and only while the account's sessionVersion is the same (a
+ *     password reset or a block ends it); five wrong PINs lock the bot for 15 minutes; every unlock and failure goes
+ *     to the moderation log. Dangerous actions ask for the PIN again.
  * Then every action is a request to the server's own /admin API (api.ts) with the same guards as the site.
  */
 @Injectable()
@@ -183,12 +186,12 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
     if (!tgUserId || !allowlisted(tgUserId)) return null;
     const u = await this.prisma.user.findFirst({
       where: { tgChatId: String(tgUserId), role: 'ADMIN', blockedAt: null, deletedAt: null },
-      select: { id: true, username: true, sessionVersion: true, tgSessionVersion: true, passwordHash: true, tgAdmin: true },
+      select: { id: true, username: true, sessionVersion: true, tgSessionVersion: true, tgAdmin: true },
     });
     // A link made before the account's last password reset / block / «выйти везде» is void (notifier.ts linkedAccounts).
     if (!u || u.tgSessionVersion !== u.sessionVersion) return null;
     const { tgSessionVersion: _, ...rest } = u;
-    return { ...rest, role: 'ADMIN', chat: String(tgUserId) };
+    return { ...rest, role: 'ADMIN', chat: String(tgUserId), pinHash: stateOf(u.tgAdmin).pin?.hash ?? null };
   }
 
   private saveTg(userId: string, key: 'session' | 'failed', value: unknown) {
@@ -243,11 +246,16 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
 
   private lockAsk() {
     return ask(
-      '🔐 <b>Админка ichiba</b>\n\nВведите пароль администратора — тот же, что для входа в админку на сайте. Сообщение с паролем сразу удалится из чата.',
+      '🔐 <b>Админка ichiba</b>\n\nВведите PIN админ-бота — шесть цифр, задаются на сайте: Админка → Безопасность → PIN для бота. Сообщение с PIN сразу удалится из чата.',
       go('unlock'),
       go('unlock'),
       { secret: true },
     );
+  }
+
+  /** The closed-panel screen: the PIN prompt when one is set, otherwise the way to set it — nothing else opens. */
+  private lockScreen(account: Account) {
+    return account.pinHash ? this.lockAsk() : screen('🔐 PIN не задан. Задайте его на сайте: Админка → Безопасность → PIN для бота.', [[menu()]]);
   }
 
   private async onMessage(account: Account, chatId: string, m: TgMessage, state: ChatState) {
@@ -260,7 +268,7 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
 
     if (/^\/lock(@\w+)?$/.test(text)) return this.lock(account, chatId, state, mode, true);
     if (pending?.then.r === 'unlock' && !text.startsWith('/')) return this.unlock(account, chatId, text, state, mode);
-    if (!unlocked(s, account.sessionVersion, chatId)) return this.present(account, chatId, this.lockAsk(), { ...state, ask: undefined }, { fresh: !pending, mode });
+    if (!unlocked(s, account.sessionVersion, chatId)) return this.present(account, chatId, this.lockScreen(account), { ...state, ask: undefined }, { fresh: !pending, mode });
     if (/^\/(review_disputes|review_close)\b/.test(text)) {
       let result:string;
       try {
@@ -306,8 +314,8 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
     const panelState: ChatState = { ...state, panel: underWidget ? state.panel : (cq.message?.message_id ?? state.panel), ask: undefined };
     const s = stateOf(account.tgAdmin);
     if (!unlocked(s, account.sessionVersion, chatId)) {
-      await answer('Админка закрыта — введите пароль');
-      return this.present(account, chatId, this.lockAsk(), panelState, { mode: 'panel' });
+      await answer('Админка закрыта — введите PIN');
+      return this.present(account, chatId, this.lockScreen(account), panelState, { mode: 'panel' });
     }
     const route = await this.store.route(chatId, verified(chatId, cq.data) ?? '');
     if (!route) {
@@ -349,8 +357,8 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
     const state = await this.store.state(chatId);
     const w = state.widget!;
     if (!unlocked(stateOf(account.tgAdmin), account.sessionVersion, chatId)) {
-      await answer({ t: '🔐 Введите пароль в чат' });
-      return this.present(account, chatId, this.lockAsk(), { ...state, ask: undefined }, { mode: 'widget' });
+      await answer({ t: '🔐 Введите PIN в чат' });
+      return this.present(account, chatId, this.lockScreen(account), { ...state, ask: undefined }, { mode: 'widget' });
     }
     const m = /^([bfr])(\d{1,9})(?:\.(\d{1,3}))?$/.exec(q.data ?? '');
     if (!m) return answer({ e: 'Не понял кнопку' });
@@ -408,40 +416,41 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
     return { mid: sent.message_id, rev, scr, last };
   }
 
-  // ---------- password ----------
+  // ---------- PIN ----------
 
-  private async unlock(account: Account, chatId: string, password: string, state: ChatState, mode: Mode) {
+  private async unlock(account: Account, chatId: string, pin: string, state: ChatState, mode: Mode) {
     const s = stateOf(account.tgAdmin);
-    const lock = this.lockAsk();
-    const again = (note: string) => this.present(account, chatId, lock, state, { note, mode });
+    const again = (note: string) => this.present(account, chatId, this.lockScreen(account), state, { note, mode });
     const wait = lockedOutFor(s);
-    if (wait) return again(`⛔️ Слишком много неверных паролей. Попробуйте через ${Math.ceil(wait / 60_000)} мин.\n\n`);
-    if (!account.passwordHash) return again('⚠️ У аккаунта нет пароля. Задайте его на сайте: вход в админку → «Забыли пароль?».\n\n');
+    if (wait) return again(`⛔️ Слишком много неверных PIN. Попробуйте через ${Math.ceil(wait / 60_000)} мин.\n\n`);
+    // Without a PIN nothing opens: it is set on the site only, with the account's password (never typed here).
+    if (!account.pinHash) return again('🔐 PIN не задан. Задайте его на сайте: Админка → Безопасность → PIN для бота.\n\n');
     // Counted before the check and atomically (Redis INCR): guesses sent in parallel each get their own number, so
-    // the sixth one is refused unseen however many arrive at once. Reset only by a right password.
-    const attempt = await this.store.count(`pwfail:${account.id}`, LOCKOUT_MS / 1000);
-    if (attempt > MAX_FAILS) return again('⛔️ Слишком много неверных паролей. Попробуйте через 15 мин.\n\n');
-    const ok = password.length > 0 && password.length <= 200 && (await bcrypt.compare(password, account.passwordHash));
+    // the sixth one is refused unseen however many arrive at once. Reset only by a right PIN. The counter lives in
+    // Redis (store), so it survives a restart.
+    const attempt = await this.store.count(`pinfail:${account.id}`, LOCKOUT_MS / 1000);
+    if (attempt > MAX_FAILS) return again('⛔️ Слишком много неверных PIN. Попробуйте через 15 мин.\n\n');
+    const ok = /^\d{6}$/.test(pin) && (await bcrypt.compare(pin, account.pinHash));
     if (!ok) {
       const n = attempt;
       const locked = n >= MAX_FAILS;
       await this.saveTg(account.id, 'failed', locked ? { n: 0, until: new Date(Date.now() + LOCKOUT_MS).toISOString() } : { n, until: null });
       await this.audit(account.id, 'tg_admin_unlock_failed', locked ? 'пять попыток подряд — пауза 15 минут' : `попытка ${n}`);
-      this.logger.warn(`wrong admin password in the Telegram bot for @${account.username} (${locked ? 'locked for 15 min' : `attempt ${n}`})`);
-      return again(locked ? '⛔️ Пять неверных паролей подряд — админка в боте закрыта на 15 минут.\n\n' : `⚠️ Неверный пароль. Осталось попыток: ${MAX_FAILS - n}.\n\n`);
+      this.logger.warn(`wrong admin PIN in the Telegram bot for @${account.username} (${locked ? 'locked for 15 min' : `attempt ${n}`})`);
+      return again(locked ? '⛔️ Пять неверных PIN подряд — админка в боте закрыта на 15 минут.\n\n' : `⚠️ Неверный PIN. Осталось попыток: ${MAX_FAILS - n}.\n\n`);
     }
     const until = new Date(Date.now() + sessionMs());
-    await this.store.reset(`pwfail:${account.id}`);
+    await this.store.reset(`pinfail:${account.id}`);
     await this.saveTg(account.id, 'failed', null);
     await this.saveTg(account.id, 'session', { until: until.toISOString(), sv: account.sessionVersion, chat: chatId });
     await this.audit(account.id, 'tg_admin_unlock');
-    const note = `🔓 Админка открыта до ${until.toLocaleTimeString('ru-RU', { timeZone: 'Europe/Minsk', hour: '2-digit', minute: '2-digit' })}.\n\n`;
+    const note = `🔓 Админка открыта до ${until.toLocaleTimeString('ru-RU', { timeZone: 'Europe/Minsk', hour: '2-digit', minute: '2-digit' })} (по Минску).\n\n`;
     return this.present(account, chatId, await this.run(account, go('home')), { ...state, ask: undefined }, { note, mode, route: go('home') });
   }
 
   private async lock(account: Account, chatId: string, state: ChatState, mode: Mode, fresh: boolean) {
     await this.saveTg(account.id, 'session', null);
-    return this.present(account, chatId, this.lockAsk(), state, { note: '🔒 Админка закрыта.\n\n', fresh, mode });
+    return this.present(account, chatId, this.lockScreen(account), state, { note: '🔒 Админка закрыта.\n\n', fresh, mode });
   }
 
   // ---------- routes ----------
@@ -493,7 +502,7 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
         next.ask = { then: r.then, back: r.back, secret: r.secret, text: r.text, skip: r.skip, mode: 'widget' };
         await this.onAsk?.(chatId);
         // Locked: the widget says so, the password prompt is a message under it.
-        if (r.then.r === 'unlock' && state.widget) next.widget = await this.drawWidget(chatId, { text: '🔐 Админка закрыта\nВведите пароль администратора в чат — сообщение с ним сразу удалится.', rows: [] }, note, state, undefined, false);
+        if (r.then.r === 'unlock' && state.widget) next.widget = await this.drawWidget(chatId, { text: '🔐 Админка закрыта\nВведите PIN в чат — сообщение с ним сразу удалится.', rows: [] }, note, state, undefined, false);
         next.prompt = await this.panel.show(chatId, this.panel.askScreen(r, note), {}, {});
       } else if (r.expireMs) {
         // A new password: a plain message the minute sweep hides; the widget stays as it was.

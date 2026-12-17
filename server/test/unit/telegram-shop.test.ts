@@ -291,18 +291,13 @@ test('a link made before the password was reset is void', async () => {
 
 // ---------- the owner gate on /admin, the shared command lists ----------
 
-test('/admin opens only for the owner’s Telegram username, and only narrows access', async () => {
-  const { ownerUsername } = await import('../../src/telegram/admin/access.js');
-  delete process.env.TELEGRAM_ADMIN_USERNAMES;
-  assert.equal(ownerUsername('ChunChunMaruOn'), true);
-  assert.equal(ownerUsername('chunchunmaruon'), true, 'Telegram usernames are case-insensitive');
-  assert.equal(ownerUsername('ChunChunMaruOff'), false);
-  assert.equal(ownerUsername(undefined), false, 'no username: refused');
-  assert.equal(ownerUsername(''), false);
-  process.env.TELEGRAM_ADMIN_USERNAMES = '@someone, other';
-  assert.equal(ownerUsername('someone'), true);
-  assert.equal(ownerUsername('ChunChunMaruOn'), false, 'the env list replaces the default');
-  delete process.env.TELEGRAM_ADMIN_USERNAMES;
+test('the admin gate in the shared bot is the numeric id allowlist, never a username', async () => {
+  process.env.TELEGRAM_ADMIN_IDS = '777';
+  const { allowlisted } = await import('../../src/telegram/admin/access.js');
+  assert.equal(allowlisted(777), true);
+  assert.equal(allowlisted(778), false);
+  process.env.TELEGRAM_ADMIN_IDS = '';
+  assert.equal(allowlisted(777), false, 'empty list = closed for everyone');
 });
 
 test('an admin chat keeps every shop command next to /admin', async () => {

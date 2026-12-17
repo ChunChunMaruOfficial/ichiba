@@ -23,11 +23,15 @@ test('Mini App authenticates a fresh signed identity and rejects tampering, dupl
 
 test('journal retries a failed batch and delivers all events sharing a timestamp', async (t) => {
   t.mock.method(Date, 'now', () => Date.UTC(2026, 0, 1, 12));
-  const previous = process.env.ADMIN_TELEGRAM_CHAT_ID;
+  const previousChat = process.env.ADMIN_TELEGRAM_CHAT_ID;
   process.env.ADMIN_TELEGRAM_CHAT_ID = '42';
+  const previousIds = process.env.TELEGRAM_ADMIN_IDS;
+  process.env.TELEGRAM_ADMIN_IDS = '42';
   t.after(() => {
-    if (previous === undefined) delete process.env.ADMIN_TELEGRAM_CHAT_ID;
-    else process.env.ADMIN_TELEGRAM_CHAT_ID = previous;
+    if (previousChat === undefined) delete process.env.ADMIN_TELEGRAM_CHAT_ID;
+    else process.env.ADMIN_TELEGRAM_CHAT_ID = previousChat;
+    if (previousIds === undefined) delete process.env.TELEGRAM_ADMIN_IDS;
+    else process.env.TELEGRAM_ADMIN_IDS = previousIds;
   });
   const at = new Date(Date.now() - 60000);
   const rows = Array.from({ length: 19 }, (_, i) => ({
@@ -36,7 +40,7 @@ test('journal retries a failed batch and delivers all events sharing a timestamp
     changes: { price: { old: 12, new: 10 } }, metadata: {}, pending: true,
   }));
   const db = {
-    user: { findMany: async () => [{ id: 'owner', tgUsername: 'ChunChunMaruOn', sessionVersion: 1, tgSessionVersion: 1, tgAdmin: null }] },
+    user: { findMany: async () => [{ id: 'owner', tgChatId: '42', tgUsername: 'ChunChunMaruOn', sessionVersion: 1, tgSessionVersion: 1, tgAdmin: null }] },
     // Настройки уведомлений админа (🔔 в боте): в тесте их нет — фильтров нет, доставляется всё.
     activitySettings: { findUnique: async () => null },
     sellerActivity: {
