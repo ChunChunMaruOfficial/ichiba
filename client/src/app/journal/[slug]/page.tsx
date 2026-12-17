@@ -14,6 +14,7 @@ import { Toc, TocMobile } from "@/components/journal/toc";
 import { SellBand, TitleWithKanji } from "@/components/sections";
 import { EmptyState } from "@/components/ui";
 import { allArticles, article, articleHref, articlesIn, coverUrl, formatDate, relatedTo, rubricHref, type Article } from "@/lib/journal";
+import { articleCrumbs, articleLd, crumbsLd, faqLd } from "@/lib/journal-ld";
 import { authorHref } from "@/lib/journal-authors";
 import { isRubric, rubricBySlug, RUBRICS, type Rubric } from "@/lib/journal-rubrics";
 import { og } from "@/lib/og";
@@ -73,11 +74,15 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const a = await article(slug);
   if (!a) return {};
   const url = `${SITE_URL}${articleHref(a.slug)}`;
+  const description = truncate(a.description, 158);
+  const image = a.cover ? [{ url: coverUrl(a.cover), alt: a.coverAlt ?? a.title }] : undefined;
   return {
     title: truncate(a.title, 60),
-    description: truncate(a.description, 158),
+    description,
     alternates: { canonical: url },
-    robots: a.draft ? { index: false, follow: false } : undefined,
+    // A draft is invisible outside development; an article whose author has no profile bio yet is readable but
+    // stays out of the index until the «Автор» step is filled (the sitemap skips it the same way).
+    robots: a.draft ? { index: false, follow: false } : a.indexed ? undefined : { index: false, follow: true },
     authors: [{ name: a.author.name, url: `${SITE_URL}${authorHref(a.author)}` }],
     openGraph: og(articleHref(a.slug), {
       type: "article",
@@ -88,16 +93,15 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
       section: a.rubric.name,
       tags: a.tags,
       authors: [a.author.name],
-      images: a.cover ? [{ url: coverUrl(a.cover), alt: a.coverAlt ?? a.title }] : undefined,
+      images: image,
     }),
+    // Next inherits only the layout's static twitter card here, and X's own fallback to the og: tags is not
+    // guaranteed across scrapers: name the article's fields explicitly.
+    twitter: { card: "summary_large_image", title: truncate(a.title, 60), description, images: image ? image.map((i) => i.url) : undefined },
   };
 }
 
-const crumbs = (items: Array<{ name: string; href?: string }>) => ({
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  itemListElement: [{ name: "ichiba", href: "/" }, { name: "Журнал", href: "/journal" }, ...items].map((c, i) => ({ "@type": "ListItem", position: i + 1, name: c.name, item: c.href ? `${SITE_URL}${c.href === "/" ? "" : c.href}` : undefined })),
-});
+const crumbs = (items: Array<{ name: string; href?: string }>) => crumbsLd(items);
 
 async function RubricPage({ rubric }: { rubric: Rubric }) {
   const list = await articlesIn(rubric.slug);
@@ -172,37 +176,8 @@ async function RubricPage({ rubric }: { rubric: Rubric }) {
 
 async function ArticlePage({ a }: { a: Article }) {
   const [{ content }, related] = await Promise.all([compileBody(a), relatedTo(a)]);
-  const url = `${SITE_URL}${articleHref(a.slug)}`;
-  const authorLd =
-    a.author.kind === "person"
-      ? { "@type": "Person", name: a.author.name, jobTitle: a.author.role, url: `${SITE_URL}${authorHref(a.author)}` }
-      : { "@type": "Organization", name: a.author.name, url: `${SITE_URL}${authorHref(a.author)}` };
-  const ld: unknown[] = [
-    {
-      "@context": "https://schema.org",
-      "@type": "Article",
-      headline: a.title,
-      description: a.description,
-      image: a.cover ? [coverUrl(a.cover)] : undefined,
-      datePublished: a.publishedAt,
-      dateModified: a.updatedAt,
-      author: authorLd,
-      publisher: { "@type": "Organization", name: "ichiba", url: SITE_URL, logo: { "@type": "ImageObject", url: `${SITE_URL}/icon.svg` } },
-      mainEntityOfPage: url,
-      inLanguage: "ru",
-      articleSection: a.rubric.name,
-      keywords: a.tags.join(", ") || undefined,
-      wordCount: a.words,
-    },
-    crumbs([...(a.rubric.slug ? [{ name: a.rubric.name, href: rubricHref(a.rubric.slug) }] : []), { name: a.title }]),
-  ];
-  if (a.faq.length) {
-    ld.push({
-      "@context": "https://schema.org",
-      "@type": "FAQPage",
-      mainEntity: a.faq.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
-    });
-  }
+  const ld: unknown[] = [articleLd(a), crumbs(articleCrumbs(a))];
+  if (a.faq.length) ld.push(faqLd(a.faq));
   const updated = a.updatedAt !== a.publishedAt;
 
   return (
@@ -246,6 +221,9 @@ async function ArticlePage({ a }: { a: Article }) {
                 · {a.minutes} мин чтения
               </p>
             </div>
+            {a.aiAssisted && (
+              <p className="mt-2 text-sm text-muted">Текст подготовлен с помощью ИИ и выверен автором.</p>
+            )}
           </header>
           {a.cover && (
             <figure className="mt-8">

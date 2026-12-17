@@ -42,6 +42,10 @@ export interface ArticleMeta {
   /** Slugs of the articles to read next; the section's latest fill in. */
   related: string[];
   draft: boolean;
+  /** The author's profile is filled enough to trust the byline; false = the page is noindex until it is. */
+  indexed: boolean;
+  /** The author marked the text or the cover as made with AI help; a note on the page says so. */
+  aiAssisted: boolean;
   /** Minutes at a reading pace of 180 words a minute. */
   minutes: number;
   words: number;
@@ -127,6 +131,8 @@ function parse(slug: string, raw: string): Article {
     faq,
     related: list(data.related),
     draft: data.draft === true,
+    indexed: true,
+    aiAssisted: data.aiAssisted === true,
     minutes: Math.max(1, Math.round(words / 180)),
     words,
     community: false,
@@ -142,27 +148,57 @@ interface CommunityRow {
   title: string;
   description: string;
   body: string;
-  cover: { urls: { s: string; m: string; l: string } } | null;
+  cover: { urls: { s: string; m: string; l: string }; width: number; height: number } | null;
   publishedAt: string;
   updatedAt: string;
-  author: { username: string; brand: string | null; bio: string | null; avatar: string | null };
+  aiAssisted: boolean;
+  author: {
+    username: string;
+    /** The name from the «Автор» step, when the author gave one; the card falls back to the brand or @nick. */
+    name?: string | null;
+    brand: string | null;
+    bio: string | null;
+    avatar: string | null;
+    /** The author's own choice in the editor's «Автор» step: the Article JSON-LD kind follows it. */
+    authorType?: string | null;
+    jobTitle?: string | null;
+    sameAs?: string[] | null;
+    /** False = the profile has no bio yet: the article stays out of the index until it is filled. */
+    ready?: boolean;
+  };
 }
+
+/** A sameAs link's label: the host without www («t.me/ichiba» → «t.me», «vk.com/club1» → «vk.com»). */
+const sameAsLabel = (href: string) => {
+  try {
+    return new URL(href).hostname.replace(/^www\./, "");
+  } catch {
+    return href;
+  }
+};
 
 function fromCommunity(r: CommunityRow): Article | null {
   const rubric = rubricOrOwn(r.rubric);
   if (!rubric) return null;
   const words = countWords(r.body);
-  const publishedAt = r.publishedAt.slice(0, 10);
-  const updatedAt = r.updatedAt.slice(0, 10);
+  // Full timestamps (the database's ISO with Z) go to the page and the JSON-LD; a date-only string would make the
+  // structured data pretend there is no time of day.
+  const publishedAt = r.publishedAt;
+  const updatedAt = r.updatedAt;
+  const organization = r.author.authorType === "ORGANIZATION";
+  const sameAs = (r.author.sameAs ?? []).filter((s) => /^https:\/\//i.test(s)).slice(0, 5);
   const author: Author = {
     id: `u-${r.author.username}`,
-    name: r.author.brand ?? `@${r.author.username}`,
-    role: r.author.brand ? "бренд на ichiba" : "автор ichiba",
+    name: r.author.name?.trim() || r.author.brand || `@${r.author.username}`,
+    role: r.author.jobTitle?.trim() || (r.author.brand ? "бренд на ichiba" : "автор ichiba"),
     bio: r.author.bio?.trim() || "Пишет для журнала ichiba и продаёт вещи из своего гардероба.",
-    kind: "person",
+    kind: organization ? "team" : "person",
     photo: r.author.avatar ?? undefined,
     href: `/u/${encodeURIComponent(r.author.username)}`,
-    links: [{ href: `/u/${encodeURIComponent(r.author.username)}`, label: r.author.brand ? "Вещи бренда" : "Гардероб автора" }],
+    links: [
+      { href: `/u/${encodeURIComponent(r.author.username)}`, label: r.author.brand ? "Вещи бренда" : "Гардероб автора" },
+      ...sameAs.map((href) => ({ href, label: sameAsLabel(href), rel: "ugc nofollow noopener" })),
+    ],
   };
   return {
     slug: r.slug,
@@ -171,7 +207,7 @@ function fromCommunity(r: CommunityRow): Article | null {
     rubric,
     author,
     publishedAt,
-    updatedAt: updatedAt < publishedAt ? publishedAt : updatedAt,
+    updatedAt: Date.parse(updatedAt) < Date.parse(publishedAt) ? publishedAt : updatedAt,
     cover: r.cover?.urls.l ?? null,
     coverAlt: null,
     tags: [],
@@ -180,6 +216,8 @@ function fromCommunity(r: CommunityRow): Article | null {
     faq: [],
     related: [],
     draft: false,
+    indexed: r.author.ready !== false,
+    aiAssisted: r.aiAssisted === true,
     minutes: Math.max(1, Math.round(words / 180)),
     words,
     community: true,
@@ -216,7 +254,7 @@ async function communityArticles(): Promise<Article[]> {
 export async function allArticles(): Promise<Article[]> {
   const [editorial, community] = await Promise.all([editorialArticles(), communityArticles()]);
   const taken = new Set(editorial.map((a) => a.slug));
-  return [...editorial, ...community.filter((a) => !taken.has(a.slug))].sort((a, b) => (a.publishedAt < b.publishedAt ? 1 : -1));
+  return [...editorial, ...community.filter((a) => !taken.has(a.slug))].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
 }
 
 export async function article(slug: string): Promise<Article | null> {
@@ -253,4 +291,6 @@ export const coverUrl = (cover: string) => (cover.startsWith("http") ? cover : `
 /** A section's hub; a reader's own rubric (empty slug) has none, so it leads to the journal itself. */
 export const rubricHref = (slug: string) => (slug ? `/journal/${slug}` : "/journal");
 
-export const formatDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+/** «16 декабря 2026» — for a date-only string or a full ISO timestamp alike, in the audience's timezone. */
+export const formatDate = (iso: string) =>
+  new Date(iso.length === 10 ? `${iso}T00:00:00Z` : iso).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Minsk" });

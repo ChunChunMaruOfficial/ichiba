@@ -111,6 +111,13 @@ export interface Me {
   isSeller: boolean;
   /** Brand status: the sell form offers the seals then. */
   isBrand?: boolean;
+  /** The brand's public name, when this account is a verified brand (the author card shows it instead of @nick). */
+  brandName?: string | null;
+  /** The journal's author card: the JSON-LD kind, the display name, a line under the name, whitelisted profile links. */
+  authorType: "PERSON" | "ORGANIZATION";
+  authorName: string | null;
+  jobTitle: string | null;
+  sameAs: string[];
 }
 
 /** Groups the Telegram bot sends; all on until switched off. */

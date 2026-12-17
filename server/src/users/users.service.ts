@@ -15,6 +15,7 @@ import { emailPrefsOf } from '../mail/mail.module.js';
 import { NOTIFY_GROUPS } from '../mail/templates.js';
 import { photoUrls } from '../media/media.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { AuthorNameDto, SameAsDto } from './same-as.js';
 import { botEnabled } from '../telegram/bot-api.js';
 import { tgPrefsOf } from '../telegram/texts.js';
 
@@ -55,6 +56,11 @@ export class UsersService {
           onboardedAt: true,
           createdAt: true,
           brandVerifiedAt: true,
+          brandName: true,
+          authorType: true,
+          authorName: true,
+          jobTitle: true,
+          sameAs: true,
           avatar: { select: { key: true, provider: true } },
         },
       }),
@@ -93,7 +99,7 @@ export class UsersService {
 
   /** A part of the profile and settings (PATCH /users/me; the assistant chat changes settings through it too). */
   async updateMe(userId: string, dto: UpdateMe) {
-    const { onboarded, foundVia, sizes, bodyMeasurements, bundleDiscounts, emailPrefs, avatarId, uiPrefs, ...rest } = dto;
+    const { onboarded, foundVia, sizes, bodyMeasurements, bundleDiscounts, emailPrefs, avatarId, uiPrefs, sameAs, ...rest } = dto;
     const storedPrefs = uiPrefs !== undefined ? ((await this.prisma.user.findUnique({ where: { id: userId }, select: { uiPrefs: true } }))?.uiPrefs as object | null) ?? {} : undefined;
     // A part of the mail settings (one switch) is merged into what is stored, as the look settings are.
     const storedMail = emailPrefs !== undefined ? emailPrefsOf((await this.prisma.user.findUnique({ where: { id: userId }, select: { emailPrefs: true } }))?.emailPrefs) : undefined;
@@ -117,6 +123,8 @@ export class UsersService {
           ...(uiPrefs !== undefined ? { uiPrefs: { ...storedPrefs, ...uiPrefs } } : {}),
           ...(onboarded ? { onboardedAt: new Date() } : {}),
           ...(foundVia !== undefined ? { foundVia } : {}),
+          // The sameAs list is not nullable in the database: an emptied list is an empty array, not null.
+          ...(sameAs !== undefined ? { sameAs: sameAs ?? [] } : {}),
           ...(avatarId !== undefined ? { avatarId } : {}),
         },
       });
@@ -176,6 +184,11 @@ export const UpdateMeDto = z.object({
   onboarded: z.boolean().optional(),
   /** Ключ варианта «где вы нас нашли» из онбординга (welcome): SOCIAL | SEARCH | FRIENDS | ADS | MARKET | STREET. */
   foundVia: z.enum(['SOCIAL', 'SEARCH', 'FRIENDS', 'ADS', 'MARKET', 'STREET']).nullish(),
+  /** The journal's author card («Автор» step in /journal/write): the type, the name, a job line, sameAs profile links. */
+  authorType: z.enum(['PERSON', 'ORGANIZATION']).optional(),
+  authorName: AuthorNameDto,
+  jobTitle: z.string().trim().max(60, 'До 60 символов').nullish(),
+  sameAs: SameAsDto,
   /** One of the user's own uploaded photos (?for=avatar), or null to remove it. */
   avatarId: z.uuid().nullish(),
 });

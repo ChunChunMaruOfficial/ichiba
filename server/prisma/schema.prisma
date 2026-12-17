@@ -110,6 +110,14 @@ model User {
   role              Role      @default(USER)
   city              String?
   bio               String?
+  /// The journal's author card: a person or an organization (the Article JSON-LD follows the choice).
+  authorType        String    @default("PERSON")
+  /// The display name of the journal author («Анна Соколова», «MIRAR»); falls back to the brand name or @nick.
+  authorName        String?
+  /// A job or a specialty line under the author's name; optional.
+  jobTitle          String?
+  /// Up to 5 sameAs profile links on whitelisted social hosts, https only (server/src/users/same-as.ts).
+  sameAs            String[]
   /// Preferred sizes from onboarding: { clothing?: string[], shoes?: string[], jeans?: string[] }
   sizes             Json?
   /// Body measurements for fit hints, cm: { height?, chest?, waist?, hips?, footLength? }
@@ -1288,6 +1296,8 @@ model JournalArticle {
   aiVerdict     Json?
   /// The reason the author sees on AI_REJECTED or REJECTED.
   rejectReason  String?
+  /// The author marked the text or the cover as made with AI help; shown as a note on the page.
+  aiAssisted    Boolean              @default(false)
   submittedAt   DateTime?
   reviewedAt    DateTime?
   reviewedBy    String?

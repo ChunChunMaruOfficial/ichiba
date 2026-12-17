@@ -142,7 +142,8 @@ const fingerprint = (parts: unknown[]) => createHash('sha256').update(JSON.strin
  * is ours: it is served at /indexnow.txt (the web app asks the API for it). INDEXNOW_KEY sets it; by default it is
  * derived from JWT_SECRET, so it stays the same across deploys without one more variable. Off outside production.
  */
-class IndexNow {
+/** Shared with the journal (journal.ts): a published article's page is announced the same way a listing's is. */
+export class IndexNow {
   private readonly logger = new Logger('IndexNow');
   readonly key = process.env.INDEXNOW_KEY || createHash('sha256').update(`indexnow:${process.env.JWT_SECRET ?? 'dev'}`).digest('hex').slice(0, 32);
 

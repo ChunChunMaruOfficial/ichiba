@@ -1,17 +1,22 @@
 "use client";
 
 import { FloatingTextarea, FloatingInput } from "@/components/floating-field";
+import { AvatarCropper } from "@/components/avatar-cropper";
 import clsx from "clsx";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { Byline } from "@/components/journal/author-card";
 import { MdPreview } from "@/components/journal/md-preview";
 import { RequireAuth } from "@/components/require-auth";
+import { useSession } from "@/components/session";
 import { useToast } from "@/components/toast";
 import { Badge, Button, ButtonLink, IconCamera, IconCheck, IconChevronDown, IconPlus, IconX, Spinner } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
+import { AUTHOR_BIO_MAX, AUTHOR_BIO_MIN, AUTHOR_NAME_MAX, authorNameError, sameAsError, sameAsLabel, sameAsOk, SAME_AS_MAX } from "@/lib/journal-author";
 import { ARTICLE_LIMITS, ARTICLE_STATUS, editable, type MyArticle } from "@/lib/journal-drafts";
 import { RUBRICS, rubricBySlug, rubricOrOwn } from "@/lib/journal-rubrics";
+import type { Author } from "@/lib/journal-authors";
 import type { Me } from "@/lib/types";
 import { uploadPhoto } from "@/lib/upload";
 
@@ -27,6 +32,7 @@ type Fields = {
   description: string;
   body: string;
   coverId: string | null;
+  aiAssisted: boolean;
 };
 type Cover = MyArticle["cover"];
 const EMPTY: Fields = {
@@ -35,6 +41,7 @@ const EMPTY: Fields = {
   description: "",
   body: "",
   coverId: null,
+  aiAssisted: false,
 };
 const SAVE_AFTER_MS = 1200;
 
@@ -90,6 +97,36 @@ function Editor({ me }: { me: Me }) {
   const [ownOpen, setOwnOpen] = useState(false);
   const [ownName, setOwnName] = useState("");
   const ownInput = useRef<HTMLInputElement>(null);
+  /** The SEO helper is thinking: the button waits, the text stays editable. */
+  const [suggesting, setSuggesting] = useState(false);
+  // ----- Шаг «Автор»: карточка из профиля, правится на месте, сохраняется в профиль для следующих статей. -----
+  const { refresh } = useSession();
+  const authorFromMe = (m: Me) => ({
+    type: m.authorType ?? ("PERSON" as const),
+    name: m.authorName?.trim() || (m.isBrand && m.brandName ? m.brandName : ""),
+    jobTitle: m.jobTitle ?? "",
+    bio: m.bio ?? "",
+    sameAs: m.sameAs?.length ? [...m.sameAs] : [],
+  });
+  const [author, setAuthor] = useState(() => authorFromMe(me));
+  const [authorEdit, setAuthorEdit] = useState(false);
+  const [authorBusy, setAuthorBusy] = useState(false);
+  const [authorError, setAuthorError] = useState("");
+  const [avatarSrc, setAvatarSrc] = useState<string | null>(null);
+  const avatarInput = useRef<HTMLInputElement>(null);
+  /** The name and the bio are what the submit gate and the index require; the rest is decoration. */
+  const authorReady = author.name.trim().length >= 2 && author.bio.trim().length >= AUTHOR_BIO_MIN && author.sameAs.every((s) => !s.trim() || sameAsOk(s));
+  /** The card as readers will see it — the same shape the article page builds from the profile. */
+  const authorPreview: Author = {
+    id: `u-${me.username}`,
+    name: author.name.trim() || (me.isBrand && me.brandName ? me.brandName : `@${me.username}`),
+    role: author.jobTitle.trim() || (me.isBrand ? "бренд на ichiba" : "автор ichiba"),
+    bio: author.bio.trim() || "Пара слов о себе: кто вы и почему пишете об одежде.",
+    kind: author.type === "ORGANIZATION" ? "team" : "person",
+    photo: me.avatar ? me.avatar.s : undefined,
+    href: `/u/${encodeURIComponent(me.username)}`,
+    links: author.sameAs.filter((s) => s.trim()).map((href) => ({ href, label: sameAsLabel(href), rel: "ugc nofollow noopener" })),
+  };
   const topRef = useRef<HTMLDivElement>(null);
 
   const id = useRef<string | null>(idParam);
@@ -121,6 +158,7 @@ function Editor({ me }: { me: Me }) {
           description: a.description,
           body: a.body ?? "",
           coverId: a.cover?.id ?? null,
+          aiAssisted: a.aiAssisted,
         });
         setCover(a.cover);
         if (a.rubric && !rubricBySlug(a.rubric)) setOwnName(a.rubric);
@@ -302,6 +340,7 @@ function Editor({ me }: { me: Me }) {
       ok: f.body.trim().length >= ARTICLE_LIMITS.body[0],
       text: `Текст — от ${ARTICLE_LIMITS.body[0]} символов (сейчас ${f.body.trim().length})`,
     },
+    { key: "author", ok: authorReady, text: "Автор — имя и «О себе» от 50 символов" },
   ];
   const ready = checks.every((c) => c.ok);
 
@@ -324,6 +363,82 @@ function Editor({ me }: { me: Me }) {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  /**
+   * The SEO helper: a title and a lead offered by the AI from the text itself. They land in the fields for the
+   * author to read and edit — nothing is published without the author keeping them (and the server never adds
+   * facts: the prompt only allows what the text says).
+   */
+  const suggestSeo = async () => {
+    if (!f.body.trim()) {
+      toast("Сначала напишите текст — предложения строятся по нему", { tone: "error" });
+      return;
+    }
+    setSuggesting(true);
+    try {
+      await flush();
+      if (!id.current) return;
+      const s = await api<{ title: string; description: string }>(`/journal/mine/${id.current}/seo-suggest`, { method: "POST" });
+      set("title", s.title);
+      set("description", s.description);
+      toast("Готово — прочитайте и поправьте под свой голос");
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Не получилось предложить — заполните сами", { tone: "error" });
+    } finally {
+      setSuggesting(false);
+    }
+  };
+
+  /** The author card goes into the profile: every next article is prefilled from it, the published ones show it. */
+  const saveAuthor = async () => {
+    const problem = authorNameError(author.name) || (author.bio.trim().length < AUTHOR_BIO_MIN ? `О себе — от ${AUTHOR_BIO_MIN} символов (сейчас ${author.bio.trim().length})` : "") || author.sameAs.map((s) => sameAsError(s)).find(Boolean) || "";
+    if (problem) {
+      setAuthorError(problem);
+      return;
+    }
+    setAuthorBusy(true);
+    setAuthorError("");
+    try {
+      await api("/users/me", {
+        method: "PATCH",
+        body: { authorType: author.type, authorName: author.name.trim(), jobTitle: author.jobTitle.trim() || null, bio: author.bio.trim(), sameAs: author.sameAs.map((s) => s.trim()).filter(Boolean) },
+      });
+      await refresh();
+      setAuthorEdit(false);
+      toast("Профиль автора сохранён — он подставится и в следующие статьи");
+    } catch (e) {
+      if (e instanceof ApiError && e.fields && Object.keys(e.fields).length) setAuthorError(Object.values(e.fields)[0]);
+      else toast(e instanceof ApiError ? e.message : "Не получилось сохранить профиль", { tone: "error" });
+    } finally {
+      setAuthorBusy(false);
+    }
+  };
+
+  const closeAvatarCropper = () => {
+    if (avatarSrc) URL.revokeObjectURL(avatarSrc);
+    setAvatarSrc(null);
+  };
+
+  const uploadAvatar = async (file: File) => {
+    setAuthorBusy(true);
+    try {
+      const photo = await uploadPhoto(file, undefined, undefined, "avatar");
+      await api("/users/me", { method: "PATCH", body: { avatarId: photo.id } });
+      await refresh();
+      toast("Фото автора обновлено");
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Не получилось загрузить фото", { tone: "error" });
+    } finally {
+      setAuthorBusy(false);
+      closeAvatarCropper();
+    }
+  };
+
+  const cancelAuthor = () => {
+    setAuthor(authorFromMe(me));
+    setAuthorEdit(false);
+    setAuthorError("");
   };
 
   const withdraw = async () => {
@@ -579,7 +694,18 @@ function Editor({ me }: { me: Me }) {
                 <p className="text-right text-xs text-muted">
                   {f.description.length}/{ARTICLE_LIMITS.description[1]}
                 </p>
-                {errors.description && <p className="text-sm text-danger">{errors.description}</p>}
+                <div className="mt-1 flex items-center justify-between gap-3">
+                  {errors.description ? <p className="text-sm text-danger">{errors.description}</p> : <span />}
+                  <button
+                    type="button"
+                    onClick={() => void suggestSeo()}
+                    disabled={suggesting || !canEdit}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-ink-2 ring-1 ring-line-strong transition-colors hover:text-ink disabled:opacity-50"
+                  >
+                    {suggesting ? <Spinner className="size-3.5" /> : <span aria-hidden>✨</span>}
+                    {suggesting ? "Придумываем…" : "Предложить заголовок и подводку (ИИ)"}
+                  </button>
+                </div>
               </div>
 
               <div className="rounded-3xl bg-surface shadow-[var(--shadow-paper)] ring-1 ring-line">
@@ -667,6 +793,183 @@ function Editor({ me }: { me: Me }) {
             </fieldset>
           )}
 
+          {/* Шаг «Автор»: карточка из профиля, живой предпросмотр байлайна и сниппета; без имени и био статья
+              не уходит на проверку, а её страница не индексируется (профиль — то, чему читатель верит). */}
+          {canEdit && (
+            <section aria-labelledby="author-step" className="mt-8 rounded-3xl bg-surface p-5 ring-1 ring-line md:p-6">
+              <div className="flex items-center justify-between gap-3">
+                <h2 id="author-step" className="text-lg font-semibold tracking-tight">
+                  Автор
+                </h2>
+                {!authorEdit && (
+                  <Button variant="ghost" size="sm" onClick={() => { setAuthor(authorFromMe(me)); setAuthorEdit(true); setAuthorError(""); }}>
+                    Изменить
+                  </Button>
+                )}
+              </div>
+
+              {!authorEdit ? (
+                <>
+                  <div className="mt-3">
+                    <Byline author={authorPreview} />
+                    <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-ink-2">{authorPreview.bio}</p>
+                    {authorPreview.links?.length ? (
+                      <p className="mt-2 flex flex-wrap gap-x-4 text-sm">
+                        {authorPreview.links.map((l) => (
+                          <a key={l.href} href={l.href} target="_blank" rel="ugc nofollow noopener" className="text-indigo hover:underline">
+                            {l.label}
+                          </a>
+                        ))}
+                      </p>
+                    ) : null}
+                  </div>
+                  {/* Сниппет: то же, что увидит Google — заголовок, подводка и байлайн из одних данных. */}
+                  <div className="mt-5 rounded-2xl bg-paper px-4 py-3" aria-label="Как статью увидят в поиске">
+                    <p className="truncate text-xs text-muted">{`ichiba.by › journal${article?.slug ? ` › ${article.slug}` : ""}`}</p>
+                    <p className="mt-1 truncate text-[17px] font-medium text-indigo">{f.title.trim() || "Заголовок статьи"}</p>
+                    <p className="mt-0.5 line-clamp-2 text-sm text-ink-2">{f.description.trim() || "Подводка — то, что поисковик покажет под заголовком"}</p>
+                    <div className="mt-3">
+                      <Byline author={authorPreview} />
+                    </div>
+                  </div>
+                  {(errors.authorName || errors.bio) && <p className="mt-3 text-sm text-danger">{errors.authorName ?? errors.bio}</p>}
+                </>
+              ) : (
+                <form
+                  className="mt-4 flex flex-col gap-5"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void saveAuthor();
+                  }}
+                >
+                  <div>
+                    <p className="text-sm font-medium">Кто автор</p>
+                    <div role="radiogroup" aria-label="Тип автора" className="mt-2 inline-flex rounded-full bg-paper p-0.5 text-sm">
+                      {(
+                        [
+                          ["PERSON", "Я (человек)"],
+                          ["ORGANIZATION", "Организация или бренд"],
+                        ] as const
+                      ).map(([v, label]) => (
+                        <button key={v} type="button" role="radio" aria-checked={author.type === v} onClick={() => setAuthor({ ...author, type: v })} className={clsx("h-9 rounded-full px-4 font-medium transition-colors", author.type === v ? "bg-ink text-accent-ink" : "text-ink-2 hover:text-ink")}>
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-4">
+                    {me.avatar ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- the photo host, already square and small
+                      <img src={me.avatar.s} alt="" width={56} height={56} className="size-14 rounded-full object-cover" />
+                    ) : (
+                      <span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-full bg-kraft text-xl font-semibold text-kraft-ink">
+                        {(me.brandName || me.username).slice(0, 1).toUpperCase()}
+                      </span>
+                    )}
+                    <div className="min-w-0">
+                      <button type="button" onClick={() => avatarInput.current?.click()} className="inline-flex items-center gap-1.5 text-sm font-medium text-indigo hover:underline" disabled={authorBusy}>
+                        <IconCamera className="size-4" />
+                        {me.avatar ? "Сменить фото" : "Загрузить фото"}
+                      </button>
+                      <p className="mt-0.5 text-xs text-muted">Квадрат от 200×200, обрежется сам. Станет аватаром профиля.</p>
+                    </div>
+                    <input ref={avatarInput} type="file" accept="image/*" className="sr-only" tabIndex={-1} onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (file) setAvatarSrc(URL.createObjectURL(file));
+                    }} />
+                  </div>
+
+                  <div className="text-base">
+                    <FloatingInput
+                      caption="Имя автора"
+                      id="a-author-name"
+                      required
+                      maxLength={AUTHOR_NAME_MAX}
+                      value={author.name}
+                      onChange={(e) => setAuthor({ ...author, name: e.target.value })}
+                      placeholder="Как подписать статью"
+                      className="h-12 w-full rounded-2xl bg-paper px-4 outline-none"
+                    />
+                    <p className="mt-1 text-xs text-muted">Только имя или название — без должностей и слов «Автор».</p>
+                  </div>
+
+                  <div className="text-base">
+                    <FloatingInput
+                      caption="Должность или специализация (необязательно)"
+                      id="a-author-job"
+                      maxLength={60}
+                      value={author.jobTitle}
+                      onChange={(e) => setAuthor({ ...author, jobTitle: e.target.value })}
+                      placeholder="Например: коллекционер винтажа"
+                      className="h-12 w-full rounded-2xl bg-paper px-4 outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="text-[15px]">
+                      <FloatingTextarea
+                        caption="О себе"
+                        id="a-author-bio"
+                        required
+                        rows={3}
+                        maxLength={AUTHOR_BIO_MAX}
+                        value={author.bio}
+                        onChange={(e) => setAuthor({ ...author, bio: e.target.value })}
+                        placeholder="Кто вы и почему пишете об одежде"
+                        className="min-h-24 w-full resize-none rounded-2xl bg-paper px-4 py-3 outline-none"
+                      />
+                    </div>
+                    <p className={clsx("mt-1 text-right text-xs", author.bio.trim().length >= AUTHOR_BIO_MIN ? "text-muted" : "text-warn")}>
+                      {author.bio.trim().length}/{AUTHOR_BIO_MAX} · минимум {AUTHOR_BIO_MIN}
+                    </p>
+                  </div>
+
+                  <fieldset>
+                    <legend className="text-sm font-medium">
+                      Профили в соцсетях <span className="font-normal text-muted">(до {SAME_AS_MAX}, только разрешённые соцсети по https)</span>
+                    </legend>
+                    <ul className="mt-2 flex flex-col gap-2">
+                      {author.sameAs.map((s, i) => (
+                        <li key={i} className="flex items-center gap-2">
+                          <input
+                            value={s}
+                            onChange={(e) => setAuthor({ ...author, sameAs: author.sameAs.map((x, j) => (j === i ? e.target.value : x)) })}
+                            placeholder="https://t.me/…"
+                            aria-label={`Ссылка на профиль ${i + 1}`}
+                            className={clsx("h-10 min-w-0 flex-1 rounded-xl bg-paper px-3 text-sm outline-none ring-1", sameAsError(s) ? "ring-danger" : "ring-line")}
+                          />
+                          <button type="button" aria-label="Убрать ссылку" onClick={() => setAuthor({ ...author, sameAs: author.sameAs.filter((_, j) => j !== i) })} className="grid size-9 shrink-0 place-items-center rounded-full text-ink-2 hover:bg-ink/5 hover:text-ink">
+                            <IconX className="size-4" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                    {author.sameAs.length < SAME_AS_MAX && (
+                      <button type="button" onClick={() => setAuthor({ ...author, sameAs: [...author.sameAs, ""] })} className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-indigo hover:underline">
+                        <IconPlus className="size-4" />
+                        Добавить ссылку
+                      </button>
+                    )}
+                  </fieldset>
+
+                  {authorError && <p className="text-sm text-danger" role="alert">{authorError}</p>}
+
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="submit" loading={authorBusy}>
+                      Сохранить в профиль
+                    </Button>
+                    <Button type="button" variant="ghost" onClick={cancelAuthor} disabled={authorBusy}>
+                      Отмена
+                    </Button>
+                  </div>
+                </form>
+              )}
+              <AvatarCropper src={avatarSrc ?? ""} open={!!avatarSrc} onClose={closeAvatarCropper} onSave={(file) => void uploadAvatar(file)} />
+            </section>
+          )}
+
           {/* Under the text: where the article is, whether it is saved, and the two views. */}
           <div className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-2">
             <Badge tone={ARTICLE_STATUS[status].tone}>{ARTICLE_STATUS[status].label}</Badge>
@@ -713,6 +1016,12 @@ function Editor({ me }: { me: Me }) {
                     {c.text}
                   </li>
                 ))}
+                <li className="flex items-center gap-2 pt-1">
+                  <input id="a-ai" type="checkbox" className="size-4 accent-[var(--accent)]" checked={f.aiAssisted} onChange={(e) => set("aiAssisted", e.target.checked)} />
+                  <label htmlFor="a-ai" className="text-ink-2">
+                    В статье или на обложке использован ИИ
+                  </label>
+                </li>
               </ul>
               <div className="flex shrink-0 flex-col items-stretch gap-2 md:items-end">
                 <Button size="lg" loading={submitting} disabled={!ready} onClick={() => void submit()}>

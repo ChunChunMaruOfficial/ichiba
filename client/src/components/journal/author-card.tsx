@@ -51,7 +51,7 @@ export function AuthorCard({ author }: { author: Author }) {
         {author.links?.length ? (
           <p className="mt-2 flex flex-wrap gap-x-4 text-sm">
             {author.links.map((l) => (
-              <a key={l.href} href={l.href} className="text-indigo hover:underline" rel={l.href.startsWith("http") ? "me noopener" : undefined}>
+              <a key={l.href} href={l.href} className="text-indigo hover:underline" rel={l.rel ?? (l.href.startsWith("http") ? "ugc nofollow noopener" : undefined)} target={l.href.startsWith("http") ? "_blank" : undefined}>
                 {l.label}
               </a>
             ))}

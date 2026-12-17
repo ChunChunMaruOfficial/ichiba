@@ -17,13 +17,14 @@ export interface MyArticle {
   publishedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  aiAssisted: boolean;
   words: number;
 }
 
 export type ArticleStatus = "DRAFT" | "AI_REJECTED" | "PENDING" | "REJECTED" | "PUBLISHED";
 
-/** What sending needs (the server checks the same); a draft may be anything shorter. */
-export const ARTICLE_LIMITS = { title: [10, 120], description: [40, 300], body: [800, 40_000] } as const;
+/** What sending needs (the server checks the same); a draft may be anything shorter. 2000 characters ≈ 250–300 words. */
+export const ARTICLE_LIMITS = { title: [10, 120], description: [40, 300], body: [2000, 40_000] } as const;
 
 /** Each status as the author reads it, with the badge tone. */
 export const ARTICLE_STATUS: Record<ArticleStatus, { label: string; tone: "muted" | "warn" | "ai" | "danger" | "ok" }> = {

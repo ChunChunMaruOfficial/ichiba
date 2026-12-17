@@ -10,8 +10,8 @@ export interface Author {
   bio: string;
   /** Person for a human, Organization for the team. */
   kind: "person" | "team";
-  /** Public pages that confirm the person: a site, Telegram, Instagram. */
-  links?: Array<{ href: string; label: string }>;
+  /** Public pages that confirm the person: a site, Telegram, Instagram. `rel` when the link is user content. */
+  links?: Array<{ href: string; label: string; rel?: string }>;
   /** A square photo under public/journal/authors (or a full URL for a reader); omitted = an initial on kraft. */
   photo?: string;
   /** Where the name leads, when not to /journal/authors/<id>: a reader-author's own profile. */

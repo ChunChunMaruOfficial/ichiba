@@ -87,10 +87,12 @@ test('the text says only what the items are: count, condition, prices, cities', 
     ...many(3, { price: 120, city: 'Гродно' }),
   ]);
   const t = landingText(pages.get('c/jeans/flare')!);
-  assert.match(t.title, /^Джинсы клёш б\/у — купить в Минске/);
+  // «Б/у» из метаданных убрали (он продаётся на /resale и в бейджах состояния), цена — в конец title.
+  assert.match(t.title, /^Джинсы клёш — купить в Минске/);
+  assert.doesNotMatch(t.title, /б\/у/);
   assert.ok(t.title.length <= TITLE_MAX, t.title);
   assert.ok(t.description.length <= DESCRIPTION_MAX, t.description);
-  assert.equal(t.intro[0], 'В разделе «Джинсы клёш» сейчас 8 вещей, все — б/у.');
+  assert.equal(t.intro[0], 'В разделе «Джинсы клёш» сейчас 8 вещей, всё — от частных продавцов.');
   assert.equal(t.intro[1], 'Цены от 40 до 120 р.');
   assert.equal(t.intro.at(-1), 'Продают в Минске и Гродно; 5 из 8 — с доставкой по Беларуси.');
 });
@@ -107,8 +109,10 @@ test('prices are told for the items that have one, and how many those are', () =
 test('new and worn items are counted by condition, not by section', () => {
   const pages = buildLandings([...many(4, { condition: 'NEW_WITH_TAGS', market: 'RESALE' }), ...many(3, { condition: 'GOOD', market: 'CATALOG' })]);
   const t = landingText(pages.get('c/jeans')!);
-  assert.match(t.intro[0], /7 вещей: 4 новых и 3 б\/у\.$/);
-  assert.match(t.title, /новые и б\/у/);
+  // Новое и б/у считаются по состоянию вещи, а в тексте выходят как «новые от брендов и магазинов» и «от частных
+  // продавцов» (метаданные без «б/у», см. комментарий к title в landing.ts).
+  assert.match(t.intro[0], /7 вещей: 4 новых от брендов и магазинов и 3 от частных продавцов\.$/);
+  assert.match(t.title, /^Джинсы — купить в Минске/);
 });
 
 test('unknown conditions do not become worn items or imply a complete breakdown', () => {

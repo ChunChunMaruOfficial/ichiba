@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { items, plural } from "@/lib/labels";
+import { ArticleCard } from "@/components/journal/article-card";
+import { articlesBy } from "@/lib/journal";
 import { og } from "@/lib/og";
 import { jsonLd, serverFetch, SITE_URL, truncate } from "@/lib/server";
 import type { WardrobeData as FullWardrobe } from "@/components/wardrobe-view";
@@ -69,6 +71,10 @@ export default async function SellerWardrobePage({ params }: Props) {
   const username = decodeUsername(raw);
   const w = await load(username);
   if (w === null) notFound();
+  // Their published pieces in the journal (allArticles covers readers' articles, cached for five minutes): the
+  // author page gathers everything the person signed with their name for, as E-E-A-T expects. When the API is
+  // unreachable (w undefined), the client shell retries as before and the section is simply absent.
+  const journal = w ? await articlesBy(`u-${w.seller.username}`) : [];
   const ld = w && {
     "@context": "https://schema.org",
     "@type": "ProfilePage",
@@ -88,6 +94,18 @@ export default async function SellerWardrobePage({ params }: Props) {
     <>
       {ld && <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(ld)} />}
       <WardrobeClient username={username} initial={w as unknown as FullWardrobe | undefined} />
+      {journal.length > 0 && (
+        <section className="mx-auto w-full max-w-[1280px] px-4 pb-12 md:px-6" aria-labelledby="journal-title">
+          <h2 id="journal-title" className="text-2xl font-bold leading-tight md:text-[28px]">
+            Статьи в журнале
+          </h2>
+          <div className="mt-5 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+            {journal.map((a) => (
+              <ArticleCard key={a.slug} a={a} />
+            ))}
+          </div>
+        </section>
+      )}
     </>
   );
 }

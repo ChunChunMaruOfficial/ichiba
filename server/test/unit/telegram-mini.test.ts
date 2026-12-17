@@ -36,7 +36,9 @@ test('journal retries a failed batch and delivers all events sharing a timestamp
     changes: { price: { old: 12, new: 10 } }, metadata: {}, pending: true,
   }));
   const db = {
-    user: { findMany: async () => [{ id: 'owner', tgUsername: 'ChunChunMaruOn', sessionVersion: 1, tgSessionVersion: 1 }] },
+    user: { findMany: async () => [{ id: 'owner', tgUsername: 'ChunChunMaruOn', sessionVersion: 1, tgSessionVersion: 1, tgAdmin: null }] },
+    // Настройки уведомлений админа (🔔 в боте): в тесте их нет — фильтров нет, доставляется всё.
+    activitySettings: { findUnique: async () => null },
     sellerActivity: {
       // Новая рассылка берёт всё отложенное пачками (take 8), фильтр по userId больше не нужен.
       findMany: async ({ where }: { where?: { pending?: boolean } }) => rows.filter((r) => r.pending && (where?.pending === undefined || r.pending === where.pending)),

@@ -27,7 +27,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const wardrobesAt = newest((data?.wardrobes ?? []).map((w) => w.updatedAt));
   const brandsAt = newest((landings ?? []).filter((p) => p.kind === "brand").map((p) => p.updatedAt));
   // The journal: the front page and the sections only once they have articles (empty ones are noindex), lastmod = the
-  // newest article's change; each article at its own date of writing or honest update.
+  // newest article's change; each article at its own date of writing or honest update. Articles whose author has no
+  // profile bio yet are noindex on their page and stay out of here until the «Автор» step is filled.
   const journal: MetadataRoute.Sitemap = published.length
     ? [
         { url: `${SITE_URL}/journal`, lastModified: new Date(published[0].updatedAt), changeFrequency: "weekly", priority: 0.7 },
@@ -35,7 +36,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           const own = published.filter((a) => a.rubric.slug === r.slug);
           return own.length ? [{ url: `${SITE_URL}${rubricHref(r.slug)}`, lastModified: new Date(own[0].updatedAt), changeFrequency: "weekly" as const, priority: 0.6 }] : [];
         }),
-        ...published.map((a) => ({ url: `${SITE_URL}${articleHref(a.slug)}`, lastModified: new Date(a.updatedAt), changeFrequency: "monthly" as const, priority: 0.7, images: a.cover ? [coverUrl(a.cover)] : undefined })),
+        ...published.filter((a) => a.indexed).map((a) => ({ url: `${SITE_URL}${articleHref(a.slug)}`, lastModified: new Date(a.updatedAt), changeFrequency: "monthly" as const, priority: 0.7, images: a.cover ? [coverUrl(a.cover)] : undefined })),
       ]
     : [];
   return [

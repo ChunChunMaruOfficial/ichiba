@@ -19,7 +19,7 @@ export async function GET() {
       <description>${esc(a.description)}</description>
       <category>${esc(a.rubric.name)}</category>
       <author>${esc(a.author.name)}</author>
-      <pubDate>${new Date(`${a.publishedAt}T09:00:00+03:00`).toUTCString()}</pubDate>${a.cover ? `\n      <enclosure url="${coverUrl(a.cover)}" type="image/${a.cover.endsWith(".png") ? "png" : a.cover.endsWith(".webp") ? "webp" : "jpeg"}" length="0"/>` : ""}
+      <pubDate>${new Date(a.publishedAt).toUTCString()}</pubDate>${a.cover ? `\n      <enclosure url="${coverUrl(a.cover)}" type="image/${a.cover.endsWith(".png") ? "png" : a.cover.endsWith(".webp") ? "webp" : "jpeg"}" length="0"/>` : ""}
     </item>`,
     )
     .join("\n");
@@ -31,7 +31,7 @@ export async function GET() {
     <atom:link href="${SITE_URL}/journal/feed.xml" rel="self" type="application/rss+xml"/>
     <description>${esc(JOURNAL_DESCRIPTION)}</description>
     <language>ru</language>
-    <lastBuildDate>${(all[0] ? new Date(`${all[0].updatedAt}T09:00:00+03:00`) : new Date()).toUTCString()}</lastBuildDate>
+    <lastBuildDate>${(all[0] ? new Date(all[0].updatedAt) : new Date()).toUTCString()}</lastBuildDate>
 ${items}
   </channel>
 </rss>
