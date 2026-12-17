@@ -8,23 +8,23 @@
 - [x] T0.3 — TASKS.md + REPORT.md созданы
 
 ## Пункт 1. Доступ только по Telegram id
-- [ ] T1.1 — allowlisted: пустой список = доступ закрыт всем; убрать ownerUsername/FALLBACK_OWNER_USERNAMES/parseUsernames — server/src/telegram/admin/access.ts — unit-тест
-- [ ] T1.2 — account(): убрать проверку ownerUsername — admin-bot.ts — тест-компиляция
-- [ ] T1.3 — предупреждение при старте, если TELEGRAM_ADMIN_IDS не задан/пуст (без секретов) — admin-bot.ts — лог при старте
-- [ ] T1.4 — убрать остатки TELEGRAM_ADMIN_USERNAMES/ChunChunMaruOn по коду — grep по server/src — grep пуст
-- [ ] T1.5 — тест на allowlisted (id в списке — допущен; чужой ник/чужой id — отказ) — server/test/unit
+- [x] T1.1 — allowlisted: пустой список = доступ закрыт всем; убрать ownerUsername/FALLBACK_OWNER_USERNAMES/parseUsernames — server/src/telegram/admin/access.ts — unit-тест
+- [x] T1.2 — account(): убрать проверку ownerUsername — admin-bot.ts — тест-компиляция
+- [x] T1.3 — предупреждение при старте, если TELEGRAM_ADMIN_IDS не задан/пуст (без секретов) — admin-bot.ts — лог при старте
+- [x] T1.4 — убрать остатки TELEGRAM_ADMIN_USERNAMES/ChunChunMaruOn по коду — grep по server/src — grep пуст
+- [x] T1.5 — тест на allowlisted (id в списке — допущен; чужой ник/чужой id — отказ) — server/test/unit
 
 ## Пункт 2. PIN вместо пароля
-- [ ] T2.1 — хранилище PIN: User.tgAdmin.pin = { hash, at } (jsonb, миграция не нужна — поле уже Json) — schema.prisma (комментарий) — prisma validate
-- [ ] T2.2 — сайт: POST /admin/pin { pin, password } (только ADMIN, подтверждение паролем аккаунта, bcrypt-хэш, сброс всех сессий бота) — server/src/moderation или users — curl/тест
-- [ ] T2.3 — форма на сайте: Админка → «Безопасность → PIN для бота» — client/src/app/admin — ручная проверка сборки
-- [ ] T2.4 — бот: экран ввода PIN (6 цифр), удаление сообщения, без «Отмены», счётчик попыток; без PIN → «🔐 PIN не задан. Задайте его на сайте: Админка → Безопасность → PIN для бота.» — admin-bot.ts — unit-тест формат/флоу
-- [ ] T2.5 — аудит tg_admin_unlock / tg_admin_unlock_failed, блокировка 5×15 мин сохранены, тексты под PIN — admin-bot.ts — тест
+- [x] T2.1 — хранилище PIN: User.tgAdmin.pin = { hash, at } (jsonb, миграция не нужна — поле уже Json) — schema.prisma (комментарий) — prisma validate
+- [x] T2.2 — сайт: POST /admin/pin { pin, password } (только ADMIN, подтверждение паролем аккаунта, bcrypt-хэш, сброс всех сессий бота) — server/src/moderation или users — curl/тест
+- [x] T2.3 — форма на сайте: Админка → «Безопасность → PIN для бота» — client/src/app/admin — ручная проверка сборки
+- [x] T2.4 — бот: экран ввода PIN (6 цифр), удаление сообщения, без «Отмены», счётчик попыток; без PIN → «🔐 PIN не задан. Задайте его на сайте: Админка → Безопасность → PIN для бота.» — admin-bot.ts — unit-тест формат/флоу
+- [x] T2.5 — аудит tg_admin_unlock / tg_admin_unlock_failed, блокировка 5×15 мин сохранены, тексты под PIN — admin-bot.ts — тест
 
 ## Пункт 3. Сессия
-- [ ] T3.1 — sessionMs: по умолчанию 2 ч, диапазон 1–12 — access.ts — unit-тест
+- [x] T3.1 — sessionMs: по умолчанию 2 ч, диапазон 1–12 — access.ts — unit-тест
 - [ ] T3.2 — таймаут бездействия 30 мин: session.idleUntil, обновление при каждом действии, проверка в unlocked() — access.ts, admin-bot.ts — unit-тест
-- [ ] T3.3 — текст открытия «🔓 Админка открыта до HH:MM (по Минску).» — admin-bot.ts — тест
+- [x] T3.3 — текст открытия «🔓 Админка открыта до HH:MM (по Минску).» — admin-bot.ts — тест
 
 ## Пункт 4. Повторный PIN для опасных действий
 - [ ] T4.1 — механизм подтверждения PIN перед опасным маршрутом (ask, сообщение удаляется, 3 неверных = отмена + общий счётчик) — admin-bot.ts (DANGEROUS set, run()) — unit-тест
