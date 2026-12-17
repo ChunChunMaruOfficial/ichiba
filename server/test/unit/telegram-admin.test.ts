@@ -38,8 +38,9 @@ test('the Telegram allowlist is the first gate: empty list = nobody', () => {
   assert.equal(allowlisted(222), false, 'an empty list closes the panel for everyone');
 });
 
-test('journal notifications: on for everything until changed', () => {
-  assert.deepEqual(logPrefsOf({}), { mode: 'instant', off: [], muted: [], digestAt: null });
+test('journal notifications: audience off for new admins, the rest on until changed', () => {
+  assert.deepEqual(logPrefsOf({}), { mode: 'instant', off: ['audience'], muted: [], digestAt: null }, 'audience starts muted (item 12)');
+  assert.deepEqual(logPrefsOf({ log: { mode: 'instant', off: [] } }).off, [], 'an existing setup is not touched');
   assert.equal(logPrefsOf({ log: { mode: 'bogus' as 'off', off: [] } }).mode, 'instant');
   assert.equal(groupOf('listing_published'), 'listings');
   assert.equal(groupOf('deal_completed'), 'sales');
