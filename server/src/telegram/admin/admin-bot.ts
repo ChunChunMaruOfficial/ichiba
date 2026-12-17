@@ -1,4 +1,4 @@
-import { auditCommand, command } from '../../activity/commands.js';
+import { auditCommand, command, retiredAuditCommand } from '../../activity/commands.js';
 import { adminChat } from '../../activity/messages.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Body, Controller, Headers, HttpCode, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy, Post } from '@nestjs/common';
@@ -203,7 +203,7 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
     const text = m.text.trim();
     // Of commands, only its own: /start <token> (linking), /menu and the rest stay with the shop bot.
     if (/^\/(review_disputes|review_close)\b/.test(text)) return !!(await this.account(m.from));
-    if (auditCommand.test(text)) return true;
+    if (auditCommand.test(text) || retiredAuditCommand.test(text)) return true;
     if (text.startsWith('/')) return /^\/(admin|lock)(@\w+)?$/.test(text) && !!(await this.account(m.from));
     return !!(await this.store.state(String(m.chat.id))).ask;
   }
@@ -314,25 +314,18 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
     if (/^\/lock(@\w+)?$/.test(text)) return this.lock(account, chatId, state, mode, true);
     if (pending?.then.r === 'unlock' && !text.startsWith('/')) return this.unlock(account, chatId, text, state, mode);
     if (!unlocked(s, account.sessionVersion, chatId)) return this.present(account, chatId, this.lockScreen(account), { ...state, ask: undefined }, { fresh: !pending, mode });
+    // Споры об отзывах переехали в экран (item 14): старые команды отвечают мягко.
     if (/^\/(review_disputes|review_close)\b/.test(text)) {
-      let result:string;
-      try {
-        if(text.startsWith('/review_disputes')) {
-          const page=Number(text.split(/\s+/)[1] ?? 1);
-          const rows=await this.api.call<{reviewId:string;status:string}[]>(account,'GET','/admin/product-reviews/disputes?page='+page);
-          result=rows.map(r=>r.reviewId+' · '+r.status).join('\n') || 'Открытых споров нет';
-        } else {
-          const match=/^\/review_close\s+([\da-f-]{36})\s+(resolved_by_parties|resolved_by_admin|closed_no_response)\s+([\s\S]+)$/i.exec(text);
-          if(!match) throw Error('Формат: /review_close ID тип_итога описание');
-          await this.api.call(account,'POST','/admin/product-reviews/'+match[1]+'/close',{resolutionType:match[2],resolutionText:match[3]});
-          result='Спор закрыт';
-        }
-      } catch(e){result=(e as Error).message;}
-      await this.call('sendMessage',{chat_id:chatId,text:result});
+      await this.call('sendMessage', { chat_id: chatId, text: 'Команда убрана. Откройте /admin → Споры об отзывах.' });
+      return;
+    }
+    // Убранные команды журнала (item 11): старое сообщение в чате отвечает мягко и ничего не переключает.
+    if (retiredAuditCommand.test(text)) {
+      await this.call('sendMessage', { chat_id: chatId, text: 'Команда убрана. Настройки: Админка → Уведомления.' });
       return;
     }
     if (auditCommand.test(text) && adminChat(chatId, String(m.from?.id), m.chat.type)) {
-      const response = await command(this.prisma, chatId, text, account.id);
+      const response = await command(this.prisma, chatId, text);
       let page = '';
       for (const line of response.split('\n')) {
         if ((page + line).length > 3900) { await this.call('sendMessage', {chat_id:chatId,text:page}); page=''; }

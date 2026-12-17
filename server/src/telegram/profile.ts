@@ -42,11 +42,9 @@ export const SHOP_COMMANDS: BotCommand[] = [
   { command: 'start', description: 'Запустить бота' },
 ];
 
-/** Admins' extra commands, first in their list. */
+/** Admins' extra commands, first in their list. Споры об отзывах и журнальная муть живут в экранах (items 11, 14). */
 export const ADMIN_COMMANDS: BotCommand[] = [
   { command: 'admin', description: 'Админка' },
-  { command: 'review_disputes', description: 'Открытые споры об отзывах' },
-  { command: 'review_close', description: 'Закрыть спор с итогом' },
   { command: 'lock', description: 'Закрыть админку' },
 ];
 
