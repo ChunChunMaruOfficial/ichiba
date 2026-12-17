@@ -7,10 +7,10 @@ import { useState } from "react";
 import useSWR from "swr";
 import { AuthModal } from "@/components/auth-modal";
 import { useSession } from "@/components/session";
-import { Button, Field, Input, Spinner } from "@/components/ui";
+import { Button, Field, IconFilter, Input, Spinner } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 
-const NAV = [
+const NAV: Array<[string, string]> = [
   ["/admin", "Обзор"],
   ["/admin/moderation", "Модерация"],
   ["/admin/product-reviews", "Отзывы о товарах"],
@@ -24,6 +24,13 @@ const NAV = [
   ["/admin/imports", "Импорты"],
   ["/admin/db", "База данных"],
 ];
+
+/** The section of the open page: an exact match first, else the longest prefix (a sub-page keeps its section). */
+function activeHref(pathname: string) {
+  const exact = NAV.find(([href]) => href === pathname);
+  if (exact) return exact[0];
+  return NAV.filter(([href]) => href !== "/admin" && pathname.startsWith(`${href}/`)).sort((a, b) => b[0].length - a[0].length)[0]?.[0];
+}
 
 /**
  * Admin sign-in: login and password of an ADMIN account. Opens a separate 8-hour admin session, so the
@@ -102,6 +109,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       </div>
     );
   }
+  const logout = async () => {
+    await api("/auth/admin-logout", { method: "POST" }).catch(() => {});
+    // Out of the admin panel and back to the site itself.
+    router.push("/");
+    await session.mutate(undefined, { revalidate: false });
+  };
   if (!admin || !session.data?.ok) {
     return (
       <AdminLogin
@@ -112,29 +125,81 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       />
     );
   }
+  return <AdminShell pathname={pathname} onLogout={logout}>{children}</AdminShell>;
+}
+
+/**
+ * Sidebar on a wide screen, a menu bar with the sections below it on a phone. The menu closes by itself when a
+ * section opens, so the page is never left under an open list.
+ */
+function AdminShell({ pathname, onLogout, children }: { pathname: string; onLogout: () => void; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const current = activeHref(pathname);
+  const currentLabel = NAV.find(([href]) => href === current)?.[1] ?? "Админка";
+  // A section opened from the menu closes it. Resetting during render keeps this out of an effect.
+  const [shownPath, setShownPath] = useState(pathname);
+  if (shownPath !== pathname) {
+    setShownPath(pathname);
+    setOpen(false);
+  }
+
   return (
-    <div className="mx-auto max-w-[1280px] px-4 py-6 md:px-6 md:py-10">
-      {/* Sections wrap onto a second line on narrow screens: the menu never scrolls sideways. */}
-      <nav aria-label="Админка" className="mb-8 flex flex-wrap items-center gap-x-1 border-b border-line">
-        {NAV.map(([href, label]) => (
-          <Link key={href} href={href} className={clsx("-mb-px shrink-0 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium", pathname === href ? "border-ink text-ink" : "border-transparent text-muted hover:text-ink")}>
-            {label}
-          </Link>
-        ))}
+    <div className="mx-auto max-w-[1360px] px-4 pb-10 md:px-6 md:py-8">
+      {/* Phone: one bar with the open section and a button for the rest of them. */}
+      <div className="sticky top-0 z-30 -mx-4 mb-4 flex items-center gap-2 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur md:hidden">
         <button
           type="button"
-          className="ml-auto shrink-0 whitespace-nowrap px-2 py-2.5 text-sm text-muted hover:text-ink"
-          onClick={async () => {
-            await api("/auth/admin-logout", { method: "POST" }).catch(() => {});
-            // Out of the admin panel and back to the site itself.
-            router.push("/");
-            await session.mutate(undefined, { revalidate: false });
-          }}
+          aria-expanded={open}
+          aria-controls="admin-nav"
+          onClick={() => setOpen((v) => !v)}
+          className={clsx("-ml-2 inline-flex h-10 shrink-0 items-center gap-2 rounded-xl px-2 text-sm font-medium", open ? "text-ink" : "text-ink-2")}
         >
-          Выйти из админки
+          {open ? <span aria-hidden className="text-lg leading-none">×</span> : <IconFilter className="size-5" />}
+          Разделы
         </button>
-      </nav>
-      {children}
+        <span className="min-w-0 flex-1 truncate text-right text-sm font-medium text-ink-2">{currentLabel}</span>
+      </div>
+
+      <div className="md:flex md:items-start md:gap-8">
+        <aside
+          id="admin-nav"
+          className={clsx(
+            "mb-4 md:sticky md:top-8 md:mb-0 md:block md:w-56 md:shrink-0",
+            open ? "block" : "hidden",
+          )}
+        >
+          <p className="mb-2 hidden px-3 text-xs font-semibold uppercase tracking-[0.12em] text-muted md:block">Админка</p>
+          <nav aria-label="Админка">
+            <ul className="flex flex-col gap-0.5">
+              {NAV.map(([href, label]) => {
+                const active = href === current;
+                return (
+                  <li key={href}>
+                    <Link
+                      href={href}
+                      aria-current={active ? "page" : undefined}
+                      className={clsx(
+                        "block rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
+                        active ? "bg-ink text-accent-ink" : "text-ink-2 hover:bg-ink/5 hover:text-ink",
+                      )}
+                    >
+                      {label}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+          <button
+            type="button"
+            className="mt-3 w-full rounded-xl px-3 py-2.5 text-left text-sm text-muted hover:bg-ink/5 hover:text-ink"
+            onClick={onLogout}
+          >
+            Выйти из админки
+          </button>
+        </aside>
+        <main className="min-w-0 flex-1">{children}</main>
+      </div>
     </div>
   );
 }

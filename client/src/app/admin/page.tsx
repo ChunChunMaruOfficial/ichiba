@@ -35,7 +35,7 @@ function Breakdown<K extends string>({ title, data, label }: { title: string; da
       <h2 className="mb-4 font-semibold">{title}</h2>
       <ul className="flex flex-col gap-2.5">
         {rows.map(([k, n]) => (
-          <li key={k} className="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)_3rem] items-center gap-3 text-sm">
+          <li key={k} className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_2.5rem] items-center gap-3 text-sm sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_3rem]">
             <span className="truncate text-ink-2">{label(k)}</span>
             <span className="h-2 rounded-full bg-paper">
               <span className="block h-full rounded-full bg-ink" style={{ width: `${(n / max) * 100}%` }} />
@@ -59,7 +59,7 @@ export default function AdminDashboard() {
       <section className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
         <div>
           <p className="text-sm text-muted">Завершённые сделки за 7 дней</p>
-          <p className="tabular text-6xl font-semibold tracking-tight">{data.completedWeek}</p>
+          <p className="tabular text-5xl font-semibold tracking-tight sm:text-6xl">{data.completedWeek}</p>
           <p className="mt-1 text-ink-2">на {formatPrice(data.gmvWeek)}</p>
         </div>
         <dl className="grid grid-cols-2 gap-x-10 gap-y-3 text-sm sm:grid-cols-4">
@@ -105,7 +105,7 @@ function FoundVia() {
       <p className="mb-4 text-sm text-muted">ответили {data.total} {data.total === 1 ? "человек" : "человек"}</p>
       <ul className="flex flex-col gap-2.5">
         {data.items.map((i) => (
-          <li key={i.key} className="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)_3rem] items-center gap-3 text-sm">
+          <li key={i.key} className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_2.5rem] items-center gap-3 text-sm sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_3rem]">
             <span className="truncate text-ink-2">{i.label}</span>
             <span className="h-2 rounded-full bg-paper">
               <span className="block h-full rounded-full bg-shu/70" style={{ width: `${(i.count / max) * 100}%` }} />
