@@ -37,7 +37,9 @@ export const sessionMs = () => {
 export const stateOf = (raw: unknown): TgAdminState => (raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as TgAdminState) : {});
 export const logPrefsOf = (s: TgAdminState): LogPrefs => ({
   mode: s.log?.mode === 'hourly' || s.log?.mode === 'off' ? s.log.mode : 'instant',
-  off: Array.isArray(s.log?.off) ? s.log.off : [],
+  // «Интерес покупателей» (audience) шумит сильнее, чем он полезен: у новых админов выключен (item 12), у
+  // существующих — как настроили (off задан в состоянии).
+  off: Array.isArray(s.log?.off) ? s.log.off : ['audience'],
   muted: Array.isArray(s.log?.muted) ? s.log.muted.filter((x): x is string => typeof x === 'string') : [],
   digestAt: s.log?.digestAt ?? null,
 });

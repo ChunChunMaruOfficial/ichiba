@@ -6,7 +6,7 @@ import { btn, h, menu, screen, str, toast, go, type Btn } from './ui.js';
 
 const MODES: Array<[LogPrefs['mode'], string, string]> = [
   ['instant', '⚡️ Сразу', 'каждое изменение — не чаще одного сообщения в минуту'],
-  ['hourly', '🕐 Раз в час', 'одна сводка за час'],
+  ['hourly', '🕐 Раз в час', 'одна сводка за последний час'],
   ['off', '🔕 Выключить', 'журнал не присылается'],
 ];
 

@@ -324,6 +324,11 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
       await this.call('sendMessage', { chat_id: chatId, text: 'Команда убрана. Настройки: Админка → Уведомления.' });
       return;
     }
+    if (auditCommand.test(text) && !adminChat(chatId, String(m.from?.id), m.chat.type)) {
+      // Журнальные команды работают только в чате админа (item 19): в остальных — отказ и главный экран.
+      await this.call('sendMessage', { chat_id: chatId, text: 'Нет доступа к журналу' });
+      return this.present(account, chatId, await this.run(account, go('home')), { ...state, ask: undefined }, { fresh: true, mode });
+    }
     if (auditCommand.test(text) && adminChat(chatId, String(m.from?.id), m.chat.type)) {
       const response = await command(this.prisma, chatId, text);
       let page = '';
@@ -495,6 +500,8 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
   // ---------- routes ----------
 
   private async run(account: Account, route: Go, retry?: Extract<Result, { kind: 'ask' }>): Promise<Result> {
+    // Журнал живёт в одном чате админа (item 19): чат = ADMIN_TELEGRAM_CHAT_ID, Telegram id в списке (account()
+    // уже проверил) и сессия открыта (проверено до run). Иначе — мягкий отказ на главный экран.
     if (process.env.ADMIN_TELEGRAM_CHAT_ID && /^(log|notify)(\.|$)/.test(route.r) && !adminChat(account.chat, account.chat, 'private'))
       return { kind: 'toast', text: 'Нет доступа к журналу', error: true, then: go('home') };
     // A dangerous action asks for the PIN again even inside an open session (item 4). The confirmation goes through
