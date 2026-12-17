@@ -23,8 +23,11 @@ export interface LogPrefs {
 
 export const MAX_FAILS = 5;
 export const LOCKOUT_MS = 15 * 60_000;
-/** How long one password unlock lasts (TELEGRAM_ADMIN_SESSION_HOURS, 12 by default, 1–72). */
-export const sessionMs = () => Math.min(72, Math.max(1, Number(process.env.TELEGRAM_ADMIN_SESSION_HOURS) || 12)) * 3600_000;
+/** How long one PIN unlock lasts (TELEGRAM_ADMIN_SESSION_HOURS, 2 by default, clamped to 1–12). */
+export const sessionMs = () => {
+  const h = Number(process.env.TELEGRAM_ADMIN_SESSION_HOURS);
+  return Math.min(12, Math.max(1, Number.isFinite(h) ? h : 2)) * 3600_000;
+};
 
 export const stateOf = (raw: unknown): TgAdminState => (raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as TgAdminState) : {});
 export const logPrefsOf = (s: TgAdminState): LogPrefs => ({
@@ -42,28 +45,13 @@ export const lockedOutFor = (s: TgAdminState, now = Date.now()) => {
 };
 
 /**
- * TELEGRAM_ADMIN_IDS (comma-separated Telegram user ids), when set, is a second gate: only those Telegram accounts
- * may open the panel at all, whatever account they are linked to.
+ * TELEGRAM_ADMIN_IDS (comma-separated Telegram user ids) — the first gate: only Telegram accounts with these ids may
+ * open the panel at all, whatever account they are linked to. An empty or missing list closes the panel for everyone
+ * (fail closed): an admin bot without an explicit allowlist must stay shut, not open to whoever links first.
  */
 export const allowlisted = (tgUserId: number | string) => {
   const list = (process.env.TELEGRAM_ADMIN_IDS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
-  return !list.length || list.includes(String(tgUserId));
-};
-
-/** The fallback owner's Telegram when TELEGRAM_ADMIN_USERNAMES is not set (keeps existing installs working). */
-const FALLBACK_OWNER_USERNAMES = ['ChunChunMaruOn'];
-const parseUsernames = (raw: string | undefined) => (raw ?? '').split(',').map((s) => s.trim().replace(/^@/, '')).filter(Boolean);
-
-/**
- * A third gate that is always on: the Telegram account's @username must be one of TELEGRAM_ADMIN_USERNAMES (by
- * default the owner's). It only ever narrows access — the numeric id linked to an ADMIN account, the password and
- * the session version are still required — because a @username can be changed or taken over by someone else once
- * released. A Telegram without a username, or one renamed, is refused (fail closed).
- */
-export const ownerUsername = (username: string | undefined) => {
-  const env = parseUsernames(process.env.TELEGRAM_ADMIN_USERNAMES);
-  const list = (env.length ? env : FALLBACK_OWNER_USERNAMES).map((s) => s.toLowerCase());
-  return !!username && list.includes(username.toLowerCase());
+  return list.includes(String(tgUserId));
 };
 
 type Raw = { $executeRaw: (q: TemplateStringsArray, ...v: unknown[]) => Promise<number> };

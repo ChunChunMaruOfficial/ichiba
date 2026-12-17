@@ -12,7 +12,7 @@ import { RedisService } from '../../redis/redis.js';
 import { botToken, TelegramError, tgAs, type TgMessage, type TgUpdate, type TgUser } from '../bot-api.js';
 import { verified } from '../callbacks.js';
 import { ADMIN_COMMANDS, adminChatCommands } from '../profile.js';
-import { allowlisted, ownerUsername, LOCKOUT_MS, lockedOutFor, MAX_FAILS, sessionMs, stateOf, unlocked, patchTgAdmin } from './access.js';
+import { allowlisted, LOCKOUT_MS, lockedOutFor, MAX_FAILS, sessionMs, stateOf, unlocked, patchTgAdmin } from './access.js';
 import { AdminApi, AdminApiError, type Admin } from './api.js';
 import type { Ctx, Routes } from './ctx.js';
 import { Panel } from './panel.js';
@@ -91,6 +91,10 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
 
   onApplicationBootstrap() {
     if (!this.enabled) return;
+    // Fail closed and say so: without an id allowlist the panel opens for nobody (access.ts allowlisted).
+    const ids = (process.env.TELEGRAM_ADMIN_IDS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+    if (!ids.length) this.logger.warn('TELEGRAM_ADMIN_IDS не задан или пуст — админка в Telegram закрыта для всех. Укажите числовые Telegram id администраторов через запятую.');
+    if (!dedicated()) this.logger.warn('TELEGRAM_ADMIN_BOT_TOKEN не задан: админ-панель не работает в отдельном боте (общий режим — только для разработки, TELEGRAM_ADMIN_SHARED=true).');
     background(this.connect(), 'admin bot setup');
   }
   onModuleDestroy() {
@@ -112,10 +116,10 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
       }
       return;
     }
-    // Inside the notification bot: /admin shows up only in admins' chats, everybody else keeps the usual menu.
+    // Inside the notification bot (development only, see connect() above): /admin shows up only in admins' chats.
     const admins = await this.prisma.user.findMany({ where: { role: 'ADMIN', tgChatId: { not: null }, blockedAt: null, deletedAt: null }, select: { tgChatId: true, tgUsername: true } });
-    // /admin is listed only where it opens: the owner's Telegram (access.ts ownerUsername).
-    for (const a of admins.filter((x) => ownerUsername(x.tgUsername ?? undefined))) {
+    // /admin is listed only where it opens: a Telegram id from TELEGRAM_ADMIN_IDS (access.ts allowlisted).
+    for (const a of admins.filter((x) => allowlisted(x.tgChatId ?? ''))) {
       await this.call('setMyCommands', {
         scope: { type: 'chat', chat_id: a.tgChatId },
         // This list replaces the default one in an admin's chat, so the shop commands stay in it (profile.ts).
@@ -175,7 +179,8 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
 
   private async account(from: { id: number; username?: string } | undefined): Promise<Account | null> {
     const tgUserId = from?.id;
-    if (!tgUserId || !allowlisted(tgUserId) || !ownerUsername(from.username)) return null;
+    // The id allowlist decides first (an empty list closes the panel for everyone); the username is never a gate.
+    if (!tgUserId || !allowlisted(tgUserId)) return null;
     const u = await this.prisma.user.findFirst({
       where: { tgChatId: String(tgUserId), role: 'ADMIN', blockedAt: null, deletedAt: null },
       select: { id: true, username: true, sessionVersion: true, tgSessionVersion: true, passwordHash: true, tgAdmin: true },

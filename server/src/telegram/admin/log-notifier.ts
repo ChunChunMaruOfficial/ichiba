@@ -7,7 +7,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.js';
 import { TelegramError } from '../bot-api.js';
 import { siteUrl } from '../cards.js';
-import { allowlisted, logPrefsOf, ownerUsername, stateOf } from './access.js';
+import { allowlisted, logPrefsOf, stateOf } from './access.js';
 import { groupOf } from './activity-labels.js';
 import { AdminBotService } from './admin-bot.js';
 
@@ -77,9 +77,9 @@ export class AdminLogNotifier implements OnApplicationBootstrap, OnModuleDestroy
     if (!chat || !adminChat(chat, chat, 'private') || !allowlisted(chat)) return;
     const admins = await this.db.user.findMany({
       where: { tgChatId: chat, role: 'ADMIN', deletedAt: null, blockedAt: null },
-      select: { id: true, tgUsername: true, tgSessionVersion: true, sessionVersion: true, tgAdmin: true },
+      select: { id: true, tgChatId: true, tgUsername: true, tgSessionVersion: true, sessionVersion: true, tgAdmin: true },
     });
-    const admin = admins.find((a) => a.tgSessionVersion === a.sessionVersion && ownerUsername(a.tgUsername ?? undefined));
+    const admin = admins.find((a) => a.tgSessionVersion === a.sessionVersion && allowlisted(a.tgChatId ?? ''));
     if (!admin) return;
     // Настройки уведомлений админа (🔔 в боте): режим, выключенные группы, точечно замьюченные действия
     // и общий фильтр типов (activityCommands /filter). Уважаем всё.
