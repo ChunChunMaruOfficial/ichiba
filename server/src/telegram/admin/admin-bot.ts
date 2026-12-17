@@ -267,8 +267,9 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
   private async onMessage(account: Account, chatId: string, m: TgMessage, state: ChatState) {
     const text = (m.text ?? '').trim();
     const pending = state.ask;
-    // Whatever was typed into the panel goes from the chat: passwords at once, answers once they are read.
-    if (pending || /^\/(admin|lock|start)/.test(text)) await this.call('deleteMessage', { chat_id: chatId, message_id: m.message_id }).catch(() => undefined);
+    // Nothing the admin types stays in the chat (item 5): the panel is the one message that remains. A closed or
+    // expired session deletes even a lost question's context — the PIN screen comes back below regardless.
+    await this.call('deleteMessage', { chat_id: chatId, message_id: m.message_id }).catch(() => undefined);
     const s = stateOf(account.tgAdmin);
     const mode: Mode = 'panel';
 
@@ -307,8 +308,9 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
       const then: Go = { r: pending.then.r, p: { ...pending.then.p, input: text.slice(0, 6000) } };
       return this.present(account, chatId, await this.run(account, then, { ...pending, kind: 'ask' }), { ...state, ask: undefined }, { mode, route: then });
     }
-    // /admin, /start or anything else: a fresh panel at the bottom of the chat.
-    return this.present(account, chatId, await this.run(account, go('home')), { ...state, ask: undefined }, { fresh: true, mode, route: go('home') });
+    // /admin, /start or anything else: the main screen. A command draws a fresh panel at the bottom of the chat;
+    // a stray note just replaces the panel in place (it was deleted, nothing else in the chat moved).
+    return this.present(account, chatId, await this.run(account, go('home')), { ...state, ask: undefined }, { fresh: /^\/(admin|start)\b/.test(text), mode, route: go('home') });
   }
 
   private async onButton(account: Account, chatId: string, cq: NonNullable<TgUpdate['callback_query']>, state: ChatState) {

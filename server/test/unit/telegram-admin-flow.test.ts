@@ -235,6 +235,26 @@ test('/lock closes the session', async () => {
   assert.match(lastText(), /Введите PIN/);
 });
 
+test('with the panel closed every message is deleted at once, even with the question state lost', async () => {
+  await unlock();
+  await bot.handle(say('/lock'));
+  tgCalls.length = 0;
+  await bot.handle(say('заметка на память'));
+  assert.ok(tgCalls.some((c) => c.method === 'deleteMessage'), 'the stray note is gone');
+  assert.match(lastText(), /Введите PIN|PIN не задан/, 'the PIN screen comes back');
+  assert.ok(!tgCalls.some((c) => c.method === 'sendMessage' && /Админка открыта/.test(String(c.body.text))));
+});
+
+test('a stray message with an open session is deleted too, the main screen shows', async () => {
+  await unlock();
+  tgCalls.length = 0;
+  const before = (await bot.store.state(String(CHAT))).panel!;
+  await bot.handle(say('просто мысль'));
+  assert.ok(tgCalls.some((c) => c.method === 'deleteMessage'));
+  const after = (await bot.store.state(String(CHAT))).panel!;
+  assert.equal(after, before, 'the panel message is edited in place, not spammed');
+});
+
 test('/lock wins over a concurrent write of the 🔔 settings (keys are written in place)', async () => {
   await unlock();
   const notify = buttons().find((b) => b.text.startsWith('🔔'))!;
