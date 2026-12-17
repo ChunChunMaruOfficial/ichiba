@@ -19,7 +19,7 @@ import { Panel } from './panel.js';
 import { ROUTES } from './routes.js';
 import { notifyRoutes } from './notify.js';
 import { AdminStore, type ChatState } from './store.js';
-import { ask, btn, go, h, menu, screen, type Go, type Result, type Screen } from './ui.js';
+import { ask, btn, go, h, int, menu, screen, str, type Go, type Result, type Screen } from './ui.js';
 import { ADMIN_WIDGET_HTML } from './widget-html.js';
 import { split, toModel } from './widget-model.js';
 
@@ -46,6 +46,34 @@ const token = () => process.env.TELEGRAM_ADMIN_BOT_TOKEN || botToken();
 const webhookSecret = () => createHmac('sha256', process.env.JWT_SECRET ?? '').update('telegram-admin-webhook').digest('hex').slice(0, 48);
 const webhookUrl = () =>
   process.env.TELEGRAM_ADMIN_WEBHOOK_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}/telegram/admin-webhook` : null);
+
+/**
+ * Dangerous actions (item 4 of the hardening): each asks for the PIN again right before it runs, even inside an open
+ * session. The keys are the routes an admin reaches by button (the entry of the action); the confirmation goes
+ * through the pin.check hop, and `pinOk: true` travels with the action's own parameters afterwards, so its typed
+ * answer (a reason, a field value) never mixes with the PIN. The map also knows where each action's screen lives, so
+ * «Отмена» returns the admin to where they were. Viewing screens and paging never ask for the PIN.
+ */
+const DANGEROUS: Record<string, (p: Record<string, unknown>) => Go> = {
+  'user.block': (p) => go('user', { id: p.id, tab: p.tab, q: p.q, page: p.page }),
+  'user.hide': (p) => go('user', { id: p.id, tab: p.tab, q: p.q, page: p.page }),
+  'user.field': (p) => go('user', { id: p.id, tab: p.tab, q: p.q, page: p.page }),
+  'user.revoke': (p) => go('user', { id: p.id, tab: p.tab, q: p.q, page: p.page }),
+  'listing.block': (p) => go('listing', { id: p.id, tab: p.tab, q: p.q, page: p.page }),
+  'listing.unblock': (p) => go('listing', { id: p.id, tab: p.tab, q: p.q, page: p.page }),
+  'disputes.act': (p) => go('disputes', { tab: p.tab, i: p.i }),
+  'brands.revoke': (p) => go('brands', { tab: p.tab, i: p.i }),
+  'imports.tg': () => go('imports'),
+  'imports.shop': () => go('imports'),
+  'articles.publish': (p) => go('articles', { tab: p.tab, i: p.i }),
+  'articles.reject': (p) => go('articles', { tab: p.tab, i: p.i }),
+  'reports.act': (p) => go('reports', { tab: p.tab, i: p.i }),
+  'reviewdisputes.close': (p) => go('reviewdisputes', { tab: p.tab, i: p.i }),
+};
+/** Wrong PIN confirmations per action before it is called off (the shared lockout counter runs alongside). */
+const PIN_CONFIRM_TRIES = 3;
+/** The confirmation prompt shared by every dangerous action. */
+const PIN_ASK = '🔐 <b>Подтвердите PIN</b>\n\nОпасное действие: подтвердите PIN админ-бота. Сообщение с ним сразу удалится из чата.';
 
 /**
  * The admin panel in Telegram, in its own bot (TELEGRAM_ADMIN_BOT_TOKEN — required). Who gets in, checked on every
@@ -466,6 +494,52 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
   private async run(account: Account, route: Go, retry?: Extract<Result, { kind: 'ask' }>): Promise<Result> {
     if (process.env.ADMIN_TELEGRAM_CHAT_ID && /^(log|notify)(\.|$)/.test(route.r) && !adminChat(account.chat, account.chat, 'private'))
       return { kind: 'toast', text: 'Нет доступа к журналу', error: true, then: go('home') };
+    // A dangerous action asks for the PIN again even inside an open session (item 4). The confirmation goes through
+    // the dedicated pin.check hop, so the action's own typed answer (a reason, a field value) never mixes with the
+    // PIN. Three wrong confirmations call the action off; every wrong PIN counts in the shared lockout counter, so
+    // five in a row lock the whole panel for 15 minutes.
+    if (route.r === 'pin.check') {
+      const pin = str(route.p?.input).trim();
+      const tries = int(route.p?.tries);
+      const target = str(route.p?.__r);
+      const targetP = (route.p?.__p && typeof route.p.__p === 'object' ? route.p.__p : {}) as Record<string, unknown>;
+      const back = DANGEROUS[target]?.(targetP) ?? go('home');
+      const askPin = (note = '', nextTries = tries): Result => ({
+        kind: 'ask',
+        text: `${note}${PIN_ASK}`,
+        then: go('pin.check', { __r: target, __p: targetP, tries: nextTries }),
+        back,
+        secret: true,
+      });
+      if (!account.pinHash) return { kind: 'toast', text: 'PIN не задан. Задайте его на сайте: Админка → Безопасность → PIN для бота.', error: true, then: back };
+      const wait = lockedOutFor(stateOf(account.tgAdmin));
+      if (wait) return { kind: 'toast', text: `⛔️ Слишком много неверных PIN. Попробуйте через ${Math.ceil(wait / 60_000)} мин.`, error: true, then: back };
+      const attempt = await this.store.count(`pinfail:${account.id}`, LOCKOUT_MS / 1000);
+      const ok = /^\d{6}$/.test(pin) && (await bcrypt.compare(pin, account.pinHash));
+      if (!ok) {
+        if (attempt >= MAX_FAILS) {
+          await this.saveTg(account.id, 'failed', { n: 0, until: new Date(Date.now() + LOCKOUT_MS).toISOString() });
+          await this.audit(account.id, 'tg_admin_unlock_failed', 'пять попыток подряд — пауза 15 минут');
+          return { kind: 'toast', text: '⛔️ Пять неверных PIN подряд — админка закрыта на 15 минут.', error: true, then: back };
+        }
+        if (tries + 1 >= PIN_CONFIRM_TRIES) {
+          await this.audit(account.id, 'tg_admin_unlock_failed', 'подтверждение действия отменено');
+          return { kind: 'toast', text: '⚠️ Три неверных PIN — действие отменено.', error: true, then: back };
+        }
+        return askPin(`⚠️ Неверный PIN. Осталось попыток: ${PIN_CONFIRM_TRIES - tries - 1}.\n\n`, tries + 1);
+      }
+      await this.store.reset(`pinfail:${account.id}`);
+      return this.run(account, { r: target, p: { ...targetP, pinOk: true } }, retry);
+    }
+    if (DANGEROUS[route.r] && route.p?.pinOk !== true) {
+      return {
+        kind: 'ask',
+        text: PIN_ASK,
+        then: go('pin.check', { __r: route.r, __p: route.p ?? {}, tries: int(route.p?.tries) }),
+        back: DANGEROUS[route.r](route.p ?? {}),
+        secret: true,
+      };
+    }
     const handler = this.routes[route.r];
     if (!handler) return { kind: 'toast', text: 'Неизвестная команда', error: true, then: go('home') };
     const admin: Admin = { id: account.id, username: account.username, role: 'ADMIN', sessionVersion: account.sessionVersion };

@@ -47,6 +47,8 @@ before(async () => {
     await body(req);
     res.setHeader('content-type', 'application/json');
     if (req.url!.startsWith('/admin/stats')) return res.end(JSON.stringify({ completedWeek: 2, gmvWeek: 300, users: 10, newUsers: 1, publishedWeek: 4, openReports: 1, listingsByStatus: {}, dealsByStatus: {} }));
+    if (/^\/admin\/users\/[\w-]+$/.test(req.url!)) return res.end(JSON.stringify({ user: { id: 'u9', username: 'seller', role: 'USER', hasPassword: true, blockedAt: null, deletedAt: null }, stats: { listings: {}, asBuyer: 0, asSeller: 0, reportsAgainst: 0 }, recentListings: [], actions: [] }));
+    if (req.url!.startsWith('/admin/users')) return res.end(JSON.stringify({ total: 1, items: [{ id: 'u9', username: 'seller', email: null, phone: null, role: 'USER', blockedAt: null, deletedAt: null, createdAt: '2026-01-01', listings: 1, via: [] }] }));
     if (req.url!.startsWith('/admin/reports')) return res.end(JSON.stringify({ items: [] }));
     if (req.url!.startsWith('/admin/journal')) return res.end(JSON.stringify({ pending: 0, items: [] }));
     res.end(JSON.stringify({ items: [] }));
@@ -223,6 +225,35 @@ test('a stale Telegram link and group chats are refused', async () => {
   const before = tgCalls.length;
   await bot.handle(say('/admin', -100, CHAT));
   assert.equal(tgCalls.length, before, 'nothing is said in a group');
+});
+
+test('a dangerous action asks for the PIN again; three wrong ones call it off', async () => {
+  await unlock();
+  const users = buttons().find((b) => b.text.startsWith('👥'))!;
+  await bot.handle(tap(users.callback_data!));
+  const row = buttons().find((b) => b.text.includes('@'))!;
+  await bot.handle(tap(row.callback_data!));
+  const block = buttons().find((b) => b.text.startsWith('🚫 Заблокировать'))!;
+  await bot.handle(tap(block.callback_data!));
+  // The PIN confirmation comes first, before the reason is even asked.
+  assert.match(lastText(), /Подтвердите PIN/);
+  assert.ok(!apiCalls.some((c) => c.path.includes('/block')), 'nothing runs before the PIN');
+  // A wrong PIN: the ask repeats, the shared counter ticks; the third wrong one cancels the action.
+  await bot.handle(say('999999'));
+  assert.match(lastText(), /Неверный PIN\. Осталось попыток: 2/);
+  await bot.handle(say('999999'));
+  assert.match(lastText(), /Осталось попыток: 1/);
+  await bot.handle(say('999999'));
+  assert.match(lastText(), /Три неверных PIN — действие отменено/);
+  assert.ok(!apiCalls.some((c) => c.path.includes('/block')));
+  // From the start, with the right PIN: confirmation, then the reason, then the action.
+  await bot.handle(tap(block.callback_data!));
+  await bot.handle(say(PIN));
+  assert.match(lastText(), /Причина блокировки/);
+  await bot.handle(say('нарушение правил'));
+  assert.ok(apiCalls.some((c) => c.path.includes('/block')), 'the right PIN lets the action run');
+  const counter = (account.tgAdmin as { failed?: unknown }).failed;
+  assert.ok(counter === null || counter === undefined || (counter as { n?: number }).n === 0, 'a right PIN leaves the lockout counter clean');
 });
 
 test('/lock closes the session', async () => {
