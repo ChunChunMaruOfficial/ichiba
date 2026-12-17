@@ -7,7 +7,7 @@ export interface TgAdminState {
    * when the account's sessionVersion moves on, or when the account is linked to another Telegram (the unlock never
    * travels with a re-link).
    */
-  session?: { until: string; sv: number; chat?: string } | null;
+  session?: { until: string; sv: number; chat?: string; idle?: string | null } | null;
   /** Wrong PINs in a row; at MAX_FAILS the bot stops listening until `until`. */
   failed?: { n: number; until?: string | null } | null;
   /** The panel's PIN: only its bcrypt hash, set on the site (POST /admin/pin). Null = the panel stays closed. */
@@ -26,6 +26,8 @@ export interface LogPrefs {
 
 export const MAX_FAILS = 5;
 export const LOCKOUT_MS = 15 * 60_000;
+/** The panel closes after this much inactivity, whatever the session's full term (item 3: 30 minutes). */
+export const IDLE_MS = 30 * 60_000;
 /** How long one PIN unlock lasts (TELEGRAM_ADMIN_SESSION_HOURS, 2 by default, clamped to 1–12). */
 export const sessionMs = () => {
   const h = Number(process.env.TELEGRAM_ADMIN_SESSION_HOURS);
@@ -41,7 +43,11 @@ export const logPrefsOf = (s: TgAdminState): LogPrefs => ({
 });
 
 export const unlocked = (s: TgAdminState, sessionVersion: number, chatId: string, now = Date.now()) =>
-  !!s.session && new Date(s.session.until).getTime() > now && s.session.sv === sessionVersion && s.session.chat === chatId;
+  !!s.session &&
+  new Date(s.session.until).getTime() > now &&
+  s.session.sv === sessionVersion &&
+  s.session.chat === chatId &&
+  (!s.session.idle || new Date(s.session.idle).getTime() > now);
 export const lockedOutFor = (s: TgAdminState, now = Date.now()) => {
   const until = s.failed?.until ? new Date(s.failed.until).getTime() : 0;
   return until > now ? until - now : 0;

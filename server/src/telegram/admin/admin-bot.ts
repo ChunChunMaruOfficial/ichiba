@@ -12,7 +12,7 @@ import { RedisService } from '../../redis/redis.js';
 import { botToken, TelegramError, tgAs, type TgMessage, type TgUpdate, type TgUser } from '../bot-api.js';
 import { verified } from '../callbacks.js';
 import { ADMIN_COMMANDS, adminChatCommands } from '../profile.js';
-import { allowlisted, LOCKOUT_MS, lockedOutFor, MAX_FAILS, sessionMs, stateOf, unlocked, patchTgAdmin } from './access.js';
+import { allowlisted, IDLE_MS, LOCKOUT_MS, lockedOutFor, MAX_FAILS, sessionMs, stateOf, unlocked, patchTgAdmin } from './access.js';
 import { AdminApi, AdminApiError, type Admin } from './api.js';
 import type { Ctx, Routes } from './ctx.js';
 import { Panel } from './panel.js';
@@ -197,6 +197,11 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
   private saveTg(userId: string, key: 'session' | 'failed', value: unknown) {
     return patchTgAdmin(this.prisma, userId, key, value);
   }
+
+  /** Every action pushes the idle deadline out; after IDLE_MS of silence the panel is locked again (item 3). */
+  private touch(account: Account, chatId: string) {
+    return patchTgAdmin(this.prisma, account.id, 'session', { idle: new Date(Date.now() + IDLE_MS).toISOString() }, true);
+  }
   private audit(userId: string, action: string, reason: string | null = null) {
     return this.prisma.moderationAction.create({ data: { moderatorId: userId, targetType: 'USER', targetId: userId, action, reason } }).catch(() => undefined);
   }
@@ -237,6 +242,7 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
         return;
       }
       const state = await this.store.state(chatId);
+      if (unlocked(stateOf(account.tgAdmin), account.sessionVersion, chatId)) background(this.touch(account, chatId), 'tg admin idle');
       if (cq) await this.onButton(account, chatId, cq, state);
       else if (m) await this.onMessage(account, chatId, m, state);
     } catch (e) {
@@ -442,7 +448,7 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
     const until = new Date(Date.now() + sessionMs());
     await this.store.reset(`pinfail:${account.id}`);
     await this.saveTg(account.id, 'failed', null);
-    await this.saveTg(account.id, 'session', { until: until.toISOString(), sv: account.sessionVersion, chat: chatId });
+    await this.saveTg(account.id, 'session', { until: until.toISOString(), sv: account.sessionVersion, chat: chatId, idle: new Date(Date.now() + IDLE_MS).toISOString() });
     await this.audit(account.id, 'tg_admin_unlock');
     const note = `🔓 Админка открыта до ${until.toLocaleTimeString('ru-RU', { timeZone: 'Europe/Minsk', hour: '2-digit', minute: '2-digit' })} (по Минску).\n\n`;
     return this.present(account, chatId, await this.run(account, go('home')), { ...state, ask: undefined }, { note, mode, route: go('home') });

@@ -6,6 +6,20 @@ import { test } from 'node:test';
  * missing list closes the panel for everyone; a @username never decides anything.
  */
 
+test('the session dies after 30 minutes of inactivity, and every action pushes the deadline out', async () => {
+  process.env.TELEGRAM_ADMIN_IDS = '777';
+  const { unlocked, IDLE_MS } = await import('../../src/telegram/admin/access.js');
+  const now = Date.now();
+  const open = { until: new Date(now + 2 * 3600_000).toISOString(), sv: 2, chat: '777' };
+  assert.equal(unlocked({ session: { ...open } }, 2, '777', now), true, 'no idle mark yet: the full term stands');
+  const stale = { ...open, idle: new Date(now - 1).toISOString() };
+  assert.equal(unlocked({ session: stale }, 2, '777', now), false, 'idle time is up: locked');
+  const fresh = { ...open, idle: new Date(now + IDLE_MS).toISOString() };
+  assert.equal(unlocked({ session: fresh }, 2, '777', now), true, 'recently active: open');
+  assert.equal(unlocked({ session: { ...stale, sv: 3 } }, 3, '777', now), false, 'idle does not override the sessionVersion gate');
+  delete process.env.TELEGRAM_ADMIN_IDS;
+});
+
 test('an id from the list is allowed, another id is not', async () => {
   process.env.TELEGRAM_ADMIN_IDS = '  777, 123456789012 ';
   const { allowlisted } = await import('../../src/telegram/admin/access.js');
