@@ -237,7 +237,7 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
   }
 
   /** Every action pushes the idle deadline out; after IDLE_MS of silence the panel is locked again (item 3). */
-  private touch(account: Account, chatId: string) {
+  private touch(account: Account) {
     return patchTgAdmin(this.prisma, account.id, 'session', { idle: new Date(Date.now() + IDLE_MS).toISOString() }, true);
   }
   private audit(userId: string, action: string, reason: string | null = null) {
@@ -280,7 +280,7 @@ export class AdminBotService implements OnApplicationBootstrap, OnModuleDestroy 
         return;
       }
       const state = await this.store.state(chatId);
-      if (unlocked(stateOf(account.tgAdmin), account.sessionVersion, chatId)) background(this.touch(account, chatId), 'tg admin idle');
+      if (unlocked(stateOf(account.tgAdmin), account.sessionVersion, chatId)) background(this.touch(account), 'tg admin idle');
       if (cq) await this.onButton(account, chatId, cq, state);
       else if (m) await this.onMessage(account, chatId, m, state);
     } catch (e) {
