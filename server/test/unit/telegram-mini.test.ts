@@ -40,7 +40,7 @@ test('journal retries a failed batch and delivers all events sharing a timestamp
     changes: { price: { old: 12, new: 10 } }, metadata: {}, pending: true,
   }));
   const db = {
-    user: { findMany: async () => [{ id: 'owner', tgChatId: '42', tgUsername: 'ChunChunMaruOn', sessionVersion: 1, tgSessionVersion: 1, tgAdmin: null }] },
+    user: { findMany: async () => [{ id: 'owner', tgChatId: '42', tgUsername: 'owner', sessionVersion: 1, tgSessionVersion: 1, tgAdmin: null }] },
     // Настройки уведомлений админа (🔔 в боте): в тесте их нет — фильтров нет, доставляется всё.
     activitySettings: { findUnique: async () => null },
     sellerActivity: {

@@ -225,9 +225,9 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
       // too: wants() takes a widget_query only for a message the panel itself sent (never judged by the query's data).
       if (this.admin && (await this.admin.wants(u))) return await this.admin.handle(u);
       // Every other widget tap is the shop widget's.
-      // «Админка» on the shop menu's home (shown to the owner's admin account): the panel opens as if /admin was sent —
-      // the panel itself checks the account, the owner's Telegram and asks for the password.
-      if (u.widget_query?.data === 'A' && this.admin && u.widget_query.chat?.id === u.widget_query.from.id) {
+      // «Админка» on the shop menu's home — development shared-bot mode only: in production the panel lives in
+      // its own bot and the shop bot has no admin entry (item 6).
+      if (u.widget_query?.data === 'A' && this.admin && !this.admin.dedicated && u.widget_query.chat?.id === u.widget_query.from.id) {
         await tg('answerWidgetQuery', { widget_query_id: u.widget_query.id }).catch(() => undefined);
         return void (await this.admin.handle({ update_id: u.update_id, message: { message_id: 0, chat: u.widget_query.chat, from: u.widget_query.from, text: '/admin' } }));
       }

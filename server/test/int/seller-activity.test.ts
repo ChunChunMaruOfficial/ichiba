@@ -42,12 +42,12 @@ test('commit, rollback, batch diff, snapshot, Prisma context and migration rever
     const previousChat = process.env.ADMIN_TELEGRAM_CHAT_ID;
     process.env.ADMIN_TELEGRAM_CHAT_ID = chat;
     try {
-      const admin = await db.user.create({
+      await db.user.create({
         data: {
           username: 'audit_admin',
           role: 'ADMIN',
           tgChatId: chat,
-          tgUsername: 'ChunChunMaruOn',
+          tgUsername: 'owner',
           tgSessionVersion: 0,
           sessionVersion: 0,
         },
@@ -55,10 +55,9 @@ test('commit, rollback, batch diff, snapshot, Prisma context and migration rever
       assert.match(await command(db, chat, '/activity @audit_seller'), /120 BYN/);
       assert.match(await command(db, chat, '/today'), /добавлено: 2, изменено: 2/);
       assert.match(await command(db, chat, '/inactive 7'), /Все продавцы были активны/);
-      await command(db, chat, '/mute @audit_seller');
-      assert.deepEqual((await db.activitySettings.findUniqueOrThrow({ where: { id: chat } })).muted, [seller.id]);
-      await command(db, chat, '/unmute @audit_seller');
-      await command(db, chat, '/filter PRICE_CHANGED');
+      // Retired journal commands (item 11): no action, no side effects.
+      assert.equal(await command(db, chat, '/mute @audit_seller'), '');
+      assert.equal(await command(db, chat, '/filter PRICE_CHANGED'), '');
       const calls: { chat_id: string; text: string }[] = [];
       const bot = { enabled: true, call: async (_: string, p: { chat_id: string; text: string }) => calls.push(p) };
       const delivery = new AdminLogNotifier(db, { client: null } as RedisService, bot as unknown as AdminBotService);
@@ -69,8 +68,7 @@ test('commit, rollback, batch diff, snapshot, Prisma context and migration rever
       assert.match(calls[0].text, /2 товаров/);
       await delivery.tick();
       assert.equal(calls.length, 1);
-      await command(db, chat, '/digest on', admin.id);
-      assert.ok((await db.activitySettings.findUniqueOrThrow({ where: { id: chat } })).digest);
+      assert.equal(await command(db, chat, '/digest on'), '');
       assert.equal(await db.sellerActivity.count(), 4);
     } finally {
       if (previousChat === undefined) delete process.env.ADMIN_TELEGRAM_CHAT_ID;

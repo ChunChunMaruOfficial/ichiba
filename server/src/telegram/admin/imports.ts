@@ -2,12 +2,13 @@ import type { Routes } from './ctx.js';
 import { btn, clip, dt, h, menu, screen, str, toast, go, type Btn } from './ui.js';
 
 interface Overview {
-  tg: Array<{ channel: string; username: string; enabled: boolean; lastSyncAt: string | null; posts: Record<string, number>; live: number; all: number }>;
-  shops: Array<{ key: string; username: string; enabled: boolean; lastSyncAt: string | null; products: Record<string, number>; live: number; all: number }>;
+  tg: Array<{ channel: string; username: string; enabled: boolean; lastSyncAt: string | null; lastError: { at: string; reason: string } | null; posts: Record<string, number>; live: number; all: number }>;
+  shops: Array<{ key: string; username: string; enabled: boolean; lastSyncAt: string | null; lastError: { at: string; reason: string } | null; products: Record<string, number>; live: number; all: number }>;
   hand: Array<{ username: string; account: { createdAt: string; hasPassword: boolean; hasAvatar: boolean; own: boolean } | null; brand: string | null; items: number; listed: number; missing: string[]; live: number; all: number }>;
 }
 
 const counts = (c: Record<string, number>) => Object.entries(c).map(([k, n]) => `${h(k)} ${n}`).join(', ') || '—';
+const lastError = (e: { at: string; reason: string } | null) => (e ? `\n   <i>⚠️ ошибка ${dt(e.at)}: ${h(clip(e.reason, 80))}</i>` : '');
 
 /** Every outside source the site lists from; a channel or a shop can be paused and resumed. */
 export const importRoutes: Routes = {
@@ -18,14 +19,14 @@ export const importRoutes: Routes = {
     if (o.tg.length) {
       lines.push('', '<b>Telegram-каналы</b>');
       for (const s of o.tg) {
-        lines.push(`${s.enabled ? '🟢' : '⏸'} t.me/${h(s.channel)} → @${h(s.username)} · в продаже ${s.live}/${s.all} · последняя синхронизация ${dt(s.lastSyncAt)}\n   <i>посты: ${counts(s.posts)}</i>`);
+        lines.push(`${s.enabled ? '🟢' : '⏸'} t.me/${h(s.channel)} → @${h(s.username)} · в продаже ${s.live}/${s.all} · последняя синхронизация ${dt(s.lastSyncAt)}${lastError(s.lastError)}\n   <i>посты: ${counts(s.posts)}</i>`);
         rows.push([btn(`${s.enabled ? '⏸ Пауза' : '▶️ Включить'} ${clip(s.channel, 22)}`, 'imports.tg', { channel: s.channel, enabled: !s.enabled }), btn('🔄 Синхронизировать', 'imports.tg.sync', { channel: s.channel })]);
       }
     }
     if (o.shops.length) {
       lines.push('', '<b>Сайты брендов</b>');
       for (const s of o.shops) {
-        lines.push(`${s.enabled ? '🟢' : '⏸'} ${h(s.key)} → @${h(s.username)} · в продаже ${s.live}/${s.all} · последняя синхронизация ${dt(s.lastSyncAt)}\n   <i>товары: ${counts(s.products)}</i>`);
+        lines.push(`${s.enabled ? '🟢' : '⏸'} ${h(s.key)} → @${h(s.username)} · в продаже ${s.live}/${s.all} · последняя синхронизация ${dt(s.lastSyncAt)}${lastError(s.lastError)}\n   <i>товары: ${counts(s.products)}</i>`);
         rows.push([btn(`${s.enabled ? '⏸ Пауза' : '▶️ Включить'} ${clip(s.key, 22)}`, 'imports.shop', { key: s.key, enabled: !s.enabled }), btn('🔄 Синхронизировать', 'imports.shop.sync', { key: s.key })]);
       }
     }

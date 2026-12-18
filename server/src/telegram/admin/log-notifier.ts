@@ -44,7 +44,8 @@ export class AdminLogNotifier implements OnApplicationBootstrap, OnModuleDestroy
   async sweep() {
     if (this.bot.enabled) await withJobLock(this.redis, 'activity.sweep', 60000, () => this.bot.sweepExpired());
   }
-  @Cron('*/2 * * * * *')
+  /** Safety net (item 13): events nudge the queue themselves; this catches a missed nudge or a restart. */
+  @Cron('0 */2 * * * *')
   async tick() {
     if (!this.bot.enabled || !process.env.ADMIN_TELEGRAM_CHAT_ID || Date.now() < this.nextTry) return;
     if (this.queue) {
@@ -82,7 +83,7 @@ export class AdminLogNotifier implements OnApplicationBootstrap, OnModuleDestroy
     const admin = admins.find((a) => a.tgSessionVersion === a.sessionVersion && allowlisted(a.tgChatId ?? ''));
     if (!admin) return;
     // Настройки уведомлений админа (🔔 в боте): режим, выключенные группы, точечно замьюченные действия
-    // и общий фильтр типов (activityCommands /filter). Уважаем всё.
+    // и устаревший общий фильтр типов в activitySettings. Уважаем всё.
     const prefs = logPrefsOf(stateOf(admin.tgAdmin));
     if (prefs.mode === 'off') return;
     const chatSettings = await this.db.activitySettings.findUnique({ where: { id: chat }, select: { filter: true, muted: true } }).catch(() => null);
@@ -93,36 +94,44 @@ export class AdminLogNotifier implements OnApplicationBootstrap, OnModuleDestroy
       chat_id: chat, text,
       ...(journal ? { reply_markup: { inline_keyboard: [[{ text: 'Открыть журнал', url: journal }]] } } : {}),
     });
-    const rows = await this.db.sellerActivity.findMany({
-      where: { pending: true },
-      orderBy: [{ at: 'asc' }, { id: 'asc' }],
-      take: 40,
-    });
-    let text = '';
-    const ids: string[] = [];
-    for (const row of rows) {
-      const action = row.action;
-      const group = groupOf(action);
-      // Группа выключена целиком, действие затыкано точечно, тип отфильтрован /filter, продавец замьючен — мимо.
-      const suppressed =
-        prefs.off.includes(group) ||
-        (prefs.muted ?? []).includes(action) ||
-        (typeFilter.length && !typeFilter.includes(action) && !typeFilter.some((t) => action.startsWith('deal_') && t === 'deal')) ||
-        mutedSellers.includes(row.userId);
-      if (!suppressed) {
-        const line = formatEvent(row);
-        if (text.length + line.length + 2 > 4000) break;
-        text += (text ? '\n\n' : '') + line;
+    // One run sends up to 3 messages: the rest of a burst goes out in the next messages at once (item 13).
+    for (let n = 0; n < 3; n++) {
+      const rows = await this.db.sellerActivity.findMany({
+        where: { pending: true },
+        orderBy: [{ at: 'asc' }, { id: 'asc' }],
+        take: 40,
+      });
+      if (!rows.length) return;
+      let text = '';
+      const ids: string[] = [];
+      let more = false;
+      for (const row of rows) {
+        const action = row.action;
+        const group = groupOf(action);
+        // Группа выключена целиком, действие заткнуто точечно, тип отфильтрован, продавец замьючен — мимо.
+        const suppressed =
+          prefs.off.includes(group) ||
+          (prefs.muted ?? []).includes(action) ||
+          (typeFilter.length && !typeFilter.includes(action) && !typeFilter.some((t) => action.startsWith('deal_') && t === 'deal')) ||
+          mutedSellers.includes(row.userId);
+        if (!suppressed) {
+          const line = formatEvent(row);
+          if (text.length + line.length + 2 > 4000) {
+            if (text) { more = true; break; }
+            text = line.slice(0, 3900);
+          } else text += (text ? '\n\n' : '') + line;
+        }
+        // Замьюченные строки тоже снимаются с очереди: они уже отфильтрованы навсегда, копить их незачем.
+        ids.push(row.id);
       }
-      // Замьюченные строки тоже снимаются с очереди: они уже отфильтрованы навсегда, копить их незачем.
-      ids.push(row.id);
+      if (!text || !ids.length) {
+        // Всё в очереди подавлено — просто отметим прочитанным, чтобы очередь не копилась.
+        if (ids.length) await this.db.sellerActivity.updateMany({ where: { id: { in: ids } }, data: { pending: false } });
+        continue;
+      }
+      await send(text);
+      await this.db.sellerActivity.updateMany({ where: { id: { in: ids } }, data: { pending: false } });
+      if (!more && rows.length < 40) return;
     }
-    if (!text || !ids.length) {
-      // Всё в очереди подавлено — просто отметим прочитанным, чтобы очередь не копилась.
-      if (ids.length) await this.db.sellerActivity.updateMany({ where: { id: { in: ids } }, data: { pending: false } });
-      return;
-    }
-    await send(text);
-    await this.db.sellerActivity.updateMany({ where: { id: { in: ids } }, data: { pending: false } });
   }
 }

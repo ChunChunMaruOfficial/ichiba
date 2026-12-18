@@ -46,7 +46,7 @@ export class AdminImportsController {
   async syncTg(@Param('channel') channel: string) {
     const cfg = TG_SOURCES.find((s) => s.channel === channel);
     if (!cfg) return { ok: false, message: 'Канал не в списке источников' };
-    background(this.tg.syncSource(cfg), 'tg import manual').catch?.(() => undefined);
+    background(this.tg.syncSource(cfg), 'tg import manual');
     return { ok: true };
   }
 
@@ -55,7 +55,7 @@ export class AdminImportsController {
   async syncShop(@Param('key') key: string) {
     const cfg = SHOP_SOURCES.find((s) => s.key === key);
     if (!cfg) return { ok: false, message: 'Магазин не в списке источников' };
-    background(this.shops.syncSource(cfg), 'shop import manual').catch?.(() => undefined);
+    background(this.shops.syncSource(cfg), 'shop import manual');
     return { ok: true };
   }
 
@@ -80,15 +80,19 @@ export class AdminImportsController {
 
   private async telegram() {
     const sources = await this.prisma.tgSource.findMany({ orderBy: { createdAt: 'asc' }, select: { id: true, channel: true, enabled: true, lastSyncAt: true, userId: true, user: { select: { username: true } } } });
-    const [posts, counts] = await Promise.all([
+    const [posts, counts, fails] = await Promise.all([
       this.prisma.tgPost.groupBy({ by: ['sourceId', 'status'], _count: true }),
       this.sellerCounts(sources.map((s) => s.userId)),
+      this.prisma.tgPost.findMany({ where: { sourceId: { in: sources.map((s) => s.id) }, status: 'FAILED', reason: { not: null } }, orderBy: { updatedAt: 'desc' }, select: { sourceId: true, reason: true, updatedAt: true } }),
     ]);
+    const lastFail = new Map<string, { at: Date; reason: string }>();
+    for (const f of fails) if (!lastFail.has(f.sourceId)) lastFail.set(f.sourceId, { at: f.updatedAt, reason: f.reason ?? '' });
     return sources.map((s) => ({
       channel: s.channel,
       username: s.user.username,
       enabled: s.enabled,
       lastSyncAt: s.lastSyncAt,
+      lastError: lastFail.get(s.id) ?? null,
       posts: Object.fromEntries(posts.filter((p) => p.sourceId === s.id).map((p) => [p.status.toLowerCase(), p._count])) as Record<string, number>,
       ...(counts.get(s.userId) ?? { live: 0, all: 0 }),
     }));
@@ -96,15 +100,19 @@ export class AdminImportsController {
 
   private async webShops() {
     const sources = await this.prisma.shopSource.findMany({ orderBy: { createdAt: 'asc' }, select: { id: true, key: true, enabled: true, lastSyncAt: true, userId: true, user: { select: { username: true } } } });
-    const [products, counts] = await Promise.all([
+    const [products, counts, fails] = await Promise.all([
       this.prisma.shopProduct.groupBy({ by: ['sourceId', 'status'], _count: true }),
       this.sellerCounts(sources.map((s) => s.userId)),
+      this.prisma.shopProduct.findMany({ where: { sourceId: { in: sources.map((s) => s.id) }, status: 'FAILED', reason: { not: null } }, orderBy: { updatedAt: 'desc' }, select: { sourceId: true, reason: true, updatedAt: true } }),
     ]);
+    const lastFail = new Map<string, { at: Date; reason: string }>();
+    for (const f of fails) if (!lastFail.has(f.sourceId)) lastFail.set(f.sourceId, { at: f.updatedAt, reason: f.reason ?? '' });
     return sources.map((s) => ({
       key: s.key,
       username: s.user.username,
       enabled: s.enabled,
       lastSyncAt: s.lastSyncAt,
+      lastError: lastFail.get(s.id) ?? null,
       products: Object.fromEntries(products.filter((p) => p.sourceId === s.id).map((p) => [p.status.toLowerCase(), p._count])) as Record<string, number>,
       ...(counts.get(s.userId) ?? { live: 0, all: 0 }),
     }));
