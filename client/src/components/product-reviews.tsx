@@ -3,10 +3,11 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useSWRInfinite from "swr/infinite";
 import { qs } from "@/lib/api";
+import { usePageScrollLock } from "@/lib/scroll-lock";
 import type { Review } from "@/lib/types";
 import { ReviewCard } from "./reviews";
 import { Stars } from "./trust";
-import { Button, Chip, IconX, SheetHandle, useSheetDrag } from "./ui";
+import { Button, Chip, IconX, SheetHandle, useModalFocus, useSheetDrag } from "./ui";
 import { Select } from "./select";
 import { DragRow } from "./drag-row";
 import clsx from "clsx";
@@ -314,6 +315,8 @@ function PhotoPopup({ photo, gallery, onClose }: { photo: { src: string; review:
 
 function FilterSheet({ query, setQuery, first, onClose }: { query: Record<string, string>; setQuery: (fn: (prev: Record<string, string>) => Record<string, string>) => void; first?: Results; onClose: () => void }) {
   const { panel, grab } = useSheetDrag(onClose);
+  usePageScrollLock(true);
+  useModalFocus(true, panel);
   const update = (key: string, value: string) => {
     setQuery((prev) => {
       const next = { ...prev };
@@ -324,99 +327,101 @@ function FilterSheet({ query, setQuery, first, onClose }: { query: Record<string
   };
   const activeCount = Object.keys(query).filter((k) => query[k]).length;
   return (
-    <div className="fade-in fixed inset-0 z-[60] flex items-end justify-center md:items-center md:p-6" onMouseDown={onClose}>
+    <div data-sheet-layer className="fade-in fixed inset-0 z-[60]" onMouseDown={onClose}>
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-black/40 transition-opacity duration-300 ease-out" style={{ opacity: "calc(1 - var(--veil, 0) * 0.6)" }} />
-      <div
-        ref={panel}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Фильтры отзывов"
-        onMouseDown={(e) => e.stopPropagation()}
-        className="sheet-up relative flex max-h-[90svh] w-full flex-col overflow-hidden rounded-t-3xl bg-surface md:max-h-[86svh] md:max-w-2xl md:rounded-[28px] md:shadow-[var(--shadow-float)]"
-      >
-        <div {...grab} className="touch-none border-b border-line px-5 pb-3 pt-4 md:touch-auto">
-          <SheetHandle />
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-semibold">Фильтры отзывов</h3>
-            <button type="button" aria-label="Закрыть" onClick={onClose} className="-mr-2 hidden rounded-full p-2 hover:bg-ink/5 md:block">
-              <IconX />
-            </button>
-          </div>
-        </div>
-        <div className="overflow-y-auto px-5 py-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <label className="grid gap-1.5 text-sm">
-              <span className="font-medium">Сортировка</span>
-              <Select value={query.sort ?? "new"} onChange={(v: string) => update("sort", v === "new" ? "" : v)} options={SORTS.map(([v, l]) => ({ value: v, label: l }))} />
-            </label>
-            <label className="grid gap-1.5 text-sm">
-              <span className="font-medium">Размер</span>
-              <Select
-                value={query.size ?? ""}
-                onChange={(v: string) => update("size", v)}
-                options={[{ value: "", label: "Все размеры" }, ...[...new Set(first?.variants?.map((v) => v.size).filter(Boolean))].map((s) => ({ value: s as string, label: s as string }))]}
-              />
-            </label>
-            <label className="grid gap-1.5 text-sm">
-              <span className="font-medium">Вариант</span>
-              <Select
-                value={query.variant ?? ""}
-                onChange={(v: string) => update("variant", v)}
-                options={[
-                  { value: "", label: "Все варианты" },
-                  ...(first?.variants
-                    ?.filter((v) => v.variantId)
-                    .map((v) => ({ value: v.variantId!, label: [v.size, v.color].filter(Boolean).join(" · ") || "Стандартный" })) ?? []),
-                ]}
-              />
-            </label>
-            <fieldset className="grid gap-1.5 text-sm">
-              <legend className="font-medium">Покупатель</legend>
-              {RANGES.map(([minKey, maxKey, label]) => (
-                <div key={label} className="flex items-center gap-2">
-                  <span className="w-20 shrink-0 text-muted">{label}</span>
-                  <input
-                    className="h-9 w-full min-w-0 rounded-lg border border-line bg-paper px-2 tabular outline-none focus:border-indigo"
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={400}
-                    placeholder="от"
-                    aria-label={`${label} от`}
-                    value={query[minKey] ?? ""}
-                    onChange={(e) => update(minKey, e.target.value)}
-                  />
-                  <span className="text-muted">—</span>
-                  <input
-                    className="h-9 w-full min-w-0 rounded-lg border border-line bg-paper px-2 tabular outline-none focus:border-indigo"
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={400}
-                    placeholder="до"
-                    aria-label={`${label} до`}
-                    value={query[maxKey] ?? ""}
-                    onChange={(e) => update(maxKey, e.target.value)}
-                  />
-                </div>
-              ))}
-            </fieldset>
-          </div>
-          <div className="mt-4 flex items-center gap-3">
-            <Chip active={query.photos === "true"} onClick={() => update("photos", query.photos === "true" ? "" : "true")}>
-              Только с фото
-            </Chip>
-            {activeCount > 0 && (
-              <button type="button" onClick={() => setQuery(() => ({}))} className="inline-flex items-center gap-1 text-sm text-ink-2 underline underline-offset-4 hover:text-ink">
-                <IconX className="size-3.5" /> Сбросить всё
+      <div data-sheet-viewport className="flex items-end justify-center md:items-center md:p-6">
+        <div
+          ref={panel}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Фильтры отзывов"
+          onMouseDown={(e) => e.stopPropagation()}
+          className="sheet-up relative flex max-h-[90%] min-h-0 w-full flex-col overflow-hidden rounded-t-3xl bg-surface md:max-h-[86%] md:max-w-2xl md:rounded-[28px] md:shadow-[var(--shadow-float)]"
+        >
+          <div {...grab} className="shrink-0 touch-none border-b border-line px-5 pb-3 pt-4 md:touch-auto">
+            <SheetHandle />
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-semibold">Фильтры отзывов</h3>
+              <button type="button" aria-label="Закрыть" onClick={onClose} className="-mr-2 hidden rounded-full p-2 hover:bg-ink/5 md:block">
+                <IconX />
               </button>
-            )}
+            </div>
           </div>
-        </div>
-        <div className="border-t border-line px-5 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-          <Button block size="lg" onClick={onClose}>
-            {activeCount ? "Применить" : "Показать"}
-          </Button>
+          <div data-sheet-scroll className="min-h-0 overflow-y-auto overscroll-contain px-5 py-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <label className="grid gap-1.5 text-sm">
+                <span className="font-medium">Сортировка</span>
+                <Select value={query.sort ?? "new"} onChange={(v: string) => update("sort", v === "new" ? "" : v)} options={SORTS.map(([v, l]) => ({ value: v, label: l }))} />
+              </label>
+              <label className="grid gap-1.5 text-sm">
+                <span className="font-medium">Размер</span>
+                <Select
+                  value={query.size ?? ""}
+                  onChange={(v: string) => update("size", v)}
+                  options={[{ value: "", label: "Все размеры" }, ...[...new Set(first?.variants?.map((v) => v.size).filter(Boolean))].map((s) => ({ value: s as string, label: s as string }))]}
+                />
+              </label>
+              <label className="grid gap-1.5 text-sm">
+                <span className="font-medium">Вариант</span>
+                <Select
+                  value={query.variant ?? ""}
+                  onChange={(v: string) => update("variant", v)}
+                  options={[
+                    { value: "", label: "Все варианты" },
+                    ...(first?.variants
+                      ?.filter((v) => v.variantId)
+                      .map((v) => ({ value: v.variantId!, label: [v.size, v.color].filter(Boolean).join(" · ") || "Стандартный" })) ?? []),
+                  ]}
+                />
+              </label>
+              <fieldset className="grid gap-1.5 text-sm">
+                <legend className="font-medium">Покупатель</legend>
+                {RANGES.map(([minKey, maxKey, label]) => (
+                  <div key={label} className="flex items-center gap-2">
+                    <span className="w-20 shrink-0 text-muted">{label}</span>
+                    <input
+                      className="h-9 w-full min-w-0 rounded-lg border border-line bg-paper px-2 tabular outline-none focus:border-indigo"
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={400}
+                      placeholder="от"
+                      aria-label={`${label} от`}
+                      value={query[minKey] ?? ""}
+                      onChange={(e) => update(minKey, e.target.value)}
+                    />
+                    <span className="text-muted">—</span>
+                    <input
+                      className="h-9 w-full min-w-0 rounded-lg border border-line bg-paper px-2 tabular outline-none focus:border-indigo"
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={400}
+                      placeholder="до"
+                      aria-label={`${label} до`}
+                      value={query[maxKey] ?? ""}
+                      onChange={(e) => update(maxKey, e.target.value)}
+                    />
+                  </div>
+                ))}
+              </fieldset>
+            </div>
+            <div className="mt-4 flex items-center gap-3">
+              <Chip active={query.photos === "true"} onClick={() => update("photos", query.photos === "true" ? "" : "true")}>
+                Только с фото
+              </Chip>
+              {activeCount > 0 && (
+                <button type="button" onClick={() => setQuery(() => ({}))} className="inline-flex items-center gap-1 text-sm text-ink-2 underline underline-offset-4 hover:text-ink">
+                  <IconX className="size-3.5" /> Сбросить всё
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="shrink-0 border-t border-line px-5 py-4 pb-[calc(1rem+var(--sheet-safe-bottom))]">
+            <Button block size="lg" onClick={onClose}>
+              {activeCount ? "Применить" : "Показать"}
+            </Button>
+          </div>
         </div>
       </div>
     </div>

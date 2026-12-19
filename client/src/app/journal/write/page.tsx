@@ -715,8 +715,8 @@ function Editor({ me }: { me: Me }) {
                 <div
                   role="toolbar"
                   aria-label="Оформление текста"
-                  className="no-scrollbar sticky z-10 flex items-center gap-1 overflow-x-auto rounded-t-3xl border-b border-line bg-surface px-3 py-2 transition-[top] duration-300"
-                  style={{ top: "var(--header-offset, var(--header-h, 57px))" }}
+                  className="no-scrollbar sticky z-10 flex items-center gap-1 overflow-x-auto rounded-t-3xl border-b border-line bg-surface px-3 py-2"
+                  style={{ top: "var(--header-offset, var(--header-h, 57px))", transition: "top var(--chrome-duration) var(--chrome-easing)" }}
                 >
                   <Tool label="Заголовок раздела" onClick={() => prefixLines(() => "## ", "Заголовок раздела")}>
                     H2

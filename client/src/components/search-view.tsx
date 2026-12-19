@@ -11,14 +11,15 @@ import { useBrandSuggestions } from "@/components/brand-picker";
 import { Masonry, MasonrySkeleton } from "@/components/masonry";
 import { CardRow, SectionHeader } from "@/components/sections";
 import { useMeta, useSession } from "@/components/session";
-import { Button, Chip, EmptyState, ErrorState, IconChevronLeft, IconFilter, IconHanger, IconX, Input, Modal, SheetHandle, useSheetDrag } from "@/components/ui";
+import { Button, Chip, EmptyState, ErrorState, IconChevronLeft, IconFilter, IconHanger, IconX, Input, Modal, SheetHandle, useModalFocus, useSheetDrag } from "@/components/ui";
 import { brandLogo } from "@/lib/brand-logos";
 import { api, qs } from "@/lib/api";
 import { useInfiniteCards, useSentinel } from "@/lib/hooks";
 import { CONDITION_LABEL, items as itemsLabel } from "@/lib/labels";
 import { usePresence } from "@/lib/presence";
+import { usePageScrollLock } from "@/lib/scroll-lock";
 import type { Card, Meta, PreferredSizes, SearchInterpretation } from "@/lib/types";
-import { Select } from "@/components/select";
+import { Select, SortSelect } from "@/components/select";
 import { IconCameraSearch, PhotoSearchButton, usePhotoSearch } from "@/components/photo-search-button";
 import { DragRow } from "@/components/drag-row";
 import { searchBase, type Zone } from "@/lib/market";
@@ -284,7 +285,11 @@ function FilterDrawer(props: DrawerProps) {
 function FilterDrawerPanel({ open, onClose, initial, onApply, q, meta, scope, closing }: DrawerProps & { closing: boolean }) {
   const [draft, setDraft] = useState(initial);
   const [count, setCount] = useState<number | null>(null);
-  const { panel: sheetPanel, grab: sheetGrab } = useSheetDrag(onClose);
+  const closeRef = useRef(onClose);
+  useEffect(() => { closeRef.current = onClose; });
+  const { panel: sheetPanel, grab: sheetGrab } = useSheetDrag(() => closeRef.current());
+  usePageScrollLock(true);
+  useModalFocus(open, sheetPanel);
   // Live "Показать N вещей" with 300 ms debounce (frame 07).
   useEffect(() => {
     if (!open) return;
@@ -298,45 +303,46 @@ function FilterDrawerPanel({ open, onClose, initial, onApply, q, meta, scope, cl
   }, [draft, q, open, scope]);
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = "";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || sheetPanel.current?.closest("[inert]")) return;
+      e.preventDefault();
+      closeRef.current();
     };
-  }, [open, onClose]);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, sheetPanel]);
   return (
-    <div data-closing={closing || undefined} data-sheet-layer className="fade-in fixed inset-0 z-[60] flex items-end md:items-stretch md:justify-end" onMouseDown={onClose}>
+    <div data-closing={closing || undefined} data-sheet-layer className="fade-in fixed inset-0 z-[60]" onMouseDown={onClose}>
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-black/40 transition-opacity duration-300 ease-out" style={{ opacity: "calc(1 - var(--veil, 0) * 0.6)" }} />
-      <div ref={sheetPanel} role="dialog" aria-modal="true" aria-label="Фильтры" onMouseDown={(e) => e.stopPropagation()} className="sheet-up relative flex h-[90%] w-full flex-col rounded-t-3xl bg-surface md:h-full md:w-[420px] md:rounded-none">
-        <div {...sheetGrab} className="touch-none border-b border-line px-5 pb-4 pt-3 md:touch-auto md:pt-4">
-          <SheetHandle />
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold">Фильтры</h2>
-            <button aria-label="Закрыть" onClick={onClose} className="-m-2 hidden rounded-full p-2 hover:bg-ink/5 md:block">
-              <IconX />
-            </button>
+      <div data-sheet-viewport className="flex items-end md:items-stretch md:justify-end">
+        <div ref={sheetPanel} data-sheet-fill role="dialog" aria-modal="true" aria-label="Фильтры" onMouseDown={(e) => e.stopPropagation()} className="sheet-up relative flex h-[90%] min-h-0 w-full flex-col overflow-hidden rounded-t-3xl bg-surface md:h-full md:w-[420px] md:rounded-none">
+          <div {...sheetGrab} className="shrink-0 touch-none border-b border-line px-5 pb-4 pt-3 md:touch-auto md:pt-4">
+            <SheetHandle />
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold">Фильтры</h2>
+              <button aria-label="Закрыть" onClick={onClose} className="-m-2 hidden rounded-full p-2 hover:bg-ink/5 md:block">
+                <IconX />
+              </button>
+            </div>
           </div>
-        </div>
-        <div className="flex-1 overflow-y-auto overscroll-contain px-5">
-          <FilterPanel value={draft} onChange={setDraft} meta={meta} photo={!!scope} />
-        </div>
-        <div className="flex gap-3 border-t border-line px-5 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-          <Button variant="secondary" onClick={() => setDraft(cleared(draft))}>
-            Сбросить
-          </Button>
-          <Button block onClick={() => (onApply(draft), onClose())}>
-            {count == null ? "Показать" : count === 0 ? "Ничего не найдено" : `Показать ${itemsLabel(count)}`}
-          </Button>
+          <div data-sheet-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5">
+            <FilterPanel value={draft} onChange={setDraft} meta={meta} photo={!!scope} />
+          </div>
+          <div className="flex shrink-0 gap-3 border-t border-line px-5 py-4 pb-[calc(1rem+var(--sheet-safe-bottom))]">
+            <Button variant="secondary" onClick={() => setDraft(cleared(draft))}>
+              Сбросить
+            </Button>
+            <Button block onClick={() => (onApply(draft), onClose())}>
+              {count == null ? "Показать" : count === 0 ? "Ничего не найдено" : `Показать ${itemsLabel(count)}`}
+            </Button>
+          </div>
         </div>
       </div>
     </div>
   );
 }
 
-/** The sorting of the search in the address, for the right end of a feed page's chip row. On phones — a square icon
-    button (places are tight in the row), on desktop the full pill with the label and the chevron. */
+/** The sorting of the search in the address, for the right end of a feed page's chip row. */
 function SearchSort() {
   const router = useRouter();
   const sp = useSearchParams();
@@ -344,21 +350,13 @@ function SearchSort() {
   const q = sp.get("q") ?? "";
   const sort = sp.get("sort") ?? DEFAULT_SORT;
   const filters = useFilters(sp, base);
-  const nonDefault = sort !== DEFAULT_SORT;
   return (
-    <span className="relative inline-flex">
-      <Select
-        variant="pill"
-        iconOnly
-        aria-label={`Сортировка: ${SORTS.find(([v]) => v === sort)?.[1] ?? sort}`}
-        className={clsx(nonDefault && "shadow-[inset_0_0_0_1.5px_var(--ink)] font-semibold")}
-        value={sort}
-        onChange={(v) => router.replace(searchUrl(base, filters, { nl: sp.get("nl") ?? undefined, raw: sp.get("raw") ?? undefined, q: q || undefined, sort: sortParam(v) }), { scroll: false })}
-        options={SORTS.map(([v, l]) => ({ value: v, label: l }))}
-      />
-      {/* Точка-маркер: сортировка не дефолтная. */}
-      {nonDefault && <span aria-hidden className="pointer-events-none absolute -right-0.5 -top-0.5 size-2 rounded-full bg-shu" />}
-    </span>
+    <SortSelect
+      value={sort}
+      defaultValue={DEFAULT_SORT}
+      onChange={(v) => router.replace(searchUrl(base, filters, { nl: sp.get("nl") ?? undefined, raw: sp.get("raw") ?? undefined, q: q || undefined, sort: sortParam(v) }), { scroll: false })}
+      options={SORTS.map(([v, l]) => ({ value: v, label: l }))}
+    />
   );
 }
 

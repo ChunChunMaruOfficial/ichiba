@@ -5,6 +5,7 @@ import clsx from "clsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePinchZoom } from "@/lib/pinch-zoom";
 import { usePresence } from "@/lib/presence";
+import { usePageScrollLock } from "@/lib/scroll-lock";
 import type { Photo, VideoView } from "@/lib/types";
 import { IconChevronLeft, IconChevronRight, IconExpand, IconX, useModalFocus } from "./ui";
 
@@ -50,6 +51,7 @@ const photoAlt = (title: string, i: number) => (i === 0 ? title : `${title} — 
 export function Gallery({ photos, video, title, index, onIndex, overlay, onZoom }: { photos: Photo[]; video?: VideoView | null; title: string; index: number; onIndex: (i: number) => void; overlay?: React.ReactNode; onZoom?: () => void }) {
   const [fullscreen, setFullscreen] = useState(false);
   const strip = useRef<HTMLDivElement>(null);
+  const thumbnails = useRef<HTMLDivElement>(null);
   const count = photos.length + (video ? 1 : 0);
   const onVideo = !!video && index === photos.length;
   const viewer = usePresence(fullscreen && !onVideo);
@@ -75,6 +77,17 @@ export function Gallery({ photos, video, title, index, onIndex, overlay, onZoom 
       syncing.current = false;
     };
   }, [index, fullscreen]);
+
+  // When the main photo changes (arrows, fullscreen or a defect link), keep its thumbnail in the visible row.
+  useEffect(() => {
+    const row = thumbnails.current;
+    const selected = row?.children[index] as HTMLElement | undefined;
+    if (!row?.clientWidth || !selected) return;
+    const left = selected.offsetLeft;
+    const right = left + selected.offsetWidth;
+    if (left < row.scrollLeft) row.scrollLeft = left;
+    else if (right > row.scrollLeft + row.clientWidth) row.scrollLeft = right - row.clientWidth;
+  }, [index, count]);
 
   if (!count) return <div className="aspect-[4/5] rounded-3xl bg-skeleton" />;
   const current = photos[index] ?? photos[0];
@@ -153,7 +166,7 @@ export function Gallery({ photos, video, title, index, onIndex, overlay, onZoom 
           )}
         </div>
         {count > 1 && (
-          <div className="mx-auto mt-3 flex flex-wrap gap-2" style={{ width: desktopFrame(photos).width }}>
+          <div ref={thumbnails} className="relative mx-auto mt-3 flex flex-nowrap items-start gap-2 overflow-x-auto" style={{ width: desktopFrame(photos).width }}>
             {photos.map((p, i) => (
               <button
                 key={p.id}
@@ -161,7 +174,7 @@ export function Gallery({ photos, video, title, index, onIndex, overlay, onZoom 
                 onClick={() => onIndex(i)}
                 aria-label={`Фото ${i + 1}${p.isDefect ? ", дефект" : ""}`}
                 aria-current={i === index}
-                className={clsx("relative size-18 overflow-hidden rounded-xl border-2", i === index ? "border-ink" : "border-transparent opacity-80 hover:opacity-100")}
+                className={clsx("relative aspect-square min-w-0 max-w-18 flex-[1_0_3rem] overflow-hidden rounded-xl border-2", i === index ? "border-ink" : "border-transparent opacity-80 hover:opacity-100")}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={p.urls.s} alt="" className="size-full object-contain" />
@@ -173,7 +186,7 @@ export function Gallery({ photos, video, title, index, onIndex, overlay, onZoom 
                 onClick={() => onIndex(photos.length)}
                 aria-label="Видео"
                 aria-current={onVideo}
-                className={clsx("relative size-18 overflow-hidden rounded-xl border-2", onVideo ? "border-ink" : "border-transparent opacity-80 hover:opacity-100")}
+                className={clsx("relative aspect-square min-w-0 max-w-18 flex-[1_0_3rem] overflow-hidden rounded-xl border-2", onVideo ? "border-ink" : "border-transparent opacity-80 hover:opacity-100")}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={video.poster} alt="" className="size-full object-contain" />
@@ -213,6 +226,7 @@ function Fullscreen({ photos, title, index, onIndex, onClose, closing }: { photo
   const img = useRef<HTMLImageElement>(null);
   const root = useRef<HTMLDivElement>(null);
   // Page behind is inert, Tab stays on the viewer's buttons, focus goes back to the photo on close.
+  usePageScrollLock(true);
   useModalFocus(!closing, root);
   /** Keeps the zoomed photo covering the screen: it can move at most by the part that sticks out on each side. */
   const clampPan = (x: number, y: number) => {
@@ -229,11 +243,7 @@ function Fullscreen({ photos, title, index, onIndex, onClose, closing }: { photo
       if (e.key === "ArrowRight") onIndex(index + 1);
     };
     document.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = "";
-    };
+    return () => document.removeEventListener("keydown", onKey);
   }, [index, onIndex, onClose]);
   const p = photos[index];
   // How far the photo is pulled down, 0…1: drives the backdrop's fade.

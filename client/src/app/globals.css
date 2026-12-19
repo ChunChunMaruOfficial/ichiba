@@ -150,6 +150,14 @@
 html {
   -webkit-text-size-adjust: 100%;
 }
+/* Lock the document without changing its scroll position when a sheet is open. */
+html[data-scroll-locked] {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+@media (pointer: fine) {
+  html { scrollbar-gutter: stable; }
+}
 /*
  * The washi fibres stay still while the page scrolls over them. A fixed layer of its own rather than
  * background-attachment: fixed, which makes the browser repaint the whole screen on every frame of a scroll.
@@ -422,21 +430,25 @@ html[data-immersive] [data-chrome="footer"],
 html[data-immersive] [data-chrome="mobile-search"] {
   display: none;
 }
-/*
- * Шапка (header.tsx) и телефонная таб-панель прячутся и возвращаются одним переключателем: html[data-chrome-away].
- * Единственная движущаяся величина — transform, и живёт он целиком в композиторе: бары стоят на своих top/bottom,
- * геометрия не пересчитывается никогда. Атрибут лишь дёргает --chrome-shift (0 ↔ 1), consume-еры ниже переводят его
- * в translateY, а transition доводит до цели — поэтому один переход общий на ВСЕ бары (шапка, табы, sticky-ряды
- * под шапкой): они едут строго синхронно, и повторный переворот состояния посреди движения просто перецеливает
- * текущую интерполяцию браузера — никаких очередей событий и рывков на быстрых жестах.
- */
+/* The scroll controller supplies progress between 0 and 1. While scrolling, the bars follow the gesture;
+   on release, a longer easing settles them at an edge. The layout and sticky positions stay in place. */
 :root {
   --chrome-shift: 0;
-  /* out-expo: мгновенный отклик на палец и мягкое торможение в конце, как в iOS. */
-  --chrome-move: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  --chrome-bottom-shift: var(--chrome-shift);
+  --chrome-sticky-travel: max(0px, calc(var(--header-h, 57px) - env(safe-area-inset-top, 0px)));
+  --header-offset: calc(var(--header-h, 57px) - var(--chrome-shift) * var(--chrome-sticky-travel));
+  --chrome-duration: 340ms;
+  --chrome-easing: cubic-bezier(0.22, 0.68, 0.26, 1);
+  --chrome-move: transform var(--chrome-duration) var(--chrome-easing);
 }
-html[data-chrome-away] {
-  --chrome-shift: 1;
+@media (pointer: coarse) {
+  html[data-chrome-tracking] {
+    --chrome-duration: 190ms;
+    --chrome-easing: cubic-bezier(0.22, 0.65, 0.36, 1);
+  }
+}
+html[data-chrome-at-end] {
+  --chrome-bottom-shift: 0;
 }
 [data-chrome="app-bar"],
 [data-chrome="bottom-nav"] {
@@ -453,7 +465,7 @@ html[data-chrome-away] {
   contain: paint;
 }
 .under-header,
-.under-header-still[data-stuck] {
+[data-chrome="toast"] {
   transition: var(--chrome-move);
   -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
@@ -466,14 +478,13 @@ html[data-chrome-away] {
   padding-top: env(safe-area-inset-top, 0px);
 }
 [data-chrome="bottom-nav"] {
-  transform: translate3d(0, calc(var(--chrome-shift, 0) * 100%), 0);
+  transform: translate3d(0, calc(var(--chrome-bottom-shift) * 100%), 0);
+  /* Safari paints a tint from a fully hidden fixed bar. Fade the last portion of its travel, in both directions. */
+  opacity: clamp(0, calc((1 - var(--chrome-bottom-shift)) * 5), 1);
+  transition: var(--chrome-move), opacity var(--chrome-duration) var(--chrome-easing);
 }
-/* Ушедший бар гасим прозрачностью, не visibility: смена visibility пересоздаёт слой и ловит тинт
-   (Safari on iOS 26 paints its bottom edge fixed tint), а непрозрачность живёт в той же композитной
-   анимации — обратное появление не требует ни одной растеризации. */
-html[data-chrome-away] [data-chrome="bottom-nav"] {
-  opacity: 0;
-  transition: var(--chrome-move), opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+[data-chrome="toast"] {
+  transform: translate3d(0, calc(-1 * var(--chrome-shift) * var(--chrome-sticky-travel)), 0);
 }
 /*
  * Telegram In-App Browser (html[data-tg], ставит инлайн-скрипт в layout): его WebKit-known болезнь —
@@ -492,32 +503,58 @@ html[data-tg] [data-chrome="app-bar"] {
   background-color: var(--paper);
 }
 /* Тень бару не полагается вовсе: граница у него уже есть (border-b/border-t, статичная, без анимации). */
-/*
- * Keyboard (lib/keyboard.ts). While a field has focus on a touch screen, the bars fixed to the bottom step aside: on
- * Android the page shrinks above the keyboard and they would sit on top of it, over the field being typed in.
- */
-html[data-typing] [data-chrome="bottom-nav"],
-html[data-typing] [data-chrome="cookie"] {
-  display: none;
+/* The keyboard covers the document. Only the UI that must remain interactive is fitted to the visible viewport. */
+html[data-keyboard] {
+  --chrome-bottom-shift: 1;
+}
+html[data-keyboard] [data-chrome="cookie"] {
+  visibility: hidden;
+  pointer-events: none;
+}
+html[data-keyboard] [data-chrome="mini-chat"] {
+  bottom: calc(var(--kb, 0px) + 0.5rem);
+  max-height: calc(var(--vvh) - 1rem);
 }
 @media (max-width: 767px) {
-  html[data-typing] [data-chrome="action-bar"] {
-    display: none;
-  }
-  /* The mini chat drops to just above the keys (the tab bar it sat on is gone). */
-  html[data-typing] [data-chrome="mini-chat"] {
-    bottom: calc(var(--kb, 0px) + 0.5rem);
+  html[data-keyboard] [data-chrome="action-bar"] {
+    visibility: hidden;
+    pointer-events: none;
   }
 }
-/* iOS lays the keyboard over the page instead: sheets and the chat are fitted into the part still visible above it. */
-html[data-keyboard] [data-sheet-layer] {
+/* The outer dialog layer and its scrim still cover the layout viewport, including the area behind the keyboard.
+   Only the panel's positioning container follows the visible part of the screen. */
+[data-sheet-viewport] {
+  position: absolute;
+  inset: 0;
+  --sheet-safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+html[data-keyboard] [data-sheet-viewport] {
   top: var(--vv-top);
   bottom: auto;
   height: var(--vvh);
+  --sheet-safe-bottom: 0px;
+}
+html[data-keyboard] [data-sheet-viewport] > [role="dialog"] {
+  max-height: 100%;
+}
+@media (max-width: 767px) {
+  html[data-keyboard] [data-sheet-viewport] {
+    padding-top: max(0px, calc(env(safe-area-inset-top, 0px) - var(--vv-top)));
+  }
+  html[data-keyboard] [data-sheet-fill] {
+    height: 100%;
+  }
 }
 @media (max-width: 1023px) {
   html[data-keyboard] [data-chrome="thread-layout"] {
     height: var(--vvh);
+    padding-top: max(0px, calc(env(safe-area-inset-top, 0px) - var(--vv-top)));
+    transform: translateY(var(--vv-top));
+  }
+}
+@media (min-width: 1024px) {
+  html[data-keyboard] [data-chrome="thread-layout"] {
+    height: max(0px, calc(var(--vvh) - var(--header-h, 65px)));
     transform: translateY(var(--vv-top));
   }
 }
@@ -1032,22 +1069,6 @@ html[data-immersive] [data-chrome="main"] {
 }
 
 /*
- * Masonry (components/masonry.tsx): one multi-column box, cards column after column, a forced break before the first
- * card of each column. The -webkit- form is the one Safari honours in columns. The server deals two columns (the default
- * grid's first breakpoint, 700px there): those breaks hold only while the list is narrower than that.
- */
-.masonry-break {
-  -webkit-column-break-before: always;
-  break-before: column;
-}
-@container (width < 700px) {
-  .masonry-break-narrow {
-    -webkit-column-break-before: always;
-    break-before: column;
-  }
-}
-
-/*
  * Things rise into place as they scroll into view (cards, sections, wardrobes, categories). Scroll-driven, so it costs
  * no JS; where the browser can't (or motion is reduced) they simply stand there. What's on screen at load is already
  * past the range and shows at once.
@@ -1496,17 +1517,15 @@ html[data-immersive] [data-chrome="main"] {
   .wm-wave .wm-seal { animation: none; }
 }
 
-/* Bars that stick under the header (feed chips, search filters, wardrobe tabs). Едут СОГЛАСОВАННО с шапкой и табами:
-   единственный источник движения — тот же --chrome-shift (см. блок html[data-chrome-away] выше) и тот же transition,
-   так что строка чипов не «живёт своей жизнью» и доезжает одновременно с барами. */
+/* Feed chips, filters and wardrobe tabs share the header's motion and keep the safe area above them. */
 .under-header {
   position: sticky;
   top: var(--header-h, 57px);
-  transform: translate3d(0, calc(var(--chrome-shift, 0) * var(--header-h, 57px) * -1), 0);
+  transform: translate3d(0, calc(-1 * var(--chrome-shift) * var(--chrome-sticky-travel)), 0);
+  will-change: transform;
 }
 /*
- * What scrolls up under the chips disappears into the page itself (the same washi, so no band shows), through a thin
- * blurred edge (blur only, no wash of colour) instead of a hard cut. The paper reaches up over the header's place
+ * A soft paper-coloured edge covers content scrolling under the chips. The paper reaches up over the header's place
  * too, for rows that stay put.
  */
 .under-header::before {
@@ -1515,12 +1534,8 @@ html[data-immersive] [data-chrome="main"] {
   inset: calc(-1 * var(--header-h, 57px)) 0 0;
   z-index: -1;
   pointer-events: none;
-  /* Lined up with the page's still fibres while the row is stuck (no attachment: fixed, see body::before): this
-     layer then starts at the top of the screen, or a header's height above it once the row has slid up. */
-  background: url("/brand/washi-texture.svg") 0 calc(var(--chrome-shift, 0) * var(--header-h, 57px)) / 320px, var(--paper);
-}
-.under-header-still::before {
-  background-position: 0 0;
+  /* Move the paper as one layer with the row instead of repainting its texture during each scroll frame. */
+  background: url("/brand/washi-texture.svg") 0 0 / 320px, var(--paper);
 }
 /* A still row lower down the page, not stuck yet: its paper must not cover what stands just above it (a wardrobe's
    cover). wardrobe-view.tsx sets data-stuck. */
@@ -1534,18 +1549,8 @@ html[data-immersive] [data-chrome="main"] {
   height: 14px;
   z-index: -1;
   pointer-events: none;
-  /* Blur живёт в изолированном псевдоэлементе вне потока контента, и даже он поднят в собственный слой:
-     WebKit WebView (Telegram) плохо пересэмплирует backdrop-filter внутри транформируемого sticky-предка
-     во время скролла — полоса размазывается вслед за прокруткой. Свой слой + скрытая обратная сторона
-     фиксируют его картинку; эрозию края даёт маска, а не положение элемента. */
-  -webkit-transform: translateZ(0);
-  transform: translateZ(0);
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-  -webkit-mask-image: linear-gradient(to bottom, #000, transparent);
-  mask-image: linear-gradient(to bottom, #000, transparent);
+  /* A static soft edge avoids re-sampling a scrolling backdrop inside a moving sticky layer in WebKit. */
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--paper) 88%, transparent), transparent);
 }
 /* A row that stays where it is while it is not stuck yet (a wardrobe's tabs below the cover): the base transform
    would shift an in-flow row up under the cover. Once stuck (data-stuck, set by wardrobe-view.tsx), it follows the
@@ -1554,17 +1559,15 @@ html[data-immersive] [data-chrome="main"] {
   transform: none;
 }
 .under-header-still[data-stuck] {
-  transform: translate3d(0, calc(var(--chrome-shift, 0) * var(--header-h, 57px) * -1), 0);
+  transform: translate3d(0, calc(-1 * var(--chrome-shift) * var(--chrome-sticky-travel)), 0);
 }
 @media (prefers-reduced-motion: reduce) {
-  /* Без анимаций бары вообще не уезжают: трансформа-скрытие выключается, слой удерживают
-     will-change/backface (см. блок [data-chrome] выше) — http-композиция не нужна. */
+  :root { --chrome-shift: 0 !important; }
   [data-chrome="app-bar"],
   [data-chrome="bottom-nav"],
   .under-header,
-  .under-header-still[data-stuck] {
+  [data-chrome="toast"] {
     transition: none;
-    transform: none;
   }
 }
 

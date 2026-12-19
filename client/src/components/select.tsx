@@ -12,6 +12,25 @@ export interface SelectOption {
   label: string;
 }
 
+/** The compact sorting control used in catalog and seller storefront toolbars. */
+export function SortSelect({ value, defaultValue, onChange, options }: { value: string; defaultValue: string; onChange: (value: string) => void; options: SelectOption[] }) {
+  const nonDefault = value !== defaultValue;
+  return (
+    <span className="relative inline-flex shrink-0">
+      <Select
+        variant="pill"
+        iconOnly
+        aria-label={`Сортировка: ${options.find((option) => option.value === value)?.label ?? value}`}
+        className={clsx(nonDefault && "shadow-[inset_0_0_0_1.5px_var(--ink)] font-semibold")}
+        value={value}
+        onChange={onChange}
+        options={options}
+      />
+      {nonDefault && <span aria-hidden className="pointer-events-none absolute -right-0.5 -top-0.5 size-2 rounded-full bg-shu" />}
+    </span>
+  );
+}
+
 const GAP = 6;
 const MAX_H = 288;
 
