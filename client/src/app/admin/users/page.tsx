@@ -71,7 +71,7 @@ export default function AdminUsersPage() {
               key={id}
               type="button"
               onClick={() => (setFilter(id), setPage(1))}
-              className={clsx("rounded-full px-3 py-1.5 text-sm", filter === id ? "bg-ink text-accent-ink" : "text-ink-2 hover:bg-ink/5")}
+              className={clsx("rounded-full px-3 py-1.5 text-sm", filter === id ? "ink-choice is-on text-accent-ink" : "ink-choice text-ink-2 hover:bg-ink/5")}
             >
               {label}
             </button>

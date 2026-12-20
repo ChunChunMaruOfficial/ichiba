@@ -1,6 +1,7 @@
 "use client";
 
 import { BlurBackdrop } from "./blur-backdrop";
+import useEmblaCarousel from "embla-carousel-react";
 import clsx from "clsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePinchZoom } from "@/lib/pinch-zoom";
@@ -62,9 +63,19 @@ export function Gallery({ photos, video, title, index, onIndex, overlay, onZoom 
   // промежуточные позиции onScroll гоняли индекс туда-сюда — тот самый «свайп по нескольку фото».
   // Флаг syncing отделяет программный скролл от жеста пальца (иначе цикл index → scroll → onScroll → index).
   const syncing = useRef(false);
+  const returning = useRef(false);
   useEffect(() => {
     const el = strip.current;
-    if (!el || fullscreen) return;
+    if (!el?.clientWidth) return;
+    if (fullscreen) {
+      returning.current = true;
+      return;
+    }
+    if (returning.current) {
+      returning.current = false;
+      el.scrollLeft = index * el.clientWidth;
+      return;
+    }
     if (Math.round(el.scrollLeft / el.clientWidth) === index) return;
     syncing.current = true;
     el.scrollTo({ left: index * el.clientWidth, behavior: "smooth" });
@@ -202,74 +213,81 @@ export function Gallery({ photos, video, title, index, onIndex, overlay, onZoom 
   );
 }
 
-/** How long the slide between two photos lasts (keep in sync with viewer-slide-* in globals.css). */
-const SLIDE_MS = 320;
-
 /**
  * Photo on its own over the blurred page. Phones: swipe sideways for the next photo, pull down to close (the photo
  * follows the finger and the page shows through more as it goes). Tap or wheel zooms.
  */
-function Fullscreen({ photos, title, index, onIndex, onClose, closing }: { photos: Photo[]; title: string; index: number; onIndex: (i: number) => void; onClose: () => void; closing: boolean }) {
+function Fullscreen({ photos, title, index: initialIndex, onIndex, onClose: dismiss, closing }: { photos: Photo[]; title: string; index: number; onIndex: (i: number) => void; onClose: () => void; closing: boolean }) {
+  const [startIndex] = useState(initialIndex);
+  const [index, setIndex] = useState(startIndex);
   const [zoom, setZoom] = useState(1);
-  const [zoomFor, setZoomFor] = useState(index);
-  // Offset of a zoomed photo, so the parts outside the screen can be reached (dragged with a finger or the mouse).
-  const [pan, setPan] = useState({ x: 0, y: 0 });
-  // Фото в слайде: прежнее (уезжает) и направление (1 — вперёд, новое въезжает справа; -1 — назад, слева).
-  const [slide, setSlide] = useState<{ from: Photo; dir: 1 | -1; fromX: number } | null>(null);
-  const slideTimer = useRef<number | null>(null);
-  const animating = slide !== null;
-  if (zoomFor !== index) {
-    setZoomFor(index);
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
-  }
-  if (zoom === 1 && (pan.x || pan.y)) setPan({ x: 0, y: 0 });
-  const touch = useRef<{ x: number; y: number; t: number; axis: "x" | "y" | null } | null>(null);
-  /** Траектория горизонтального жеста: старт по X и последние точки для скорости флика. */
-  const track = useRef<{ x0: number; s: Array<{ x: number; t: number }> } | null>(null);
-  const [pull, setPull] = useState(0);
   const [dragging, setDragging] = useState(false);
+  const pan = useRef({ x: 0, y: 0 });
+  const root = useRef<HTMLDivElement>(null);
+  const applyPan = useCallback((point: { x: number; y: number }) => {
+    pan.current = point;
+    root.current?.style.setProperty("--pan-x", point.x + "px");
+    root.current?.style.setProperty("--pan-y", point.y + "px");
+  }, []);
+  const touch = useRef<{ x: number; y: number; time: number; vertical?: boolean } | null>(null);
+  const [viewport, carousel] = useEmblaCarousel({
+    startIndex,
+    loop: photos.length > 1,
+    duration: 24,
+    watchDrag: (api) => photos.length > 1 && !api.rootNode().hasAttribute("data-zoomed"),
+    breakpoints: { "(prefers-reduced-motion: reduce)": { duration: 0 } },
+  });
+
+  useEffect(() => {
+    if (!carousel) return;
+    const select = () => {
+      setIndex(carousel.selectedScrollSnap());
+      setZoom(1);
+      applyPan({ x: 0, y: 0 });
+    };
+    carousel.on("select", select);
+    return () => { carousel.off("select", select); };
+  }, [carousel, applyPan]);
+
+  // Commit once on close so the gallery behind the blur stays still during swipes.
+  const onClose = useCallback(() => {
+    if (closing) return;
+    onIndex(carousel?.selectedScrollSnap() ?? index);
+    dismiss();
+  }, [carousel, closing, dismiss, index, onIndex]);
   const panDrag = useRef<{ x: number; y: number; px: number; py: number; moved: boolean } | null>(null);
   const img = useRef<HTMLImageElement>(null);
-  const root = useRef<HTMLDivElement>(null);
-  const p = photos[index];
+
   // Page behind is inert, Tab stays on the viewer's buttons, focus goes back to the photo on close.
   usePageScrollLock(true);
   useModalFocus(!closing, root);
   /** Keeps the zoomed photo covering the screen: it can move at most by the part that sticks out on each side. */
-  const clampPan = (x: number, y: number) => {
+  const clampPan = (x: number, y: number, scale = zoom) => {
     const el = img.current;
     if (!el) return { x: 0, y: 0 };
-    const mx = Math.max(0, (el.offsetWidth * zoom - window.innerWidth) / 2);
-    const my = Math.max(0, (el.offsetHeight * zoom - window.innerHeight) / 2);
+    const mx = Math.max(0, (el.offsetWidth * scale - window.innerWidth) / 2);
+    const my = Math.max(0, (el.offsetHeight * scale - window.innerHeight) / 2);
     return { x: Math.min(mx, Math.max(-mx, x)), y: Math.min(my, Math.max(-my, y)) };
   };
-  /** Перелистывает на соседнее фото со слайдом; fromX — с какого места стартует уходящее фото (жест пальцем). */
-  const startSlide = (delta: 1 | -1, fromX = 0) => {
-    if (animating || photos.length < 2) return;
-    if (slideTimer.current) window.clearTimeout(slideTimer.current);
-    setSlide({ from: p, dir: delta, fromX });
-    setDragging(false);
-    onIndex((index + delta + photos.length) % photos.length);
-    slideTimer.current = window.setTimeout(() => {
-      setSlide(null);
-      slideTimer.current = null;
-    }, SLIDE_MS);
-  };
-  useEffect(() => () => {
-    if (slideTimer.current) window.clearTimeout(slideTimer.current);
-  }, []);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-      if (e.key === "ArrowLeft") startSlide(-1);
-      if (e.key === "ArrowRight") startSlide(1);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+      if (event.key === "ArrowLeft") carousel?.scrollPrev();
+      if (event.key === "ArrowRight") carousel?.scrollNext();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [index, onIndex, onClose]);
-  // How far the photo is pulled down, 0…1: drives the backdrop's fade.
-  const share = Math.min(1, Math.max(0, pull) / 320);
+  }, [carousel, onClose]);
+
+  function pull(distance: number) {
+    const el = root.current;
+    if (!el) return;
+    const share = Math.min(1, Math.max(0, distance) / 320);
+    el.style.setProperty("--pull-y", distance + "px");
+    el.style.setProperty("--pull-scale", String(1 - share * 0.15));
+    el.style.setProperty("--veil-opacity", String(1 - share * 0.7));
+    el.style.setProperty("--controls-opacity", String(1 - share));
+  }
 
   return (
     <div
@@ -280,155 +298,119 @@ function Fullscreen({ photos, title, index, onIndex, onClose, closing }: { photo
       data-closing={closing || undefined}
       className="fade-in fixed inset-0 z-[80] flex touch-none items-center justify-center overscroll-none"
       onWheel={(e) => {
-        if (!animating) setZoom((z) => Math.min(3, Math.max(1, z - e.deltaY * 0.002)));
+        const next = Math.min(3, Math.max(1, zoom - e.deltaY * 0.002));
+        applyPan(clampPan(pan.current.x, pan.current.y, next));
+        setZoom(next);
       }}
       onTouchStart={(e) => {
-        if (animating || e.touches.length !== 1) {
-          track.current = null;
+        if (zoom > 1 || e.touches.length !== 1) {
           touch.current = null;
+          setDragging(false);
+          pull(0);
           return;
         }
-        track.current = { x0: e.touches[0].clientX, s: [{ x: e.touches[0].clientX, t: performance.now() }] };
-        touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), axis: null };
+        const point = e.touches[0];
+        touch.current = { x: point.clientX, y: point.clientY, time: performance.now() };
       }}
       onTouchMove={(e) => {
-        const t = touch.current;
-        if (!t || zoom > 1 || e.touches.length > 1) return;
-        const x = e.touches[0].clientX;
-        const dx = x - t.x;
-        const dy = e.touches[0].clientY - t.y;
-        // The first clear direction wins: sideways pages, down closes.
-        if (!t.axis && Math.hypot(dx, dy) > 8) t.axis = Math.abs(dy) > Math.abs(dx) ? "y" : "x";
-        if (t.axis === "y") {
-          setDragging(true);
-          setPull(dy > 0 ? dy : dy / 4);
-          return;
+        const start = touch.current;
+        if (!start || e.touches.length !== 1) return;
+        const dx = e.touches[0].clientX - start.x;
+        const dy = e.touches[0].clientY - start.y;
+        if (start.vertical === undefined && Math.hypot(dx, dy) > 5) {
+          start.vertical = !e.defaultPrevented && Math.abs(dy) > Math.abs(dx);
+          if (start.vertical) setDragging(true);
         }
-        if (t.axis !== "x" || !track.current) return;
-        setDragging(true);
-        track.current.s.push({ x, t: performance.now() });
-        while (track.current.s.length > 2 && performance.now() - track.current.s[0].t > 100) track.current.s.shift();
-        // Фото живо следует за пальцем: прямая запись трансформа, без ре-рендеров и лагов.
-        const el = img.current;
-        if (el) el.style.transform = `translate(${(x - track.current.x0).toFixed(1)}px, 0) scale(1)`;
+        if (start.vertical) pull(dy > 0 ? dy : dy / 4);
       }}
       onTouchCancel={() => {
-        // Система забрала касание (край экрана, шторка, второй палец): вернуть фото на место, не листать.
         touch.current = null;
-        track.current = null;
         setDragging(false);
-        setPull(0);
-        const el = img.current;
-        if (el) {
-          el.style.transition = "transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1)";
-          el.style.transform = "";
-          window.setTimeout(() => (el.style.transition = ""), 260);
-        }
+        pull(0);
       }}
       onTouchEnd={(e) => {
-        const t = touch.current;
-        const tr = track.current;
+        const start = touch.current;
         touch.current = null;
-        track.current = null;
+        if (!start?.vertical) return;
         setDragging(false);
-        if (!t || zoom > 1) return setPull(0);
-        const changed = e.changedTouches[0];
-        const dy = changed.clientY - t.y;
-        if (t.axis === "y") {
-          const speed = dy / Math.max(1, Date.now() - t.t);
-          if (dy > 110 || (dy > 40 && speed > 0.5)) onClose();
-          else setPull(0);
-          return;
-        }
-        if (!tr) return;
-        const dx = changed.clientX - tr.x0;
-        const a = tr.s[0];
-        const b = tr.s[tr.s.length - 1];
-        const vx = a && b && b.t > a.t ? (b.x - a.x) / (b.t - a.t) : 0;
-        const el = img.current;
-        if (Math.abs(dx) > 60 || (Math.abs(dx) > 24 && Math.abs(vx) > 0.5)) {
-          // Сбросить живой сдвиг ДО смены фото: React отрисует новую позу, остатков не останется.
-          if (el) {
-            el.style.transition = "";
-            el.style.transform = "";
-          }
-          // Уходящее фото стартует с того места, где его оставил палец, и доезжает до края.
-          startSlide(dx < 0 ? 1 : -1, dx);
-        } else if (el && Math.abs(dx) > 2) {
-          // Недотянул — плавно заводится обратно на место.
-          el.style.transition = "transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1)";
-          el.style.transform = "";
-          window.setTimeout(() => (el.style.transition = ""), 260);
-        }
+        const dy = e.changedTouches[0].clientY - start.y;
+        const speed = dy / Math.max(1, performance.now() - start.time);
+        if (dy > 110 || (dy > 40 && speed > 0.5)) onClose();
+        else pull(0);
       }}
     >
-      {/* The page, blurred and washed in its own paper colour. */}
-      <div aria-hidden className="absolute inset-0 bg-paper/75 backdrop-blur-2xl" style={{ opacity: 1 - share * 0.7 }} onClick={onClose} />
-      {/* Уходящее фото: доезжает до края, пока новое въезжает с другой стороны. */}
-      {slide && (
-        <div
-          key={`out-${slide.from.id}`}
-          aria-hidden
-          className="viewer-slide-out pointer-events-none absolute inset-0 flex items-center justify-center will-change-transform"
-          style={{ "--slide-from": `${slide.fromX}px`, "--slide-to": slide.dir > 0 ? "-100%" : "100%" } as React.CSSProperties}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={slide.from.urls.l} alt="" draggable={false} className="relative max-h-full max-w-full object-contain shadow-[var(--shadow-float)]" />
+      <div aria-hidden className="absolute inset-0 bg-paper/75 backdrop-blur-2xl" style={{ opacity: "var(--veil-opacity, 1)" }} />
+      <div ref={viewport} data-zoomed={zoom > 1 || undefined} className="absolute inset-0 overflow-hidden">
+        <div className="flex h-full transform-[var(--initial-slide)]" style={{ "--initial-slide": `translateX(-${startIndex * 100}%)` } as React.CSSProperties}>
+          {photos.map((p, i) => {
+            const active = i === index;
+            const distance = Math.abs(i - index);
+            const nearby = Math.min(distance, photos.length - distance) <= 1;
+            return (
+              <div
+                key={p.id}
+                aria-hidden={!active}
+                className="relative flex h-full min-w-0 flex-[0_0_100%] items-center justify-center overflow-hidden"
+                onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  ref={active ? img : undefined}
+                  src={p.urls.l}
+                  alt={active ? photoAlt(title, i) : ""}
+                  loading={nearby ? "eager" : "lazy"}
+                  decoding="async"
+                  fetchPriority={active ? "high" : "auto"}
+                  draggable={false}
+                  onPointerDown={(e) => {
+                    if (!active || zoom <= 1 || !e.isPrimary) return;
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    panDrag.current = { x: e.clientX, y: e.clientY, px: pan.current.x, py: pan.current.y, moved: false };
+                    setDragging(true);
+                  }}
+                  onPointerMove={(e) => {
+                    const d = panDrag.current;
+                    if (!d || !e.buttons) return;
+                    const dx = e.clientX - d.x;
+                    const dy = e.clientY - d.y;
+                    if (Math.hypot(dx, dy) > 4) d.moved = true;
+                    applyPan(clampPan(d.px + dx, d.py + dy));
+                  }}
+                  onPointerUp={() => setDragging(false)}
+                  onPointerCancel={() => {
+                    panDrag.current = null;
+                    setDragging(false);
+                  }}
+                  onClick={() => {
+                    if (!active) return;
+                    // A drag that moved the photo is not a tap: it must not zoom out.
+                    const moved = panDrag.current?.moved;
+                    panDrag.current = null;
+                    if (!moved) {
+                      applyPan({ x: 0, y: 0 });
+                      setZoom((z) => (z > 1 ? 1 : 2));
+                    }
+                  }}
+                  className={clsx("relative max-h-full max-w-full object-contain shadow-[var(--shadow-float)]", active && !dragging && "transition-transform duration-300 ease-out", zoom > 1 ? "cursor-zoom-out" : "cursor-zoom-in")}
+                  style={active ? { transform: `translate3d(var(--pan-x, 0px), calc(var(--pan-y, 0px) + var(--pull-y, 0px)), 0) scale(${zoom}) scale(var(--pull-scale, 1))` } : undefined}
+                />
+              </div>
+            );
+          })}
         </div>
-      )}
-      <div
-        key={p.id}
-        className={clsx("absolute inset-0 flex items-center justify-center will-change-transform", slide && "viewer-slide-in")}
-        style={{ "--slide-from": slide?.dir === -1 ? "-100%" : "100%" } as React.CSSProperties}
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          ref={img}
-          src={p.urls.l}
-          alt={photoAlt(title, index)}
-          draggable={false}
-          onPointerDown={(e) => {
-            if (animating || zoom <= 1 || !e.isPrimary) return;
-            e.currentTarget.setPointerCapture(e.pointerId);
-            panDrag.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y, moved: false };
-            setDragging(true);
-          }}
-          onPointerMove={(e) => {
-            const d = panDrag.current;
-            if (!d) return;
-            const dx = e.clientX - d.x;
-            const dy = e.clientY - d.y;
-            if (Math.hypot(dx, dy) > 4) d.moved = true;
-            setPan(clampPan(d.px + dx, d.py + dy));
-          }}
-          onPointerUp={() => setDragging(false)}
-          onPointerCancel={() => {
-            panDrag.current = null;
-            setDragging(false);
-          }}
-          onClick={() => {
-            if (animating) return;
-            // A drag that moved the photo is not a tap: it must not zoom out.
-            const moved = panDrag.current?.moved;
-            panDrag.current = null;
-            if (!moved) setZoom((z) => (z > 1 ? 1 : 2));
-          }}
-          className={clsx("relative max-h-full max-w-full object-contain shadow-[var(--shadow-float)]", !dragging && !animating && "transition-transform duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]", zoom > 1 ? "cursor-zoom-out" : "cursor-zoom-in")}
-          style={{ transform: `translate(${pan.x}px, ${pan.y + pull}px) scale(${zoom * (1 - share * 0.15)})` }}
-        />
       </div>
-      <button data-modal-close aria-label="Закрыть" onClick={onClose} className="absolute right-4 top-[calc(1rem+env(safe-area-inset-top))] grid size-11 place-items-center rounded-full bg-surface/80 text-ink shadow-sm hover:bg-surface" style={{ opacity: 1 - share }}>
+      <button data-modal-close aria-label="Закрыть" onClick={onClose} className="absolute right-4 top-[calc(1rem+env(safe-area-inset-top))] grid size-11 place-items-center rounded-full bg-surface/80 text-ink shadow-sm hover:bg-surface" style={{ opacity: "var(--controls-opacity, 1)" }}>
         <IconX />
       </button>
       {photos.length > 1 && (
         <>
-          <button aria-label="Предыдущее фото" onClick={() => startSlide(-1)} className="absolute left-4 top-1/2 hidden size-12 -translate-y-1/2 place-items-center rounded-full bg-surface/80 text-ink shadow-sm hover:bg-surface md:grid">
+          <button aria-label="Предыдущее фото" onClick={() => carousel?.scrollPrev()} className="absolute left-4 top-1/2 hidden size-12 -translate-y-1/2 place-items-center rounded-full bg-surface/80 text-ink shadow-sm hover:bg-surface md:grid">
             <IconChevronLeft />
           </button>
-          <button aria-label="Следующее фото" onClick={() => startSlide(1)} className="absolute right-4 top-1/2 hidden size-12 -translate-y-1/2 place-items-center rounded-full bg-surface/80 text-ink shadow-sm hover:bg-surface md:grid">
+          <button aria-label="Следующее фото" onClick={() => carousel?.scrollNext()} className="absolute right-4 top-1/2 hidden size-12 -translate-y-1/2 place-items-center rounded-full bg-surface/80 text-ink shadow-sm hover:bg-surface md:grid">
             <IconChevronRight />
           </button>
-          <span className="tabular absolute bottom-[calc(1.5rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 rounded-full bg-surface/80 px-3 py-1 text-sm text-ink-2" style={{ opacity: 1 - share }}>
+          <span className="tabular absolute bottom-[calc(1.5rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 rounded-full bg-surface/80 px-3 py-1 text-sm text-ink-2" style={{ opacity: "var(--controls-opacity, 1)" }}>
             {index + 1} / {photos.length}
           </span>
         </>

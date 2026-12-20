@@ -850,7 +850,7 @@ function Thread({ id }: { id: string }) {
 
       <Modal open={!!pinAsk} onClose={() => setPinAsk(null)} title="Закрепить сообщение?">
         <label className="flex cursor-pointer items-center gap-3 py-2 text-[15px]">
-          <input type="checkbox" checked={pinForAll} onChange={(e) => setPinForAll(e.target.checked)} className="size-5 accent-[var(--accent)]" />
+          <input type="checkbox" role="switch" className="wa-switch" checked={pinForAll} onChange={(e) => setPinForAll(e.target.checked)} />
           Также закрепить у @{counterpart}
         </label>
         <div className="mt-5 flex justify-end gap-2">
@@ -864,7 +864,7 @@ function Thread({ id }: { id: string }) {
       <Modal open={!!deleteAsk} onClose={() => setDeleteAsk(null)} title={deleting.length > 1 ? `Удалить ${deleting.length} сообщ.?` : "Удалить сообщение?"}>
         {deletingMine ? (
           <label className="flex cursor-pointer items-center gap-3 py-2 text-[15px]">
-            <input type="checkbox" checked={deleteForAll} onChange={(e) => setDeleteForAll(e.target.checked)} className="size-5 accent-[var(--accent)]" />
+            <input type="checkbox" role="switch" className="wa-switch" checked={deleteForAll} onChange={(e) => setDeleteForAll(e.target.checked)} />
             Также удалить у @{counterpart}
           </label>
         ) : (

@@ -8,7 +8,7 @@ import { searchHref, useMarketZone } from "@/lib/market";
 import clsx from "clsx";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import { api } from "@/lib/api";
 import { glideToTop, HOME_REFRESH } from "@/lib/glide";
@@ -16,6 +16,7 @@ import { timeAgo } from "@/lib/labels";
 import { notificationHref, notificationText, type NotificationRow } from "@/lib/notifications";
 import { usePresence } from "@/lib/presence";
 import { getRecent, pushRecent, removeRecent } from "@/lib/recent-searches";
+import { beginCatalogChange } from "./catalog-transition";
 import { Avatar } from "./avatar";
 import { CatalogButton, MobileCatalog } from "./catalog-nav";
 import { Wordmark } from "./logo";
@@ -38,6 +39,7 @@ function Logo({ className }: { className?: string }) {
    */
   const goHome = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (pathname === "/resale") return;
     window.scrollTo({ top: 0 });
     if (pathname === "/" && !window.location.search) return;
     const started = window.location.href;
@@ -51,6 +53,7 @@ function Logo({ className }: { className?: string }) {
       aria-label="ichiba — на главную"
       className={clsx("flex shrink-0 items-center text-ink", className)}
       onClick={goHome}
+      onNavigate={pathname === "/resale" ? beginCatalogChange : undefined}
       onMouseEnter={() => matchMedia("(hover: hover)").matches && play()}
       onTouchStart={play}
     >
@@ -151,7 +154,7 @@ function SearchBox({ className, autoFocus }: { className?: string; autoFocus?: b
         }}
       >
         <label className="flex h-11 items-center gap-2 rounded-full border border-line-control bg-surface px-4 transition-[border-color,box-shadow] focus-within:border-indigo focus-within:ring-3 focus-within:ring-indigo/20">
-          <IconSearch className="size-5 shrink-0 text-ink-2" />
+          <IconSearch className="market-search-icon size-5 shrink-0 text-ink-2" />
           <span className="sr-only">Поиск</span>
           <input
             value={q}
@@ -381,6 +384,7 @@ export function Header() {
     <header
       ref={header}
       data-chrome="app-bar"
+      data-resale={resaleZone}
       className={clsx(
         "bg-washi sticky top-0 z-40 border-b border-line",
         // A conversation on a phone or tablet is full screen, like a messenger: its own header has the way back.
@@ -399,15 +403,18 @@ export function Header() {
         {/* The same button is a door both ways: on «Вторичка»'s pages it reads «Бренды» and leads back to them. */}
         <Link
           href={resaleZone ? "/" : "/resale"}
+          onNavigate={showMobileSearch ? beginCatalogChange : undefined}
           aria-label={resaleZone ? "Бренды" : "Вторичка"}
-          className={clsx(
-            "hidden h-11 shrink-0 items-center rounded-full bg-surface text-[15px] font-semibold shadow-[inset_0_0_0_1px_var(--line-strong)] transition-colors hover:shadow-[inset_0_0_0_1px_var(--line-control)] md:inline-flex",
-            resaleZone ? "gap-1 pl-2.5 pr-3 lg:pr-4" : "gap-2 px-3 lg:px-4",
-          )}
+          className="market-link hidden h-11 shrink-0 items-center rounded-full bg-surface px-3 text-[15px] font-semibold shadow-[inset_0_0_0_1px_var(--line-strong)] hover:bg-ink/5 md:grid lg:px-4"
         >
-          {resaleZone ? <IconChevronLeft className="size-4 shrink-0 text-ink-2" /> : <IconTag className="size-5" />}
-          {/* Tablets: the header is tight, the arrow alone says it. */}
-          <span className="hidden lg:inline">{resaleZone ? "Бренды" : "Вторичка"}</span>
+          <span aria-hidden className="flex items-center justify-center gap-2">
+            <IconTag className="size-5" />
+            <span className="hidden lg:inline">Вторичка</span>
+          </span>
+          <span aria-hidden className="flex items-center justify-center gap-1">
+            <IconChevronLeft className="size-4 text-ink-2" />
+            <span className="hidden lg:inline">Бренды</span>
+          </span>
         </Link>
         </div>
         <Suspense fallback={<div className="hidden md:block" />}>
@@ -417,16 +424,18 @@ export function Header() {
           {/* «Продать вещь» is the second-hand market's call; the brands' showcase doesn't sell people's closets — there
               the header has no call: «Открыть лавку» (/sellers) is in the sign-in popup, the footer and the phone's
               catalogue drawer, «Как работает сделка» in the footer. */}
-          {resaleZone && (
-          <Link
-            href="/sell"
-            rel="nofollow"
-            aria-label="Продать вещь"
-            className="btn-wa btn-wa-shu mr-1 hidden h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-[15px] font-semibold md:inline-flex lg:px-5"
-          >
-            <IconPlus className="size-4.5" /> <span className="hidden lg:inline">Продать вещь</span>
-          </Link>
-          )}
+          <div className="market-sell hidden md:grid" inert={!resaleZone}>
+            <div className="min-w-0 overflow-hidden">
+              <Link
+                href="/sell"
+                rel="nofollow"
+                aria-label="Продать вещь"
+                className="btn-wa btn-wa-shu mr-1 hidden h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-[15px] font-semibold md:inline-flex lg:px-5"
+              >
+                <IconPlus className="size-4.5" /> <span className="hidden lg:inline">Продать вещь</span>
+              </Link>
+            </div>
+          </div>
           {loading ? (
             <span className="h-11 w-24" />
           ) : me ? (
@@ -444,7 +453,7 @@ export function Header() {
               </div>
               <Link href="/cart" aria-label={me.cartCount ? `Корзина, вещей: ${me.cartCount}` : "Корзина"} className="relative grid size-11 place-items-center rounded-full hover:bg-ink/5">
                 <IconBag />
-                {me.cartCount > 0 && <span className="absolute right-1 top-1.5 grid min-w-4.5 place-items-center rounded-full bg-ink px-1 text-[11px] font-semibold leading-[18px] text-accent-ink">{me.cartCount}</span>}
+                {me.cartCount > 0 && <span className="absolute right-1 top-1.5 grid min-w-4.5 place-items-center rounded-full bg-ink px-1 text-[11px] font-semibold leading-[18px] text-accent-ink"><span className="badge-digit" key={me.cartCount}>{me.cartCount}</span></span>}
               </Link>
             </>
           ) : (
@@ -486,10 +495,13 @@ export function Main({ children }: { children: React.ReactNode }) {
   // (the sell form's bottom bar) along with it. Chats switch inside their own shell, with a skeleton instead.
   const main = useRef<HTMLElement>(null);
   const prev = useRef(pathname);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const from = prev.current;
     prev.current = pathname;
     if (from === pathname || (isThread(from) && isThread(pathname)) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if ((from === "/" && pathname === "/resale") || (from === "/resale" && pathname === "/")) {
+      return;
+    }
     // An item page a card's photo flies into (photo-flight.tsx) fades in by itself, around the photo; a list the
     // photo flies back into starts half there, so the screen is never empty behind the photo.
     const flight = document.documentElement.dataset.photoFlight;
@@ -545,7 +557,13 @@ export function BottomNav() {
     // basis-0 + min-w-0: five equal tabs that never push past the screen edge, even at 320 px.
     const cls = clsx("flex min-w-0 flex-1 basis-0 flex-col items-center gap-0.5 pb-1 pt-2", active ? "text-ink" : "text-ink-2");
     return (
-      <Link key={href} href={href} className={cls} onClick={href === "/" ? onHomeTap : undefined}>
+      <Link
+        key={href}
+        href={href}
+        className={cls}
+        onNavigate={(href === "/resale" && pathname === "/") || (href === "/" && pathname === "/resale") ? beginCatalogChange : undefined}
+        onClick={href === "/" ? onHomeTap : undefined}
+      >
         {content}
       </Link>
     );
@@ -585,7 +603,7 @@ function GuestCartLink() {
   return (
     <Link href="/cart" aria-label={count ? `Корзина, вещей: ${count}` : "Корзина"} className="relative grid size-11 place-items-center rounded-full hover:bg-ink/5">
       <IconBag />
-      {count > 0 && <span className="absolute right-1 top-1.5 grid min-w-4.5 place-items-center rounded-full bg-ink px-1 text-[11px] font-semibold leading-[18px] text-accent-ink">{count}</span>}
+      {count > 0 && <span className="absolute right-1 top-1.5 grid min-w-4.5 place-items-center rounded-full bg-ink px-1 text-[11px] font-semibold leading-[18px] text-accent-ink"><span className="badge-digit" key={count}>{count}</span></span>}
     </Link>
   );
 }

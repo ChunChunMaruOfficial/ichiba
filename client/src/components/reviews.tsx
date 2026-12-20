@@ -227,7 +227,7 @@ export function ReviewCard({ review: r, onChange, showListing = true, compact = 
       )}
       <div className="flex flex-wrap gap-2">
         {r.photos?.map((p, i) => (
-          <button key={p} type="button" onClick={() => setZoom(p)} className="size-24 overflow-hidden rounded-lg transition-transform hover:scale-[1.03]" aria-label={"Открыть фото покупателя " + (i + 1)}>
+          <button key={p} type="button" onClick={() => setZoom(p)} className="size-24 overflow-hidden rounded-lg transition hover:brightness-95" aria-label={"Открыть фото покупателя " + (i + 1)}>
             <Image unoptimized src={"/api/review-photos/" + p} width={96} height={96} className="size-24 rounded-lg object-cover" alt={"Фото покупателя " + (i + 1)} />
           </button>
         ))}

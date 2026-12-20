@@ -1,5 +1,6 @@
 "use client";
 
+import { RollingNumber } from "@/components/live-count";
 import { TitleWithKanji } from "@/components/sections";
 import { Furoshiki } from "@/components/shop/furoshiki";
 import { Daruma } from "@/components/shop/daruma";
@@ -69,16 +70,16 @@ function Sales() {
 
       {s && (
         <div className="rise mt-6 grid grid-cols-3 gap-3 md:gap-4">
-          <button onClick={() => setTab("action")} className="rounded-3xl bg-surface p-4 text-left shadow-[var(--shadow-paper)] transition-transform duration-200 hover:-translate-y-0.5 md:p-6">
-            <p className="tabular text-2xl font-bold md:text-4xl">{s.newRequests}</p>
+          <button onClick={() => setTab("action")} className="rounded-3xl bg-surface p-4 text-left shadow-[var(--shadow-paper)] transition duration-200 hover:brightness-95 md:p-6">
+            <p className="tabular text-2xl font-bold md:text-4xl"><RollingNumber value={s.newRequests} countUp /></p>
             <p className="text-sm text-muted">{plural(s.newRequests, "новый запрос", "новых запроса", "новых запросов")}</p>
           </button>
-          <button onClick={() => setTab("action")} className="rounded-3xl bg-surface p-4 text-left shadow-[var(--shadow-paper)] transition-transform duration-200 hover:-translate-y-0.5 md:p-6">
-            <p className="tabular text-2xl font-bold md:text-4xl">{s.waitingHandover}</p>
+          <button onClick={() => setTab("action")} className="rounded-3xl bg-surface p-4 text-left shadow-[var(--shadow-paper)] transition duration-200 hover:brightness-95 md:p-6">
+            <p className="tabular text-2xl font-bold md:text-4xl"><RollingNumber value={s.waitingHandover} countUp /></p>
             <p className="text-sm text-muted">{plural(s.waitingHandover, "сделка ожидает", "сделки ожидают", "сделок ожидают")} передачи</p>
           </button>
-          <button onClick={() => setTab("action")} className="rounded-3xl bg-surface p-4 text-left shadow-[var(--shadow-paper)] transition-transform duration-200 hover:-translate-y-0.5 md:p-6">
-            <p className="tabular text-2xl font-bold md:text-4xl">{s.offers}</p>
+          <button onClick={() => setTab("action")} className="rounded-3xl bg-surface p-4 text-left shadow-[var(--shadow-paper)] transition duration-200 hover:brightness-95 md:p-6">
+            <p className="tabular text-2xl font-bold md:text-4xl"><RollingNumber value={s.offers} countUp /></p>
             <p className="text-sm text-muted">{plural(s.offers, "предложение цены", "предложения цены", "предложений цены")}</p>
           </button>
         </div>

@@ -74,7 +74,7 @@ export function BrandDirectory({ directory, live, resale }: { directory: string[
                 type="button"
                 aria-pressed={l === letter && !q}
                 onClick={() => select(l)}
-                className="h-10 min-w-9 shrink-0 rounded-full px-2 text-[15px] font-medium hover:bg-ink/5 aria-pressed:bg-ink aria-pressed:text-paper lg:min-w-8 xl:min-w-9"
+                className="h-10 min-w-9 shrink-0 rounded-full px-2 text-[15px] font-medium hover:bg-ink/5 ink-choice aria-pressed:text-paper lg:min-w-8 xl:min-w-9"
               >
                 {l || "Все"}
               </button>
@@ -93,7 +93,7 @@ export function BrandDirectory({ directory, live, resale }: { directory: string[
               <Link prefetch={false} href={href(b)} className="group flex h-32 flex-col items-center justify-center gap-3 rounded-2xl border border-line bg-[#fffdf9] px-4 text-[#1c1a17] transition-colors hover:border-line-control sm:h-36">
                 {/* Local, pre-sized PNGs. The name below is the accessible label. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={b.logo} alt="" loading="lazy" width={128} height={56} className="h-14 w-full max-w-32 object-contain mix-blend-multiply transition-transform motion-safe:group-hover:scale-105" />
+                <img src={b.logo} alt="" loading="lazy" width={128} height={56} className="h-14 w-full max-w-32 object-contain mix-blend-multiply transition motion-safe:group-hover:brightness-95" />
                 <span className="text-center text-sm">{b.name}</span>
               </Link>
             </li>

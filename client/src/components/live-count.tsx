@@ -18,10 +18,10 @@ const ease = (p: number) => (p >= 1 ? 1 : 1 - Math.pow(2, -10 * p));
  * A number that rolls up to its value the first time it scrolls into view, and rolls from the old value to the new
  * one whenever it changes. Without motion (prefers-reduced-motion) it just shows the value.
  */
-function useRollingNumber(target: number | undefined, ref: React.RefObject<HTMLElement | null>) {
+function useRollingNumber(target: number | undefined, ref: React.RefObject<HTMLElement | null>, duration = DURATION, initial = 0) {
   const [shown, setShown] = useState<number | null>(null);
   const [seen, setSeen] = useState(false);
-  const from = useRef(0);
+  const from = useRef(initial);
 
   useEffect(() => {
     const el = ref.current;
@@ -38,7 +38,7 @@ function useRollingNumber(target: number | undefined, ref: React.RefObject<HTMLE
 
   useEffect(() => {
     if (target == null || !seen) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (target === from.current || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       from.current = target;
       const frame = requestAnimationFrame(() => setShown(target));
       return () => cancelAnimationFrame(frame);
@@ -47,8 +47,8 @@ function useRollingNumber(target: number | undefined, ref: React.RefObject<HTMLE
     const base = from.current;
     let frame = 0;
     const tick = (now: number) => {
-      const p = Math.min(1, (now - start) / DURATION);
-      const value = Math.round(base + (target - base) * ease(p));
+      const p = Math.max(0, Math.min(1, (now - start) / duration));
+      const value = p >= 1 ? target : Math.round(base + (target - base) * ease(p));
       setShown(value);
       if (p < 1) frame = requestAnimationFrame(tick);
       else from.current = target;
@@ -56,9 +56,10 @@ function useRollingNumber(target: number | undefined, ref: React.RefObject<HTMLE
     frame = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(frame);
-      from.current = Math.round(base + (target - base) * ease(Math.min(1, (performance.now() - start) / DURATION)));
+      const progress = Math.min(1, (performance.now() - start) / duration);
+      from.current = base + (target - base) * ease(progress);
     };
-  }, [target, seen]);
+  }, [target, seen, duration]);
 
   return shown;
 }
@@ -81,5 +82,21 @@ export function LiveCount({ className }: { className?: string }) {
         <span className="text-[15px] text-ink-2">{thingsWord(shown ?? 0)}</span>
       </p>
     </div>
+  );
+}
+
+export function RollingNumber({ value, format, countUp = false }: {
+  value: number;
+  format?: (amount: number) => string;
+  countUp?: boolean;
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const shown = useRollingNumber(value, ref, countUp ? 900 : 320, countUp ? 0 : value);
+  const current = shown ?? (countUp ? 0 : value);
+  return (
+    <span ref={ref} className="tabular">
+      <span aria-hidden>{format ? format(current) : current.toLocaleString("ru-RU")}</span>
+      <span className="sr-only">{format ? format(value) : value}</span>
+    </span>
   );
 }

@@ -49,7 +49,7 @@ function useGlideClick() {
 
 /** A link in the requisites under the columns: mail, phones (tel:) and the complaint form. */
 function FooterLink({ href, children }: { href: string; children: React.ReactNode }) {
-  const className = "whitespace-nowrap underline-offset-4 hover:text-ink hover:underline";
+  const className = "whitespace-nowrap ink-link hover:text-ink";
   const onClick = useGlideClick();
   return href.startsWith("/") ? (
     <Link href={href} onClick={onClick} className={className}>
@@ -157,11 +157,11 @@ export function Footer() {
                 {links.map(([href, label]) => (
                   <li key={href}>
                     {href === COOKIE_SETTINGS ? (
-                      <button type="button" onClick={reopenConsent} className="text-left text-[15px] text-ink-2 underline-offset-4 hover:text-ink hover:underline">
+                      <button type="button" onClick={reopenConsent} className="text-left text-[15px] text-ink-2 ink-link hover:text-ink">
                         {label}
                       </button>
                     ) : (
-                      <Link href={href} onClick={onClick} rel={isPrivate(href) ? "nofollow" : undefined} className="text-[15px] text-ink-2 underline-offset-4 hover:text-ink hover:underline">
+                      <Link href={href} onClick={onClick} rel={isPrivate(href) ? "nofollow" : undefined} className="text-[15px] text-ink-2 ink-link hover:text-ink">
                         {label}
                       </Link>
                     )}

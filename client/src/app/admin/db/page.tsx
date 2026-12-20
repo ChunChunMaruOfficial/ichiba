@@ -94,7 +94,7 @@ function DbBrowser() {
               <button
                 type="button"
                 onClick={() => open(t.name)}
-                className={clsx("block w-full rounded-lg px-3 py-1.5 text-left", t.name === table ? "bg-ink text-accent-ink" : "text-ink-2 hover:bg-ink/5")}
+                className={clsx("block w-full rounded-lg px-3 py-1.5 text-left", t.name === table ? "ink-choice is-on text-accent-ink" : "ink-choice text-ink-2 hover:bg-ink/5")}
               >
                 <span className="truncate">{t.name}</span>
               </button>

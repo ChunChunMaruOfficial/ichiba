@@ -490,7 +490,7 @@ export function PhotoEditor({ src, open, onClose, onSave, aspect = null }: { src
                     key={label}
                     type="button"
                     onClick={() => reframe({ aspect: a })}
-                    className={clsx("h-9 shrink-0 rounded-full px-3 text-[13px] font-medium", edit.aspect === a ? "bg-ink text-accent-ink" : "text-ink-2 hover:bg-ink/5")}
+                    className={clsx("h-9 shrink-0 rounded-full px-3 text-[13px] font-medium", edit.aspect === a ? "ink-choice is-on text-accent-ink" : "ink-choice text-ink-2 hover:bg-ink/5")}
                   >
                     {label}
                   </button>
@@ -508,14 +508,14 @@ export function PhotoEditor({ src, open, onClose, onSave, aspect = null }: { src
                   aria-label={label}
                   aria-pressed={color === value}
                   onClick={() => setColor(value)}
-                  className={clsx("size-8 rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.15)] transition-transform", color === value ? "scale-110 ring-2 ring-ink ring-offset-2 ring-offset-paper" : "hover:scale-105")}
+                  className={clsx("size-8 rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.15)] transition", color === value ? "scale-110 ring-2 ring-ink ring-offset-2 ring-offset-paper" : "hover:brightness-95")}
                   style={{ background: value }}
                 />
               ))}
             </div>
             <div className="flex items-center gap-1">
               {WIDTHS.map(([w, label]) => (
-                <button key={w} type="button" aria-label={label} title={label} aria-pressed={width === w} onClick={() => setWidth(w)} className={clsx("grid size-11 place-items-center rounded-full", width === w ? "bg-ink text-accent-ink" : "text-ink-2 hover:bg-ink/5")}>
+                <button key={w} type="button" aria-label={label} title={label} aria-pressed={width === w} onClick={() => setWidth(w)} className={clsx("grid size-11 place-items-center rounded-full", width === w ? "ink-choice is-on text-accent-ink" : "ink-choice text-ink-2 hover:bg-ink/5")}>
                   <span className="rounded-full bg-current" style={{ width: 4 + w * 600, height: 4 + w * 600 }} />
                 </button>
               ))}
@@ -558,7 +558,7 @@ function ToolButton({ label, active, disabled, onClick, children }: { label: str
       aria-pressed={active}
       disabled={disabled}
       onClick={onClick}
-      className={clsx("grid size-11 place-items-center rounded-full disabled:opacity-30", active ? "bg-ink text-accent-ink" : "text-ink-2 hover:bg-ink/5")}
+      className={clsx("grid size-11 place-items-center rounded-full disabled:opacity-30", active ? "ink-choice is-on text-accent-ink" : "ink-choice text-ink-2 hover:bg-ink/5")}
     >
       <svg viewBox="0 0 24 24" className="size-[22px]" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         {children}

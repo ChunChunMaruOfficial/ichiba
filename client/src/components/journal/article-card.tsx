@@ -46,7 +46,7 @@ export function ArticleCard({ a, eager }: { a: ArticleMeta; eager?: boolean }) {
   return (
     <article className="group flex flex-col">
       <Link href={articleHref(a.slug)} className="block overflow-hidden rounded-2xl" aria-label={a.title}>
-        <Cover a={a} sizes="(min-width: 1024px) 400px, (min-width: 640px) 50vw, 100vw" priority={eager} className="aspect-[3/2] transition-transform duration-500 group-hover:scale-[1.02]" />
+        <Cover a={a} sizes="(min-width: 1024px) 400px, (min-width: 640px) 50vw, 100vw" priority={eager} className="aspect-[3/2] transition duration-500 group-hover:brightness-95" />
       </Link>
       <Meta a={a} className="mt-3" />
       <h3 className="mt-1.5 text-xl font-semibold leading-snug tracking-tight [text-wrap:balance]">
@@ -64,7 +64,7 @@ export function ArticleHero({ a }: { a: ArticleMeta }) {
   return (
     <article className="group grid gap-5 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] md:items-center md:gap-10">
       <Link href={articleHref(a.slug)} className="block overflow-hidden rounded-3xl" aria-label={a.title}>
-        <Cover a={a} sizes="(min-width: 768px) 55vw, 100vw" priority className="aspect-[3/2] transition-transform duration-500 group-hover:scale-[1.02]" />
+        <Cover a={a} sizes="(min-width: 768px) 55vw, 100vw" priority className="aspect-[3/2] transition duration-500 group-hover:brightness-95" />
       </Link>
       <div>
         <Meta a={a} />

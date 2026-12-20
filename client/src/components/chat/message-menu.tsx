@@ -206,7 +206,7 @@ function Reactions({ reactions, onReact, onClose }: { reactions?: ChatReaction[]
               onReact(emoji);
               onClose();
             }}
-            className={clsx("grid size-10 place-items-center rounded-full text-[22px] transition-transform hover:scale-125 active:scale-95", mine && "bg-accent-soft")}
+            className={clsx("grid size-10 place-items-center rounded-full text-[22px] transition hover:brightness-95 active:scale-95", mine && "bg-accent-soft")}
           >
             {emoji}
           </button>

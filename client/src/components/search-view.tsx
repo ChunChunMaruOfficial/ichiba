@@ -239,11 +239,7 @@ function SwitchRow({ title, hint, checked, onChange, last }: { title: string; hi
         <span className="block text-sm font-semibold">{title}</span>
         <span className="block text-xs text-muted">{hint}</span>
       </span>
-      <span className="relative inline-flex shrink-0">
-        <input type="checkbox" role="switch" className="peer sr-only" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-        <span aria-hidden className="h-7 w-12 rounded-full bg-line-strong transition-colors peer-checked:bg-ink peer-focus-visible:ring-3 peer-focus-visible:ring-indigo/30" />
-        <span aria-hidden className="absolute left-1 top-1 size-5 rounded-full bg-surface shadow transition-transform peer-checked:translate-x-5" />
-      </span>
+      <input type="checkbox" role="switch" className="wa-switch" checked={checked} onChange={(e) => onChange(e.target.checked)} />
     </label>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { RollingNumber } from "@/components/live-count";
 import { TitleWithKanji } from "@/components/sections";
 import { Daruma } from "@/components/shop/daruma";
 import clsx from "clsx";
@@ -75,7 +76,7 @@ function Stats() {
               ] as const
             ).map(([label, now, prev]) => (
               <div key={label} className="rounded-2xl bg-surface p-4">
-                <dd className="tabular text-2xl font-semibold">{label === "Выручка" ? money.format(now) : now}</dd>
+                <dd className="tabular text-2xl font-semibold"><RollingNumber value={now} format={label === "Выручка" ? money.format : undefined} countUp /></dd>
                 <dt className="mt-0.5 text-xs text-muted">{label}</dt>
                 <div className="mt-1">
                   <Delta now={now} prev={prev} />
@@ -114,7 +115,7 @@ function Stats() {
                         </span>
                       </div>
                       <div className="mt-1 h-2 rounded-full bg-ink/5">
-                        <div className="h-full rounded-full bg-ink/80" style={{ width: `${Math.max(f.value ? 2 : 0, (f.value / top) * 100)}%` }} />
+                        <div className="h-full rounded-full bg-ink/80 transition-[width] duration-300" style={{ width: `${Math.max(f.value ? 2 : 0, (f.value / top) * 100)}%` }} />
                       </div>
                     </li>
                   );

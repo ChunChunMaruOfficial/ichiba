@@ -1,9 +1,10 @@
 "use client";
 
+import { RollingNumber } from "@/components/live-count";
 import { TitleWithKanji } from "@/components/sections";
 import clsx from "clsx";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import useSWR from "swr";
 import { guestCart, useGuestCart } from "@/lib/guest-cart";
 import { useSession } from "@/components/session";
@@ -54,16 +55,14 @@ function Cart({ me }: { me: Me | null }) {
   const [sent, setSent] = useState<Deal[]>([]);
   const [checkout, setCheckout] = useState(false);
   const [methods, setMethods] = useState<Record<string, DeliveryWay>>({});
-  const [phone, setPhone] = useState("");
+  const [editedPhone, setPhone] = useState<string>();
+  const phone = editedPhone ?? me?.phone ?? "";
   const [comment, setComment] = useState("");
   const [point, setPoint] = useState("");
   const [pointError, setPointError] = useState("");
   const [fails, setFails] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  // The phone comes with the session, which resolves after the first render here.
-  useEffect(() => {
-    if (me?.phone) setPhone((p) => p || me.phone!);
-  }, [me]);
+
 
   const remove = async (listingId: string) => {
     // Размер нужен, чтобы «Вернуть» положило вещь обратно ровно как была.
@@ -194,7 +193,7 @@ function Cart({ me }: { me: Me | null }) {
                     <Avatar username={g.seller.username} avatar={g.seller.avatar} className="size-5" />@{g.seller.username}
                   </Link>
                 </span>
-                <Nefuda className="tabular text-[15px] font-bold">{money.format(g.total)}</Nefuda>
+                <Nefuda className="tabular text-[15px] font-bold"><RollingNumber value={g.total} format={money.format} /></Nefuda>
               </legend>
               <div className={clsx("grid gap-2", wide ? "grid-cols-2" : "grid-cols-1")}>
                 {ways.length === 1 ? (
@@ -219,7 +218,7 @@ function Cart({ me }: { me: Me | null }) {
             К оплате
             <span className="block text-sm text-muted">при получении</span>
           </span>
-          <Nefuda className="tabular ml-4 text-[26px] font-bold leading-tight">{grandLabel}</Nefuda>
+          <Nefuda className="tabular ml-4 text-[26px] font-bold leading-tight">{anyNegotiable || !buyable.length ? grandLabel : <RollingNumber value={grand} format={money.format} />}</Nefuda>
         </div>
         <Button type="submit" size="lg" block loading={busy}>
           {busy ? "Отправляем запрос…" : buyable.length > 1 ? "Отправить запросы продавцам" : "Отправить запрос продавцу"}

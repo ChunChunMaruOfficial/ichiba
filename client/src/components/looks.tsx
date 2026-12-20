@@ -45,7 +45,7 @@ export function LookHighlights({ username, owner, onCreate }: { username: string
       )}
       {data.items.map((l) => (
         <Link key={l.id} href={`/looks/${l.id}`} className="group flex w-[76px] shrink-0 flex-col items-center gap-1.5 text-center">
-          <span className="block size-[68px] rounded-full bg-[conic-gradient(from_200deg,var(--shu),var(--amber),var(--shu))] p-[2.5px] transition-transform group-hover:scale-105">
+          <span className="block size-[68px] rounded-full bg-[conic-gradient(from_200deg,var(--shu),var(--amber),var(--shu))] p-[2.5px] transition group-hover:brightness-95">
             <span className="block size-full rounded-full bg-paper p-[2.5px]">
               <LookCollage covers={l.items.map((i) => i.cover)} round className="size-full" />
             </span>
@@ -157,7 +157,7 @@ export function LookEditor({ username, open, onClose, look, initial, onSaved }: 
               ["search", "Весь сайт"],
             ] as const
           ).map(([id, label]) => (
-            <button key={id} type="button" onClick={() => setSource(id)} className={clsx("h-9 rounded-full px-3.5 text-sm", source === id ? "bg-ink text-accent-ink" : "shadow-[inset_0_0_0_1px_var(--line-strong)] hover:bg-ink/5")}>
+            <button key={id} type="button" onClick={() => setSource(id)} className={clsx("h-9 rounded-full px-3.5 text-sm", source === id ? "ink-choice is-on text-accent-ink" : "ink-choice shadow-[inset_0_0_0_1px_var(--line-strong)] hover:bg-ink/5")}>
               {label}
             </button>
           ))}

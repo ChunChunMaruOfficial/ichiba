@@ -58,7 +58,7 @@ function HeartButton({ card, source, className }: { card: Card; source: "feed" |
         e.preventDefault();
         toggle();
       }}
-      className={clsx("on-photo grid size-10 place-items-center rounded-full transition-transform duration-200 hover:scale-105", isFavorite ? "text-heart" : "text-ink", className)}
+      className={clsx("on-photo grid size-10 place-items-center rounded-full transition duration-200 hover:brightness-95", isFavorite ? "text-heart" : "text-ink", className)}
     >
       <IconHeart key={String(isFavorite)} className={clsx("size-5", isFavorite && "stamp")} filled={isFavorite} />
     </button>
@@ -166,7 +166,7 @@ export function ItemCard({ card, source = "search", eager, uniform }: { card: Ca
       <article ref={shownRef} className="reveal group relative">
         {/* relative: the tag and marks sit on the photo, not on the photo + caption below it (phones). */}
         <Link href={itemHref(card)} className="relative block overflow-hidden rounded-[18px]">
-          <ItemPhoto card={card} eager={eager} uniform={uniform} onZoom={onZoom} className="rounded-[18px] transition-transform duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:scale-[1.03]" />
+          <ItemPhoto card={card} eager={eager} uniform={uniform} onZoom={onZoom} className="rounded-[18px] transition duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:brightness-95" />
           {!negotiable && <PriceTag price={price} previous={referenceShown} className="absolute bottom-2.5 left-0 transition-opacity md:group-hover:opacity-0 md:[@media(hover:none)]:opacity-0" />}
           <span className="pointer-events-none absolute right-2.5 top-2.5 flex flex-col items-end gap-1 transition-opacity md:group-hover:opacity-0 md:[@media(hover:none)]:opacity-0">
             <CardMarks card={card} discount={discount} />
@@ -217,7 +217,7 @@ export function ItemCard({ card, source = "search", eager, uniform }: { card: Ca
     <article ref={shownRef} className="reveal group relative">
       <div className="relative">
         <Link href={itemHref(card)} className="block overflow-hidden rounded-[18px]" tabIndex={-1} aria-hidden>
-          <ItemPhoto card={card} eager={eager} uniform={uniform} onZoom={onZoom} className="rounded-[18px] transition-transform duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:scale-[1.03]" />
+          <ItemPhoto card={card} eager={eager} uniform={uniform} onZoom={onZoom} className="rounded-[18px] transition duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:brightness-95" />
         </Link>
         <StatusMark card={card} className="absolute left-3 top-3" />
         <CardSeal card={card} />

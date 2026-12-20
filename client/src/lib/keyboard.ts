@@ -53,6 +53,12 @@ export function useKeyboardInsets() {
   useEffect(() => {
     const root = document.documentElement;
     const vv = window.visualViewport;
+    const keyboard = (navigator as Navigator & {
+      virtualKeyboard?: EventTarget & { overlaysContent: boolean; boundingRect: DOMRectReadOnly };
+    }).virtualKeyboard;
+    const originalOverlay = keyboard?.overlaysContent ?? false;
+    let sheet: HTMLElement | null = null;
+    let lift = 0;
     const coarse = window.matchMedia("(pointer: coarse)");
     let restingHeight = window.innerHeight;
     let width = window.innerWidth;
@@ -61,9 +67,19 @@ export function useKeyboardInsets() {
     let frame = 0;
     let reveal = 0;
 
-    const clear = () => {
+    const releaseSheet = () => {
+      sheet?.removeAttribute("data-keyboard-scroll");
+      sheet?.style.removeProperty("--sheet-scroll-height");
+      sheet?.style.removeProperty("--sheet-overlap");
+      sheet?.closest<HTMLElement>("[data-sheet-viewport]")?.style.removeProperty("--sheet-lift");
+      sheet = null;
+      lift = 0;
+      if (keyboard && keyboard.overlaysContent !== originalOverlay) keyboard.overlaysContent = originalOverlay;
+    };
+
+    const clearGeometry = () => {
       root.removeAttribute("data-keyboard");
-      for (const name of ["--kb", "--vvh", "--vv-top"]) root.style.removeProperty(name);
+      for (const name of ["--kb", "--vvh", "--vv-top", "--sheet-layout-height"]) root.style.removeProperty(name);
     };
 
     const measure = () => {
@@ -75,24 +91,38 @@ export function useKeyboardInsets() {
       const sizeChanged = width !== window.innerWidth;
       width = window.innerWidth;
       if (sizeChanged || (!field && !geometry)) restingHeight = layoutHeight;
-      root.toggleAttribute("data-typing", coarse.matches && !!field);
+      root.toggleAttribute("data-typing", touchCapable && !!field);
+      if (sizeChanged && sheet) {
+        sheet.style.removeProperty("--sheet-scroll-height");
+        sheet.style.removeProperty("--sheet-overlap");
+        sheet.style.setProperty("--sheet-scroll-height", `${sheet.getBoundingClientRect().height}px`);
+      }
 
+      const keys = keyboard?.boundingRect;
+      const visibleHeight = vv?.height ?? layoutHeight;
       const next = keyboardGeometry({
-        layoutHeight, visibleHeight: vv?.height ?? layoutHeight, offsetTop: vv?.offsetTop ?? 0,
+        layoutHeight, visibleHeight: keys?.height ? Math.min(visibleHeight, keys.top) : visibleHeight, offsetTop: vv?.offsetTop ?? 0,
         scale: vv?.scale ?? 1, restingHeight: touchCapable ? restingHeight : layoutHeight, focused: !!field, wasOpen: !!geometry,
       });
-      const changed = next?.height !== geometry?.height || next?.top !== geometry?.top || next?.bottom !== geometry?.bottom;
+      const changed = sizeChanged || next?.height !== geometry?.height || next?.top !== geometry?.top || next?.bottom !== geometry?.bottom;
       const focusChanged = previousField !== field;
       previousField = field;
       geometry = next;
 
       if (!next) {
         cancelAnimationFrame(reveal);
-        if (changed) clear();
+        if (!field && sheet) releaseSheet();
+        if (changed) {
+          clearGeometry();
+          sheet?.style.removeProperty("--sheet-overlap");
+          sheet?.closest<HTMLElement>("[data-sheet-viewport]")?.style.removeProperty("--sheet-lift");
+          lift = 0;
+        }
         if (!field) restingHeight = layoutHeight;
         return;
       }
       if (changed) {
+        root.style.setProperty("--sheet-layout-height", `${Math.max(restingHeight, layoutHeight)}px`);
         root.style.setProperty("--kb", `${next.bottom}px`);
         root.style.setProperty("--vvh", `${next.height}px`);
         root.style.setProperty("--vv-top", `${next.top}px`);
@@ -100,9 +130,22 @@ export function useKeyboardInsets() {
       }
       if (field && (changed || focusChanged)) {
         cancelAnimationFrame(reveal);
-        // Read the panel's geometry after its new height has been applied to CSS.
+        // Give the last field enough scroll range without moving the footer.
         reveal = requestAnimationFrame(() => {
-          if (geometry && document.activeElement === field) keepFieldVisible(field, geometry.top, geometry.height);
+          if (!geometry || document.activeElement !== field) return;
+          if (sheet) {
+            const bounds = sheet.getBoundingClientRect();
+            const bottom = geometry.top + geometry.height;
+            const minimum = Math.min(bounds.height, 144, geometry.height);
+            // A short bottom sheet can be entirely behind the keyboard.
+            const originalBottom = bounds.bottom + lift;
+            lift = Math.max(0, bounds.top + lift + minimum - bottom);
+            const viewport = sheet.closest<HTMLElement>("[data-sheet-viewport]");
+            viewport?.style.setProperty("--sheet-lift", `${lift}px`);
+            const overlap = Math.max(0, originalBottom - lift - bottom);
+            sheet.style.setProperty("--sheet-overlap", `${overlap}px`);
+          }
+          keepFieldVisible(field, geometry.top, geometry.height);
         });
       }
     };
@@ -113,13 +156,17 @@ export function useKeyboardInsets() {
     const onFocus = () => {
       // Set the typing flag before the browser's focus-driven scroll event, so it cannot hide the header.
       const field = document.activeElement;
-      if (coarse.matches && isTextField(field)) {
+      if ((coarse.matches || navigator.maxTouchPoints > 0) && isTextField(field)) {
         root.setAttribute("data-typing", "");
-        // A field at the bottom of a long sheet can make Safari pan the whole viewport before it reports the keys.
-        // Bring it into the upper part of its own scroll container first; actual keyboard geometry follows on resize.
-        if (!geometry && (vv?.scale ?? 1) <= 1.02) {
-          const height = vv?.height ?? window.innerHeight;
-          keepFieldVisible(field, vv?.offsetTop ?? 0, Math.min(height, Math.max(220, height * 0.55)));
+        const scroller = field.closest<HTMLElement>("[data-sheet-scroll]");
+        if (scroller !== sheet) {
+          releaseSheet();
+          sheet = scroller;
+          if (sheet) {
+            sheet.style.setProperty("--sheet-scroll-height", `${sheet.getBoundingClientRect().height}px`);
+            sheet.setAttribute("data-keyboard-scroll", "");
+            if (keyboard && window.top === window) keyboard.overlaysContent = true;
+          }
         }
       }
       schedule();
@@ -129,6 +176,7 @@ export function useKeyboardInsets() {
     document.addEventListener("focusout", schedule);
     vv?.addEventListener("resize", schedule);
     vv?.addEventListener("scroll", schedule);
+    keyboard?.addEventListener("geometrychange", schedule);
     window.addEventListener("resize", schedule);
     measure();
     return () => {
@@ -138,9 +186,11 @@ export function useKeyboardInsets() {
       document.removeEventListener("focusout", schedule);
       vv?.removeEventListener("resize", schedule);
       vv?.removeEventListener("scroll", schedule);
+      keyboard?.removeEventListener("geometrychange", schedule);
       window.removeEventListener("resize", schedule);
       root.removeAttribute("data-typing");
-      clear();
+      clearGeometry();
+      releaseSheet();
     };
   }, []);
 }

@@ -284,7 +284,7 @@ function Product({ listing: l, related, refresh, landings }: { listing: ListingD
                   role="radio"
                   aria-checked={pickedSize === s}
                   onClick={() => (setPickedSize(pickedSize === s ? null : s), setSizeNudge(false))}
-                  className={clsx("rounded-lg border px-2.5 py-0.5 transition-colors", pickedSize === s ? "border-ink bg-ink text-accent-ink" : "border-line-strong hover:border-ink")}
+                  className={clsx("ink-choice rounded-lg border px-2.5 py-0.5 transition-colors", pickedSize === s ? "border-ink text-accent-ink" : "border-line-strong hover:border-ink")}
                 >
                   {s}
                 </button>
@@ -672,7 +672,7 @@ function Product({ listing: l, related, refresh, landings }: { listing: ListingD
       {/* The seller as a little profile card: photo, counts and their wardrobe in one piece, like opening their profile. */}
       <section className="mt-16 overflow-hidden rounded-[28px] bg-surface shadow-[var(--shadow-paper)] ring-1 ring-line md:mt-24">
         <div className="flex items-center gap-4 p-5 md:gap-6 md:p-7">
-          <Link href={`/u/${seller.username}`} aria-label={seller.brand ? `Профиль бренда ${seller.brand}` : `Профиль @${seller.username}`} className="shrink-0 transition-transform hover:scale-[1.03]">
+          <Link href={`/u/${seller.username}`} aria-label={seller.brand ? `Профиль бренда ${seller.brand}` : `Профиль @${seller.username}`} className="shrink-0 transition hover:brightness-95">
             <Avatar username={seller.username} avatar={seller.avatar} className="size-24 md:size-36" />
           </Link>
           <div className="min-w-0 flex-1">
@@ -713,7 +713,7 @@ function Product({ listing: l, related, refresh, landings }: { listing: ListingD
               <li key={c.id}>
                 <Link href={itemHref(c)} className="group relative block aspect-[4/5] overflow-hidden bg-skeleton">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {c.cover && <img src={c.cover.urls.m} alt={c.title} loading="lazy" className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.04]" />}
+                  {c.cover && <img src={c.cover.urls.m} alt={c.title} loading="lazy" className="size-full object-cover transition duration-500 group-hover:brightness-95" />}
                   {/* Only a real price gets a tag on these small photos; an open one is asked on the item's page. */}
                   {!c.priceNegotiable && <span className="absolute bottom-1.5 left-1.5 rounded-md bg-kraft/95 px-1.5 py-0.5 text-[11px] font-bold tabular text-kraft-ink shadow-sm">{money.format(c.price)}</span>}
                 </Link>

@@ -229,7 +229,7 @@ export function CategoryTiles({ categories }: { categories: Array<{ slug: string
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
       {categories.map((c) => (
         <Link key={c.slug} href={`/?category=${c.slug}`} className="reveal group relative aspect-[4/5] overflow-hidden rounded-[18px] bg-skeleton">
-          <div className="absolute inset-0 transition-transform duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:scale-105">
+          <div className="absolute inset-0 transition duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:brightness-95">
             <CoverImg cover={c.cover} alt="" large />
           </div>
           {/* A slip of washi 和紙 with a torn top edge: the name in ink, the count stamped in cinnabar. */}

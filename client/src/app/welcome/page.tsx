@@ -147,7 +147,7 @@ function Welcome({ me }: { me: Me }) {
                     setWho(w);
                     setStep(PATH[w][1]);
                   }}
-                  className="flex items-start gap-4 rounded-[22px] bg-paper p-5 text-left shadow-[inset_0_0_0_1px_var(--line-strong)] transition-[box-shadow,transform] hover:-translate-y-0.5 hover:shadow-[inset_0_0_0_1.5px_var(--indigo),var(--shadow-paper)]"
+                  className="flex items-start gap-4 rounded-[22px] bg-paper p-5 text-left shadow-[inset_0_0_0_1px_var(--line-strong)] transition-[box-shadow,filter] hover:brightness-95 hover:shadow-[inset_0_0_0_1.5px_var(--indigo),var(--shadow-paper)]"
                 >
                   <span className="grid size-11 shrink-0 place-items-center rounded-full bg-shu font-brush text-xl text-on-shu">{w === "buyer" ? "好" : "銘"}</span>
                   <span>
@@ -171,7 +171,7 @@ function Welcome({ me }: { me: Me }) {
                     setStep(path[at + 1] ?? step);
                   }}
                   className={clsx(
-                    "flex items-start gap-4 rounded-[22px] p-5 text-left transition-[box-shadow,transform] hover:-translate-y-0.5",
+                    "flex items-start gap-4 rounded-[22px] p-5 text-left transition-[box-shadow,filter] hover:brightness-95",
                     foundVia === key
                       ? "bg-paper shadow-[inset_0_0_0_1.5px_var(--shu),var(--shadow-paper)]"
                       : "bg-paper shadow-[inset_0_0_0_1px_var(--line-strong)] hover:shadow-[inset_0_0_0_1.5px_var(--indigo),var(--shadow-paper)]",

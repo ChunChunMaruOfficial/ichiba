@@ -117,7 +117,7 @@ const dayTitle = (v: string) => {
 };
 
 const Chip = ({ active, children, onClick }: { active: boolean; children: React.ReactNode; onClick: () => void }) => (
-  <button type="button" onClick={onClick} className={clsx("rounded-full px-3 py-1.5 text-sm", active ? "bg-ink text-accent-ink" : "text-ink-2 hover:bg-ink/5")}>
+  <button type="button" onClick={onClick} className={clsx("rounded-full px-3 py-1.5 text-sm", active ? "ink-choice is-on text-accent-ink" : "ink-choice text-ink-2 hover:bg-ink/5")}>
     {children}
   </button>
 );

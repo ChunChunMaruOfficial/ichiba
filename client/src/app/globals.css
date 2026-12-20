@@ -349,22 +349,6 @@ h1, h2 {
   animation: fade-in 150ms ease-out both;
 }
 
-/* Fullscreen viewer (gallery.tsx): the photo slides out one side and the next one slides in from the other. */
-@keyframes viewer-slide-in {
-  from { transform: translateX(var(--slide-from, 100%)); }
-  to { transform: translateX(0); }
-}
-.viewer-slide-in {
-  animation: viewer-slide-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-@keyframes viewer-slide-out {
-  from { transform: translateX(var(--slide-from, 0px)); }
-  to { transform: translateX(var(--slide-to, -100%)); }
-}
-.viewer-slide-out {
-  animation: viewer-slide-out 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
 /* The item page after a card's photo flew in (photo-flight.tsx): the photo lands first, the text fades in after it
    (staggered: страницы premium-сервисов показывают кадр раньше текста); the gallery frame itself doesn't fade. */
 /* The loading shell's gallery backdrop (item/[id]/(view)/loading): проявляется ТОЛЬКО когда летающее фото
@@ -544,37 +528,25 @@ html[data-keyboard] [data-chrome="mini-chat"] {
   inset: 0;
   --sheet-safe-bottom: env(safe-area-inset-bottom, 0px);
 }
-html[data-keyboard] [data-sheet-viewport] {
+/* Keep the full sheet behind the keys, including its bottom actions.
+   Safari may pan the visual viewport while the layout stays put. */
+html[data-keyboard] [data-sheet-layer] {
   top: var(--vv-top);
   bottom: auto;
-  height: var(--vvh);
-  --sheet-safe-bottom: 0px;
+  height: var(--sheet-layout-height);
 }
-html[data-keyboard] [data-sheet-viewport] > [role="dialog"] {
-  max-height: 100%;
+[data-sheet-viewport]:has([data-keyboard-scroll]) {
+  translate: 0 calc(-1 * var(--sheet-lift, 0px));
 }
-@media (max-width: 767px) {
-  html[data-keyboard] [data-sheet-viewport] {
-    padding-top: max(0px, calc(env(safe-area-inset-top, 0px) - var(--vv-top)));
-  }
-  html[data-keyboard] [data-sheet-fill] {
-    height: 100%;
-  }
+[data-keyboard-scroll] {
+  height: var(--sheet-scroll-height);
+  overflow-anchor: none;
 }
-/* With the keys open a sheet takes all the space above them instead of shrinking to its usual 90%: no dead strip, the
-   scroll area keeps room and the header and footer stay pinned. iOS: data-keyboard pins the layer to the visual
-   viewport; Android (resizes-content) shrinks the layout viewport itself, so data-typing is enough there. */
-html[data-keyboard] [data-sheet-layer] > [role="dialog"],
-html[data-typing] [data-sheet-layer] > [role="dialog"] {
-  max-height: 100%;
-}
-html[data-keyboard] [data-sheet-layer] [data-sheet-fill],
-html[data-typing] [data-sheet-layer] [data-sheet-fill] {
-  height: 100%;
-}
-html[data-keyboard] [data-sheet-layer] [data-sheet-footer],
-html[data-typing] [data-sheet-layer] [data-sheet-footer] {
-  padding-bottom: 0.75rem;
+[data-keyboard-scroll]::after {
+  content: "";
+  display: block;
+  height: var(--sheet-overlap, 0px);
+  pointer-events: none;
 }
 @media (max-width: 1023px) {
   html[data-keyboard] [data-chrome="thread-layout"] {
@@ -626,6 +598,9 @@ html[data-immersive] [data-chrome="main"] {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    transition-delay: 0s !important;
     transition-duration: 0.01ms !important;
   }
 }
@@ -1230,19 +1205,19 @@ html[data-immersive] [data-chrome="main"] {
   background-position: 0 0;
   outline: 1px dashed transparent;
   outline-offset: -5px;
-  transition: color 160ms, box-shadow 200ms, transform 120ms, filter 160ms;
+  transition: color 160ms, box-shadow 200ms, transform 120ms, filter 160ms, background-position 240ms;
 }
-.btn-wa:hover:not(:disabled) {
-  animation: cloth-drift 2.4s linear infinite;
-  filter: brightness(1.06);
+@media (hover: hover) {
+  .btn-wa:hover:not(:disabled) {
+    background-position: 6px 0;
+    filter: brightness(1.06);
+  }
 }
 .btn-wa:active:not(:disabled) {
   transform: translateY(1px) scale(0.985);
   filter: brightness(0.94);
 }
-@keyframes cloth-drift {
-  to { background-position: 40px 0; }
-}
+
 .btn-wa-ink {
   background-image: var(--cloth-ai);
   background-color: #1f3354;
@@ -1250,8 +1225,10 @@ html[data-immersive] [data-chrome="main"] {
   outline-color: rgb(244 239 230 / 0.42);
   box-shadow: 0 1px 0 rgb(15 26 46 / 0.5), 0 4px 12px -4px rgb(31 51 84 / 0.55);
 }
-.btn-wa-ink:hover:not(:disabled) {
-  box-shadow: 0 1px 0 rgb(15 26 46 / 0.5), 0 8px 18px -6px rgb(31 51 84 / 0.7);
+@media (hover: hover) {
+  .btn-wa-ink:hover:not(:disabled) {
+    box-shadow: 0 1px 0 rgb(15 26 46 / 0.5), 0 8px 18px -6px rgb(31 51 84 / 0.7);
+  }
 }
 .btn-wa-paper {
   background-image: var(--cloth-kinari);
@@ -1267,16 +1244,20 @@ html[data-immersive] [data-chrome="main"] {
   outline-color: rgb(251 248 242 / 0.5);
   box-shadow: 0 1px 0 rgb(90 6 20 / 0.45), 0 4px 12px -4px rgb(200 16 46 / 0.55);
 }
-.btn-wa-shu:hover:not(:disabled) {
-  box-shadow: 0 1px 0 rgb(90 6 20 / 0.45), 0 8px 18px -6px rgb(200 16 46 / 0.7);
+@media (hover: hover) {
+  .btn-wa-shu:hover:not(:disabled) {
+    box-shadow: 0 1px 0 rgb(90 6 20 / 0.45), 0 8px 18px -6px rgb(200 16 46 / 0.7);
+  }
 }
 .btn-wa-danger {
   background-color: var(--danger);
   color: var(--on-danger);
   outline-color: rgb(251 248 242 / 0.45);
 }
-.btn-wa-danger:hover:not(:disabled) {
-  background-color: color-mix(in srgb, var(--danger) 88%, #000);
+@media (hover: hover) {
+  .btn-wa-danger:hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--danger) 88%, #000);
+  }
 }
 /*
  * Chips as flat swatches of cloth: a squarer cut than the buttons, undyed cotton with small waves at rest; picked,
@@ -1290,17 +1271,19 @@ html[data-immersive] [data-chrome="main"] {
   outline: 1px dashed transparent;
   outline-offset: -4px;
   box-shadow: inset 0 0 0 1px var(--line-strong);
-  transition: box-shadow 200ms, color 200ms, outline-color 200ms, background-position 600ms ease-out;
+  transition: scale 140ms, box-shadow 200ms, color 200ms, outline-color 200ms, background-position 600ms ease-out;
 }
-.chip:hover:not(:disabled) {
-  background-position: 12px 0, 0 0;
-  box-shadow: inset 0 0 0 1px var(--line-control);
+@media (hover: hover) {
+  .chip:hover:not(:disabled) {
+    background-position: 12px 0, 0 0;
+    box-shadow: inset 0 0 0 1px var(--line-control);
+  }
 }
 /* Picked: a pressed toggle, a checked radio (the journal's rubric) or the section you are in. */
 .chip[aria-pressed="true"],
 .chip[aria-checked="true"],
 .chip[aria-current="page"] {
-  background: var(--cloth-ai) 0 0 / 24px 12px, #1f3354;
+  background-color: var(--surface);
   color: #f4efe6;
   outline-color: rgb(244 239 230 / 0.4);
   box-shadow: none;
@@ -1341,16 +1324,18 @@ html[data-immersive] [data-chrome="main"] {
   box-shadow: inset 0 0 0 1px var(--line-strong);
   outline: 1px dashed transparent;
   outline-offset: -5px;
-  transition: box-shadow 200ms, color 200ms, background-color 200ms, outline-color 200ms;
+  transition: scale 140ms, box-shadow 200ms, color 200ms, background-color 200ms, outline-color 200ms;
 }
-.cond-card:hover {
-  box-shadow: inset 0 0 0 1px var(--line-control);
+@media (hover: hover) {
+  .cond-card:hover {
+    box-shadow: inset 0 0 0 1px var(--line-control);
+  }
 }
 .cond-card:focus-within {
   box-shadow: inset 0 0 0 2px var(--indigo);
 }
 .cond-card.is-on {
-  background: var(--cloth-ai) 0 0 / 24px 12px, #1f3354;
+  background-color: var(--surface);
   color: #f4efe6;
   outline-color: rgb(244 239 230 / 0.35);
   box-shadow: none;
@@ -1384,7 +1369,7 @@ html[data-immersive] [data-chrome="main"] {
   box-shadow: 0 4px 12px -4px rgb(0 0 0 / 0.4);
 }
 @media (prefers-reduced-motion: reduce) {
-  .btn-wa:hover:not(:disabled) { animation: none; }
+  .btn-wa:active:not(:disabled) { transform: none; }
 }
 
 /* Washi paper with its fibres: the page ground, also for bars that sit on it (no seam between header and page). */
@@ -1956,3 +1941,145 @@ html[data-immersive] [data-chrome="main"] {
   outline: 2px solid var(--indigo);
   outline-offset: 2px;
 }
+
+/* Indigo weave with a turning vermilion seal. */
+.wa-switch {
+  appearance: none;
+  display: inline-block;
+  position: relative;
+  flex: none;
+  width: 48px;
+  height: 28px;
+  margin: 0;
+  border: 1px solid var(--line-control);
+  border-radius: 20px;
+  background: var(--cloth-kinari) center / 24px 12px, #eee5d7;
+  transition: background-color 220ms, border-color 220ms;
+}
+.wa-switch::before {
+  content: "";
+  position: absolute;
+  inset: 3px auto auto 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #756b60;
+  box-shadow: 0 1px 3px #23160938;
+  outline: 1px solid #fff9;
+  outline-offset: -4px;
+  transition: transform 270ms cubic-bezier(.2,.9,.3,1.15), border-radius 220ms, background-color 180ms;
+}
+.wa-switch:checked, [aria-checked="true"] > .wa-switch {
+  background-image: var(--cloth-ai);
+  background-color: #1f3354;
+  border-color: #1f3354;
+}
+.wa-switch:checked::before, [aria-checked="true"] > .wa-switch::before {
+  transform: translateX(20px) rotate(83deg);
+  border-radius: 6px;
+  background: #c8102e;
+  outline-color: #fff4de;
+  box-shadow: 0 0 0 1px #fff4de;
+}
+.wa-switch:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.wa-switch:disabled { cursor: not-allowed; opacity: .6; }
+@media (forced-colors: active) {
+  .wa-switch { border-color: ButtonText; }
+  .wa-switch::before { background: ButtonText !important; }
+}
+
+.ink-choice, .cond-card, .chip, .mode-track {
+  isolation: isolate;
+  position: relative;
+}
+:is(.ink-choice, .cond-card, .chip)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background: var(--ink);
+  clip-path: circle(0% at var(--ink-x, 50%) var(--ink-y, 50%));
+  transition: clip-path 260ms cubic-bezier(.45,0,.6,1);
+}
+:is(.cond-card, .chip)::before {
+  background: var(--cloth-ai) 0 0 / 24px 12px, #1f3354;
+}
+:is(.ink-choice, .cond-card, .chip):is(.is-on, [aria-pressed="true"], [aria-checked="true"], [aria-current="page"])::before {
+  clip-path: circle(142% at var(--ink-x, 50%) var(--ink-y, 50%));
+  transition: clip-path 340ms cubic-bezier(.22,.7,.25,1);
+}
+.mode-track::before {
+  content: "";
+  position: absolute;
+  inset: 2px auto 2px 2px;
+  width: calc(50% - 2px);
+  border-radius: inherit;
+  background: var(--ink);
+  z-index: -1;
+  transition: transform 240ms cubic-bezier(.2,.8,.2,1);
+}
+.mode-track { display: grid; grid-template-columns: repeat(2, 1fr); }
+.mode-track:has(> button:last-child[aria-checked="true"])::before { transform: translateX(100%); }
+@keyframes digit-in {
+  from { opacity: 0; transform: translateY(25%) scale(.85); }
+  65% { transform: translateY(-4%) scale(1.08); }
+  to { opacity: 1; transform: none; }
+}
+.badge-digit { display: inline-block; animation: digit-in 240ms ease-out; }
+@media (prefers-reduced-motion: no-preference) {
+  @layer base {
+    :where(button, a, input, textarea, select, [role="button"]) {
+      transition-property: color, background-color, border-color, box-shadow, filter, scale;
+      transition-duration: 160ms;
+    }
+  }
+  :where(button:not(:disabled, .btn-wa, [aria-disabled="true"]), .cond-card:has(input:enabled), [role="button"]:not([aria-disabled="true"])):active { scale: .975; }
+}
+@media (hover: hover) {
+  .wa-switch:not(:disabled):hover, .chip:not(:disabled):hover, .cond-card:hover { filter: brightness(.96); }
+}
+
+.ink-link {
+  background: linear-gradient(currentColor, currentColor) left bottom / 0% 1px no-repeat;
+  transition: background-size 200ms, color 160ms;
+}
+.ink-link:is(:hover, :focus-visible) { background-size: 100% 1px; }
+
+/* Both labels share a grid cell so the search stays centred. */
+.market-link { transition: background-color 160ms; }
+.market-link > span {
+  grid-area: 1 / 1;
+  transition: opacity 150ms ease-out;
+}
+[data-resale="true"] .market-link > :first-child,
+[data-resale="false"] .market-link > :last-child { opacity: 0; }
+
+.market-sell {
+  grid-template-columns: 0fr;
+  margin-inline-end: -4px;
+  opacity: 0;
+  transition: grid-template-columns 230ms cubic-bezier(.25,.75,.25,1), margin-inline-end 230ms, opacity 120ms;
+}
+[data-resale="true"] .market-sell {
+  grid-template-columns: 1fr;
+  margin-inline-end: 0;
+  opacity: 1;
+  transition-delay: 0ms, 0ms, 70ms;
+}
+.market-sell > div { display: flex; justify-content: flex-end; }
+.market-sell a:focus-visible { outline-offset: -3px; }
+
+.market-search-icon { transition: color 200ms; }
+[data-resale="true"] .market-search-icon { color: var(--shu); }
+
+.catalog-transition {
+  position: fixed;
+  inset: var(--header-h, 57px) 0 0;
+  z-index: 35;
+  pointer-events: none;
+  overflow: hidden;
+}
+.catalog-transition .under-header { top: 0; }
+.catalog-transition [data-grid-item] * { animation: none !important; }

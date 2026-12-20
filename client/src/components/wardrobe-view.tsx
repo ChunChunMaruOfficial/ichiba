@@ -1,6 +1,7 @@
 "use client";
 
 
+import { RollingNumber } from "@/components/live-count";
 import { DragRow } from "./drag-row";
 import { Noren } from "@/components/shop/noren";
 import { Daruma } from "@/components/shop/daruma";
@@ -309,7 +310,7 @@ export function WardrobeView({ username, initial }: { username: string; initial?
             )}
             {reviewsLink}
             {owner && (
-              <Link href="/settings#profile" aria-label="Настройки" title="Настройки" className="grid size-10 place-items-center rounded-full text-ink-2 transition-[color,background-color,transform] duration-300 hover:rotate-45 hover:bg-ink/10 hover:text-ink">
+              <Link href="/settings#profile" aria-label="Настройки" title="Настройки" className="grid size-10 place-items-center rounded-full text-ink-2 transition-[color,background-color,transform] duration-300 hover:bg-ink/10 hover:text-ink">
                 <IconSettings className="size-5" />
               </Link>
             )}
@@ -535,11 +536,11 @@ function SectionSheet({ open, onClose, value, onChange, counts }: { open: boolea
                 onClick={() => onChange(key)}
                 className={clsx(
                   "flex items-baseline justify-between gap-2 rounded-2xl px-4 py-3 text-[15px] transition-colors",
-                  value === key ? "bg-ink text-accent-ink" : "bg-paper text-ink hover:bg-ink/5",
+                  value === key ? "ink-choice text-accent-ink" : "ink-choice bg-paper text-ink hover:bg-ink/5",
                 )}
               >
                 <span className="truncate font-medium">{label}</span>
-                {n > 0 && <span className={clsx("tabular text-sm", value === key ? "opacity-70" : "text-muted")}>{n}</span>}
+                {n > 0 && <span className={clsx("tabular text-sm", value === key ? "opacity-70" : "text-muted")}><RollingNumber value={n} /></span>}
               </button>
             );
           })}

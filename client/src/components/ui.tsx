@@ -14,7 +14,7 @@ type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "shu" | "lin
 
 // Brand buttons (design/brand · Button): sumi ink for the main action, cinnabar only for «Продать вещь».
 const buttonBase =
-  "inline-flex items-center justify-center gap-2 rounded-full font-semibold transition-[background-color,box-shadow,filter,transform] duration-200 ease-[cubic-bezier(0.2,0.8,0.2,1)] disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap";
+  "inline-flex items-center justify-center gap-2 rounded-full font-semibold transition-[background-color,box-shadow,filter,transform,scale] duration-200 ease-[cubic-bezier(0.2,0.8,0.2,1)] disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap";
 // Wa buttons (globals.css · .btn-wa): flat, nearly square, a double hairline frame.
 const buttonVariants: Record<ButtonVariant, string> = {
   primary: "btn-wa btn-wa-ink",
@@ -22,7 +22,7 @@ const buttonVariants: Record<ButtonVariant, string> = {
   ghost: "text-ink hover:bg-ink/5 active:scale-[0.98]",
   danger: "btn-wa btn-wa-danger",
   shu: "btn-wa btn-wa-shu",
-  link: "text-ink underline-offset-4 hover:underline px-0 py-0 h-auto",
+  link: "text-ink ink-link px-0 py-0 h-auto",
 };
 // lgTight: the large height without side padding, for icon-only buttons that get their width from the caller.
 const buttonSizes = { sm: "h-9 px-3 text-sm", md: "h-11 px-5 text-[15px]", lg: "h-13 px-6 text-base", lgTight: "h-13 text-base" };

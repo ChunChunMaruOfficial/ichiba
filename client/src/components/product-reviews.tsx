@@ -98,7 +98,7 @@ export function ProductReviews({ id }: { id: string }) {
             aria-expanded={filtersOpen}
             className={clsx(
               "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-medium transition-shadow",
-              filtersOpen || activeCount ? "bg-ink text-accent-ink" : "bg-surface shadow-[inset_0_0_0_1px_var(--line-strong)] hover:shadow-[inset_0_0_0_1px_var(--line-control)]",
+              filtersOpen || activeCount ? "ink-choice is-on text-accent-ink" : "ink-choice bg-surface shadow-[inset_0_0_0_1px_var(--line-strong)] hover:shadow-[inset_0_0_0_1px_var(--line-control)]",
             )}
           >
             Фильтры{activeCount ? ` · ${activeCount}` : ""}
@@ -126,7 +126,7 @@ export function ProductReviews({ id }: { id: string }) {
                   key={`m:${review.id}:${photo}`}
                   type="button"
                   onClick={() => setOpenPhoto({ src: "/api/review-photos/" + photo, review })}
-                  className="relative block h-28 w-28 shrink-0 snap-start overflow-hidden rounded-xl bg-skeleton transition-transform hover:scale-[1.02]"
+                  className="relative block h-28 w-28 shrink-0 snap-start overflow-hidden rounded-xl bg-skeleton transition hover:brightness-95"
                   title={`Фото от @${review.author}`}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -154,7 +154,7 @@ export function ProductReviews({ id }: { id: string }) {
                         key={`d:${review.id}:${photo}`}
                         type="button"
                         onClick={() => setOpenPhoto({ src: "/api/review-photos/" + photo, review })}
-                        className="relative block h-32 w-32 shrink-0 snap-start overflow-hidden rounded-xl bg-skeleton transition-transform hover:scale-[1.02]"
+                        className="relative block h-32 w-32 shrink-0 snap-start overflow-hidden rounded-xl bg-skeleton transition hover:brightness-95"
                         title={`Фото от @${review.author}`}
                       >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -250,7 +250,7 @@ function PhotoPopup({ photo, gallery, onClose }: { photo: { src: string; review:
           type="button"
           aria-label="Закрыть"
           onClick={onClose}
-          className="absolute right-3 top-3 z-10 hidden size-10 place-items-center rounded-full bg-surface/85 text-ink shadow-[0_2px_10px_rgb(0_0_0/0.3)] backdrop-blur transition-transform hover:scale-105 md:grid"
+          className="absolute right-3 top-3 z-10 hidden size-10 place-items-center rounded-full bg-surface/85 text-ink shadow-[0_2px_10px_rgb(0_0_0/0.3)] backdrop-blur transition hover:brightness-95 md:grid"
         >
           <IconX />
         </button>
@@ -275,12 +275,12 @@ function PhotoPopup({ photo, gallery, onClose }: { photo: { src: string; review:
               }}
             />
             {idx > 0 && (
-              <button type="button" aria-label="Предыдущее фото" onClick={() => go(idx - 1)} className="absolute left-2 grid size-10 place-items-center rounded-full bg-surface/85 text-ink shadow-sm backdrop-blur transition-transform hover:scale-105">
+              <button type="button" aria-label="Предыдущее фото" onClick={() => go(idx - 1)} className="absolute left-2 grid size-10 place-items-center rounded-full bg-surface/85 text-ink shadow-sm backdrop-blur transition hover:brightness-95">
                 <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="m15 5-7 7 7 7" /></svg>
               </button>
             )}
             {idx < gallery.length - 1 && (
-              <button type="button" aria-label="Следующее фото" onClick={() => go(idx + 1)} className="absolute right-2 grid size-10 place-items-center rounded-full bg-surface/85 text-ink shadow-sm backdrop-blur transition-transform hover:scale-105">
+              <button type="button" aria-label="Следующее фото" onClick={() => go(idx + 1)} className="absolute right-2 grid size-10 place-items-center rounded-full bg-surface/85 text-ink shadow-sm backdrop-blur transition hover:brightness-95">
                 <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="m9 5 7 7-7 7" /></svg>
               </button>
             )}

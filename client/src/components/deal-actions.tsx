@@ -179,7 +179,7 @@ export function DealCard({ deal, onChange, plain }: { deal: Deal; onChange: (d: 
       className={clsx(
         "relative flex cursor-pointer gap-4 has-[.deal-open:focus-visible]:ring-3 has-[.deal-open:focus-visible]:ring-indigo/40",
         // `plain`: a row in a list (wardrobe "Требует действия"), not a raised card; the status goes without saying there.
-        plain ? "py-4" : "rise rounded-3xl bg-surface p-4 shadow-[var(--shadow-paper)] transition-transform duration-200 hover:-translate-y-0.5 md:p-5",
+        plain ? "py-4" : "rise rounded-3xl bg-surface p-4 shadow-[var(--shadow-paper)] transition duration-200 hover:brightness-95 md:p-5",
       )}
     >
       <div className={clsx("shrink-0 overflow-hidden rounded-xl bg-skeleton", plain ? "w-16" : "w-20")} style={{ aspectRatio: "4 / 5" }}>

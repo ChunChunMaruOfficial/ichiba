@@ -26,7 +26,6 @@ export const IconCameraSearch = ({ className = "size-5" }: { className?: string 
 export function usePhotoSearch() {
   const router = useRouter();
   const toast = useToast();
-  const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const zone = useMarketZone();
   // The search takes seconds: if the reader leaves meanwhile, the request is cancelled and nothing navigates them
@@ -70,7 +69,7 @@ export function usePhotoSearch() {
     [busy, submit],
   );
 
-  return { busy, input, submit, onPaste };
+  return { busy, submit, onPaste };
 }
 
 export type PhotoSearch = ReturnType<typeof usePhotoSearch>;
@@ -78,6 +77,7 @@ export type PhotoSearch = ReturnType<typeof usePhotoSearch>;
 /** Camera button for search fields: pick or shoot a photo, then open /search with what looks like it. Pass the
     field's usePhotoSearch() instance in `search` to share the busy state with the field's paste handling. */
 export function PhotoSearchButton({ className, children, search }: { className?: string; children?: React.ReactNode; search?: PhotoSearch }) {
+  const input = useRef<HTMLInputElement>(null);
   const own = usePhotoSearch();
   const photo = search ?? own;
   return (
@@ -87,13 +87,13 @@ export function PhotoSearchButton({ className, children, search }: { className?:
         aria-label="Найти по фото"
         title="Найти по фото (можно вставить скриншот из буфера)"
         disabled={photo.busy}
-        onClick={() => photo.input.current?.click()}
+        onClick={() => input.current?.click()}
         className={clsx("grid shrink-0 place-items-center text-ink-2 hover:text-ink disabled:cursor-wait", className)}
       >
         {photo.busy ? <Spinner /> : (children ?? <IconCameraSearch />)}
       </button>
       <input
-        ref={photo.input}
+        ref={input}
         type="file"
         accept="image/*"
         hidden

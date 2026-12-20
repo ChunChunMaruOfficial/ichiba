@@ -138,7 +138,7 @@ export function SizeConditionFields({ values, set, errors, meta, photos, setPhot
             ))}
           </div>
           <label className={clsx("mt-1 flex items-center gap-2.5 text-sm", locked && "opacity-60")}>
-            <input type="checkbox" className="size-4 accent-[var(--accent)]" disabled={locked} checked={multi} onChange={toggleMulti} />
+            <input type="checkbox" role="switch" className="wa-switch" disabled={locked} checked={multi} onChange={toggleMulti} />
             <span>
               Несколько размеров
               <span className="block text-xs text-muted">
@@ -285,7 +285,7 @@ export function DetailFields(props: FieldsProps) {
                 type="button"
                 aria-pressed={values.color === c.value}
                 onClick={() => setAiValue("color", { color: values.color === c.value ? null : c.value }, c.value)}
-                className={clsx("flex items-center gap-2 rounded-full border bg-surface py-1 pl-1 pr-3 text-sm transition-transform duration-200 hover:-translate-y-0.5", values.color === c.value ? "border-ink" : "border-line")}
+                className={clsx("flex items-center gap-2 rounded-full border bg-surface py-1 pl-1 pr-3 text-sm transition duration-200 hover:brightness-95", values.color === c.value ? "border-ink" : "border-line")}
               >
                 <span className="size-6 rounded-full border border-black/10" style={{ background: c.hex }} />
                 {c.label}
@@ -389,8 +389,7 @@ export function PriceFields({
           {!auction && (
             <label className={clsx("flex items-center gap-2.5 pl-8 text-sm", (locked || auctionLocked) && "opacity-60")}>
               <input
-                type="checkbox"
-                className="size-4 accent-[var(--accent)]"
+                type="checkbox" role="switch" className="wa-switch"
                 disabled={locked || auctionLocked}
                 checked={values.priceNegotiable}
                 onChange={(e) => set({ priceNegotiable: e.target.checked, ...(e.target.checked ? { acceptsOffers: true } : {}) })}
@@ -469,7 +468,7 @@ export function PriceFields({
             <span>
               <span className="block font-medium">Готовы торговаться?</span>
                           </span>
-            <input type="checkbox" className="size-5 accent-[var(--accent)]" checked={values.acceptsOffers} onChange={(e) => set({ acceptsOffers: e.target.checked })} />
+            <input type="checkbox" role="switch" className="wa-switch" checked={values.acceptsOffers} onChange={(e) => set({ acceptsOffers: e.target.checked })} />
           </label>
           {values.acceptsOffers && (
             <div className="rise mt-4">
@@ -501,7 +500,7 @@ export function MadeToMeasureFields({ values, set, errors }: Pick<FieldsProps, "
           <span className="block font-medium">Шьёте эту модель по меркам?</span>
           <span className="mt-0.5 block text-sm text-ink-2">Покупатель сможет заказать её по своим меркам — они придут вам вместе с заказом</span>
         </span>
-        <input type="checkbox" className="size-5 accent-[var(--accent)]" checked={values.madeToMeasure} onChange={(e) => set({ madeToMeasure: e.target.checked })} />
+        <input type="checkbox" role="switch" className="wa-switch" checked={values.madeToMeasure} onChange={(e) => set({ madeToMeasure: e.target.checked })} />
       </label>
       {values.madeToMeasure && (
         <div className="rise mt-4 max-w-xs">
@@ -538,7 +537,7 @@ export function LabelFields({ values, set }: Pick<FieldsProps, "values" | "set">
               aria-pressed={on}
               onClick={() => toggle(k)}
               className={clsx(
-                "flex flex-col items-center gap-3 rounded-[18px] border bg-surface px-3 pb-3 pt-4 text-center transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5",
+                "flex flex-col items-center gap-3 rounded-[18px] border bg-surface px-3 pb-3 pt-4 text-center transition-[filter,border-color,box-shadow] duration-200 hover:brightness-95",
                 on ? "border-ink shadow-[0_6px_16px_-10px_rgb(0_0_0/0.5)]" : "border-line",
               )}
             >

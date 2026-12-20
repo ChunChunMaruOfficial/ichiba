@@ -1,13 +1,11 @@
 "use client";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useHydrated } from "./countdown";
 
 export function useTelegramShop() {
   const path = usePathname();
-  const [embedded, setEmbedded] = useState(false);
-  useEffect(() => {
-    const host = window as Window & { Telegram?: { WebApp?: { initData?: string } } };
-    setEmbedded(Boolean(host.Telegram?.WebApp?.initData));
-  }, [path]);
+  const hydrated = useHydrated();
+  const host = globalThis as typeof globalThis & { Telegram?: { WebApp?: { initData?: string } } };
+  const embedded = hydrated && Boolean(host.Telegram?.WebApp?.initData);
   return embedded || path === "/telegram" || path.startsWith("/telegram/");
 }

@@ -1,3 +1,4 @@
+import { CatalogTransition } from "@/components/catalog-transition";
 import { TelegramBack } from "@/components/telegram-back";
 import type { Metadata, Viewport } from "next";
 import { Spectral } from "next/font/google";
@@ -115,6 +116,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <Providers>
           <TelegramBack />
           <Header />
+          <CatalogTransition />
           <Main>{children}</Main>
           <Footer />
           <BottomNav />

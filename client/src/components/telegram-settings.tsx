@@ -74,9 +74,7 @@ export function Switch({ checked, onChange, label, hint, disabled }: { checked: 
         <span className="block text-[15px] font-medium">{label}</span>
         <span className="block text-xs text-ink-2">{hint}</span>
       </span>
-      <span className={clsx("relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200", checked ? "bg-indigo" : "bg-line-strong")}>
-        <span className={clsx("absolute top-0.5 size-5 rounded-full bg-surface shadow transition-transform duration-200 ease-[cubic-bezier(0.2,0.8,0.2,1)]", checked ? "translate-x-[18px]" : "translate-x-0.5")} />
-      </span>
+      <span aria-hidden className="wa-switch" />
     </button>
   );
 }

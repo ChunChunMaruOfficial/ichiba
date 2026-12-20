@@ -6,7 +6,7 @@ import { api, ApiError } from "@/lib/api";
 import type { Me, NotifyGroup } from "@/lib/types";
 import { useSession } from "./session";
 import { useToast } from "./toast";
-import { Badge, Button, Chip, Field, IconCheck, Input } from "./ui";
+import { Badge, Button, Field, Input } from "./ui";
 
 /** What can land in the inbox (server: mail/templates NOTIFY_GROUPS), each switched on or off; the rest stays in 🔔. */
 const WHAT: Array<[NotifyGroup, string]> = [
@@ -41,10 +41,10 @@ function MailSwitches({ me }: { me: Me }) {
         const on = !off.includes(g);
         return (
           <li key={g}>
-            <Chip active={on} onClick={() => void toggle(g, label)} title={on ? "Приходит на почту — нажмите, чтобы отключить" : "Не приходит на почту — нажмите, чтобы включить"}>
-              {on && <IconCheck className="size-3.5" />}
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" role="switch" className="wa-switch" checked={on} onChange={() => void toggle(g, label)} />
               {label}
-            </Chip>
+            </label>
           </li>
         );
       })}

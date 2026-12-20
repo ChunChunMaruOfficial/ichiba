@@ -851,7 +851,7 @@ function Editor({ me }: { me: Me }) {
                           ["ORGANIZATION", "Организация или бренд"],
                         ] as const
                       ).map(([v, label]) => (
-                        <button key={v} type="button" role="radio" aria-checked={author.type === v} onClick={() => setAuthor({ ...author, type: v })} className={clsx("h-9 rounded-full px-4 font-medium transition-colors", author.type === v ? "bg-ink text-accent-ink" : "text-ink-2 hover:text-ink")}>
+                        <button key={v} type="button" role="radio" aria-checked={author.type === v} onClick={() => setAuthor({ ...author, type: v })} className={clsx("h-9 rounded-full px-4 font-medium transition-colors", author.type === v ? "ink-choice is-on text-accent-ink" : "ink-choice text-ink-2 hover:text-ink")}>
                           {label}
                         </button>
                       ))}
@@ -997,7 +997,7 @@ function Editor({ me }: { me: Me }) {
                   role="radio"
                   aria-checked={mode === m}
                   onClick={() => switchMode(m)}
-                  className={clsx("h-8 rounded-full px-3.5 font-medium transition-colors", mode === m ? "bg-ink text-accent-ink" : "text-ink-2 hover:text-ink")}
+                  className={clsx("h-8 rounded-full px-3.5 font-medium transition-colors", mode === m ? "ink-choice is-on text-accent-ink" : "ink-choice text-ink-2 hover:text-ink")}
                 >
                   {label}
                 </button>
@@ -1017,7 +1017,7 @@ function Editor({ me }: { me: Me }) {
                   </li>
                 ))}
                 <li className="flex items-center gap-2 pt-1">
-                  <input id="a-ai" type="checkbox" className="size-4 accent-[var(--accent)]" checked={f.aiAssisted} onChange={(e) => set("aiAssisted", e.target.checked)} />
+                  <input id="a-ai" type="checkbox" role="switch" className="wa-switch" checked={f.aiAssisted} onChange={(e) => set("aiAssisted", e.target.checked)} />
                   <label htmlFor="a-ai" className="text-ink-2">
                     В статье или на обложке использован ИИ
                   </label>
@@ -1121,7 +1121,7 @@ function Tip({ id, title, kanji, defaultOpen = false, children }: { id: string; 
           onClick={toggle}
           className="group flex w-full items-center gap-3 rounded-3xl px-5 py-4 text-left"
         >
-          <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-lg bg-kraft/60 font-brush text-sm text-shu transition-transform duration-300 group-hover:-rotate-6">
+          <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-lg bg-kraft/60 font-brush text-sm text-shu transition-colors duration-200 group-hover:text-ink">
             {kanji}
           </span>
           <span className="flex-1 text-base font-semibold text-ink">{title}</span>

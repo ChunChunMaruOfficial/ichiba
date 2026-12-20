@@ -84,7 +84,7 @@ export function AddToCollection({ listingId, open, onClose }: { listingId: strin
             {data.items.map((c) => (
               <li key={c.id}>
                 <label className="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-paper">
-                  <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={!!c.hasItem} onChange={() => toggle(c)} />
+                  <input type="checkbox" role="switch" className="wa-switch" checked={!!c.hasItem} onChange={() => toggle(c)} />
                   <span className="flex-1">{c.name}</span>
                   <span className="text-sm text-muted">{c.count}</span>
                 </label>
@@ -127,7 +127,7 @@ export function CollectionTile({ c, query }: { c: CollectionSummary; query?:stri
           .filter((src): src is string => !!src)
           .map((src) => (
             // eslint-disable-next-line @next/next/no-img-element
-            <img key={src} src={src} alt="" width={160} height={160} loading="lazy" className="size-full object-contain transition-transform group-hover:scale-105" />
+            <img key={src} src={src} alt="" width={160} height={160} loading="lazy" className="size-full object-contain transition group-hover:brightness-95" />
           ))}
       />
       <p className="mt-2 font-medium">{c.name}</p>

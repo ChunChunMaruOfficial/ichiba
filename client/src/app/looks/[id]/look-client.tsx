@@ -98,7 +98,7 @@ export default function LookPage() {
           <li key={c.id} className="pop" style={{ animationDelay: `${i * 60}ms` }}>
             <Link href={itemHref(c)} className="group block">
               <span
-                className="block overflow-hidden rounded-2xl bg-skeleton shadow-[var(--shadow-paper)] transition-transform duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:rotate-0 group-hover:scale-[1.02]"
+                className="block overflow-hidden rounded-2xl bg-skeleton shadow-[var(--shadow-paper)] transition duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:brightness-95"
                 style={{ rotate: `${TILT[i % TILT.length]}deg`, aspectRatio: "4 / 5" }}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}

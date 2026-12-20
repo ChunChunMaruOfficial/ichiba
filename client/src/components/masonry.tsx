@@ -97,6 +97,33 @@ export function Masonry({
   const count = hydrated ? cols : breakpoints[0][1];
   const placeholders = pending === "row" ? count : pending;
   const columns = useMemo(() => dealColumns(items, count, extra, placeholders), [items, count, extra, placeholders]);
+  // Compare positions relative to the grid so scrolling never triggers a move.
+  const positions = useRef(new Map<string, { x: number; y: number }>());
+  useLayoutEffect(() => {
+    const grid = ref.current;
+    if (!grid || !hydrated || !window.matchMedia?.("(prefers-reduced-motion: no-preference)").matches) return;
+    const next = new Map<string, { x: number; y: number }>();
+    const moves: Array<{ node: HTMLElement; dx: number; dy: number }> = [];
+    for (const node of grid.querySelectorAll<HTMLElement>("[data-grid-item]")) {
+      const id = node.dataset.gridItem!;
+      const x = node.offsetLeft;
+      const y = node.offsetTop;
+      next.set(id, { x, y });
+      const previous = positions.current.get(id);
+      if (!previous || (previous.x === x && previous.y === y)) continue;
+      const bounds = node.getBoundingClientRect();
+      if (bounds.bottom > 0 && bounds.top < window.innerHeight) {
+        moves.push({ node, dx: previous.x - x, dy: previous.y - y });
+      }
+    }
+    positions.current = next;
+    for (const { node, dx, dy } of moves) {
+      node.animate?.([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], {
+        duration: 270, easing: "cubic-bezier(.2,.8,.2,1)",
+      });
+    }
+  }, [columns, hydrated, ref]);
+
   const card = (item: Card, eager: boolean) =>
     overlay ? (
       <div className="relative">
@@ -107,9 +134,10 @@ export function Masonry({
       <ItemCard card={item} source={source} eager={eager} />
     );
   return (
-    <div ref={ref} className="@container">
+    <div ref={ref} className="@container relative">
       {placeholders > 0 && <span role="status" className="sr-only">Загружаем вещи…</span>}
       <div
+        data-feed-loading={placeholders > 0 && !items.length ? "" : undefined}
         aria-busy={placeholders > 0}
         className={clsx("grid items-start", responsive && CSS_COLUMNS)}
         style={{ columnGap: gap, gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
@@ -119,6 +147,7 @@ export function Masonry({
             {column.map((item, j) => (
               <div
                 key={typeof item === "number" ? `placeholder-${item}` : item.id}
+                data-grid-item={typeof item === "number" ? undefined : item.id}
                 className="break-inside-avoid"
                 style={{ marginBottom: rowGap }}
               >

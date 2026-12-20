@@ -613,14 +613,14 @@ export function SwipeDeck({
       </div>
 
       <div className="mt-5 flex shrink-0 items-center justify-center gap-5">
-        <button aria-label="Вернуть предыдущую" title="Вернуть (Backspace)" disabled={!history.length} onClick={() => void undo()} className="grid size-11 place-items-center rounded-full bg-surface text-xl text-ink-2 shadow-sm transition hover:scale-105 disabled:opacity-30 disabled:hover:scale-100">
+        <button aria-label="Вернуть предыдущую" title="Вернуть (Backspace)" disabled={!history.length} onClick={() => void undo()} className="grid size-11 place-items-center rounded-full bg-surface text-xl text-ink-2 shadow-sm transition hover:brightness-95 disabled:opacity-30 disabled:hover:brightness-100">
           ↶
         </button>
         <button
           aria-label="Не моё"
           title="Не моё (←)"
           onClick={() => commit("left")}
-          className="grid size-16 place-items-center rounded-full bg-surface shadow-md transition hover:scale-105 group-data-[intent=left]/stage:scale-110 group-data-[intent=left]/stage:bg-ink group-data-[intent=left]/stage:text-accent-ink"
+          className="grid size-16 place-items-center rounded-full bg-surface shadow-md transition hover:brightness-95 group-data-[intent=left]/stage:scale-110 group-data-[intent=left]/stage:bg-ink group-data-[intent=left]/stage:text-accent-ink"
         >
           <IconX className="size-7" />
         </button>
@@ -628,14 +628,14 @@ export function SwipeDeck({
           aria-label="Нравится"
           title="Нравится (→)"
           onClick={() => commit("right")}
-          className="grid size-16 place-items-center rounded-full bg-surface text-heart shadow-md transition hover:scale-105 group-data-[intent=right]/stage:scale-110 group-data-[intent=right]/stage:bg-heart group-data-[intent=right]/stage:text-on-danger"
+          className="grid size-16 place-items-center rounded-full bg-surface text-heart shadow-md transition hover:brightness-95 group-data-[intent=right]/stage:scale-110 group-data-[intent=right]/stage:bg-heart group-data-[intent=right]/stage:text-on-danger"
         >
           <IconHeart className="size-7" filled />
         </button>
         {context === "swipe_mode" && top.status === "PUBLISHED" && me?.id !== top.seller.id && (
           <button
             onClick={() => requireAuth(() => router.push(`/buy/${top.id}`))}
-            className="h-11 rounded-full bg-accent px-5 text-sm font-semibold text-accent-ink shadow-sm transition hover:scale-105 hover:bg-accent-hover"
+            className="h-11 rounded-full bg-accent px-5 text-sm font-semibold text-accent-ink shadow-sm transition hover:brightness-95 hover:bg-accent-hover"
           >
             Купить
           </button>

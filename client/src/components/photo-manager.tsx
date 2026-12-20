@@ -177,7 +177,7 @@ export function PhotoManager({
               if (dragKey) moveTo(dragKey, p.key);
               setDragKey(null);
             }}
-            className={clsx("pop group relative overflow-hidden rounded-2xl bg-skeleton shadow-[var(--shadow-paper)] transition-transform duration-200 hover:-translate-y-1", big ? "h-[200px] w-40" : "h-[150px] w-[120px]", p.status === "error" && "ring-2 ring-danger", dragKey === p.key && "opacity-50", ai && i === 0 && p.status !== "error" && "ai-reading")}
+            className={clsx("pop group relative overflow-hidden rounded-2xl bg-skeleton shadow-[var(--shadow-paper)] transition duration-200 hover:brightness-95", big ? "h-[200px] w-40" : "h-[150px] w-[120px]", p.status === "error" && "ring-2 ring-danger", dragKey === p.key && "opacity-50", ai && i === 0 && p.status !== "error" && "ai-reading")}
           >
             {ai && i === 0 && (
               <span className="sr-only" role="status">

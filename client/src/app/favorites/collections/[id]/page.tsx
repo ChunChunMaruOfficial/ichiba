@@ -105,7 +105,7 @@ function Collection({ id }: { id: string }) {
                     await mutate((d) => d && { ...d, items: d.items.filter((x) => x.id !== i.id) }, { revalidate: false });
                     await api(`/collections/${encodeURIComponent(id)}/items/${i.id}`, { method: "DELETE" }).catch(() => mutate());
                   }}
-                  className="absolute left-2.5 top-2.5 grid size-9 place-items-center on-photo rounded-full text-ink hover:scale-105"
+                  className="absolute left-2.5 top-2.5 grid size-9 place-items-center on-photo rounded-full text-ink hover:brightness-95"
                 >
                   <IconX className="size-4" />
                 </button>

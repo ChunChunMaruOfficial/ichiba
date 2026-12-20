@@ -97,3 +97,54 @@ test("focusing a lower field scrolls the sheet itself and keeps the lock until t
   view.unmount();
   expect(root.hasAttribute("data-scroll-locked")).toBe(false);
 });
+
+test.each(["overlay", "pan", "resize"])("sheet keeps its layout when keys %s", (mode) => {
+  vi.useFakeTimers();
+  const vv = Object.assign(new EventTarget(), { height: 800, offsetTop: 0, scale: 1 });
+  const keyboard = Object.assign(new EventTarget(), { overlaysContent: false, boundingRect: { top: 800, height: 0 } });
+  vi.stubGlobal("visualViewport", vv);
+  vi.stubGlobal("innerHeight", 800);
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  vi.stubGlobal("navigator", { virtualKeyboard: mode === "overlay" ? keyboard : undefined });
+  function Sheet() {
+    useKeyboardInsets();
+    return <div data-sheet-viewport><div data-sheet-scroll data-testid="body"><input /></div></div>;
+  }
+  render(<Sheet />);
+  const field = screen.getByRole("textbox");
+  const body = screen.getByTestId("body");
+  vi.spyOn(body, "getBoundingClientRect").mockImplementation(() =>
+    ({ top: 140 + vv.offsetTop, bottom: 720 + vv.offsetTop, height: 580 }) as DOMRect);
+  vi.spyOn(field, "getBoundingClientRect").mockImplementation(() =>
+    ({ top: 560 + vv.offsetTop, bottom: 610 + vv.offsetTop, height: 50 }) as DOMRect);
+  act(() => {
+    field.focus();
+    if (mode === "overlay") {
+      expect(keyboard.overlaysContent).toBe(true);
+      keyboard.boundingRect = { top: 450, height: 350 };
+      keyboard.dispatchEvent(new Event("geometrychange"));
+    } else {
+      if (mode === "resize") vi.stubGlobal("innerHeight", 450);
+      vv.height = 450;
+      vv.offsetTop = mode === "pan" ? 120 : 0;
+      vv.dispatchEvent(new Event("resize"));
+    }
+    vi.advanceTimersByTime(60);
+  });
+  expect(document.documentElement.style.getPropertyValue("--sheet-layout-height")).toBe("800px");
+  expect(body.style.getPropertyValue("--sheet-scroll-height")).toBe("580px");
+  expect(body.style.getPropertyValue("--sheet-overlap")).toBe("270px");
+  expect(body.scrollTop).toBe(172);
+  act(() => {
+    field.blur();
+    keyboard.boundingRect = { top: 800, height: 0 };
+    vi.stubGlobal("innerHeight", 800);
+    vv.height = 800;
+    vv.offsetTop = 0;
+    vv.dispatchEvent(new Event("resize"));
+    vi.advanceTimersByTime(60);
+  });
+  expect(keyboard.overlaysContent).toBe(false);
+  expect(body.hasAttribute("data-keyboard-scroll")).toBe(false);
+  expect(document.documentElement.style.getPropertyValue("--sheet-layout-height")).toBe("");
+});

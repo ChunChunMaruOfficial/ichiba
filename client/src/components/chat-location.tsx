@@ -113,7 +113,7 @@ function ViewerBody({ location }: { location: ChatLocation }) {
     L.marker([location.lat, location.lng], { icon: pinIcon(L), keyboard: false }).addTo(map);
   });
   const links = mapLinks(location.lat, location.lng);
-  const app = "grid size-12 shrink-0 place-items-center rounded-2xl bg-surface shadow-[inset_0_0_0_1px_var(--line-strong)] transition-transform hover:-translate-y-0.5 hover:shadow-[inset_0_0_0_1px_var(--line-control)]";
+  const app = "grid size-12 shrink-0 place-items-center rounded-2xl bg-surface shadow-[inset_0_0_0_1px_var(--line-strong)] transition hover:brightness-95 hover:shadow-[inset_0_0_0_1px_var(--line-control)]";
   return (
     <>
       <div className="relative -mx-6 h-[min(60vh,440px)] overflow-hidden md:mx-0 md:rounded-2xl">

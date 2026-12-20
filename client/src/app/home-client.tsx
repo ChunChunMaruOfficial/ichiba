@@ -15,7 +15,7 @@ import { DEFAULT_SORT, FeedToolbar, MySizeChip, useSearching } from "@/component
 import { ButtonLink, EmptyState, ErrorState } from "@/components/ui";
 import { useInfiniteCards, useSentinel } from "@/lib/hooks";
 import { HOME_REFRESH } from "@/lib/glide";
-import { FIRST_SCREEN, homeChip, homeFeedKey } from "@/lib/home-feed";
+import { FIRST_SCREEN, homeChip, homeFeedKey, previewBrands } from "@/lib/home-feed";
 import type { Card, Cover, SellerSummary } from "@/lib/types";
 
 interface HomeData {
@@ -68,7 +68,7 @@ function HomeFeed() {
   }, [reloadHome, setSize]);
 
   const isDefaultChip = !CHIPS.some(([key]) => key === params.get("chip"));
-  const smallCatalog = (home.data?.totalVisible ?? 0) < 8;
+  const smallCatalog = (previewBrands ? feed.items.length : home.data?.totalVisible ?? 0) < 8;
   const [first, rest] = [feed.items.slice(0, FIRST_SCREEN), feed.items.slice(FIRST_SCREEN)];
 
   // «Свайп» mode (decision D2): one item at a time, right = ♡, left = не моё.
@@ -101,7 +101,7 @@ function HomeFeed() {
       <FeedToolbar swipeMode={swipeMode}>
         <DragRow viewportClassName="-my-2 -ml-4 min-w-0 flex-1 md:-ml-6" className="items-center gap-3 px-4 py-2 md:px-6">
           {!noSwipe && (
-          <div role="radiogroup" aria-label="Режим просмотра" className="flex shrink-0 rounded-full bg-surface p-0.5 text-sm shadow-[inset_0_0_0_1px_var(--line-strong)]">
+          <div role="radiogroup" aria-label="Режим просмотра" className="mode-track flex shrink-0 rounded-full bg-surface p-0.5 text-sm shadow-[inset_0_0_0_1px_var(--line-strong)]">
             {(
               [
                 ["feed", "Лента"],
@@ -113,7 +113,7 @@ function HomeFeed() {
                 role="radio"
                 aria-checked={(m === "swipe") === swipeMode}
                 onClick={() => setMode(m)}
-                className={`h-8 rounded-full px-3.5 font-medium transition-colors ${(m === "swipe") === swipeMode ? "bg-ink text-accent-ink" : "text-ink-2 hover:text-ink"}`}
+                className={`h-8 rounded-full px-3.5 font-medium transition-colors ${(m === "swipe") === swipeMode ? "text-accent-ink" : "text-ink-2 hover:text-ink"}`}
               >
                 {label}
               </button>

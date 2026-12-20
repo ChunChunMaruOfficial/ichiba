@@ -69,7 +69,7 @@ export function ViewSwitch({ view, onChange }: { view: WardrobeView; onChange: (
           aria-label={label}
           title={label}
           onClick={() => onChange(v)}
-          className={clsx("grid size-9 place-items-center rounded-full transition-colors", view === v ? "bg-ink text-accent-ink" : "text-ink-2 hover:text-ink")}
+          className={clsx("grid size-9 place-items-center rounded-full transition-colors", view === v ? "ink-choice is-on text-accent-ink" : "ink-choice text-ink-2 hover:text-ink")}
         >
           <svg viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             {path}

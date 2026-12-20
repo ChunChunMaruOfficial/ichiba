@@ -63,7 +63,7 @@ function ResaleFeed() {
   }, [swipeMode]);
 
   const modeSwitch = !noSwipe && !searching && (
-    <div role="radiogroup" aria-label="Режим просмотра" className="flex shrink-0 rounded-full bg-surface p-0.5 text-sm shadow-[inset_0_0_0_1px_var(--line-strong)]">
+    <div role="radiogroup" aria-label="Режим просмотра" className="mode-track flex shrink-0 rounded-full bg-surface p-0.5 text-sm shadow-[inset_0_0_0_1px_var(--line-strong)]">
       {(
         [
           ["feed", "Лента"],
@@ -75,7 +75,7 @@ function ResaleFeed() {
           role="radio"
           aria-checked={(m === "swipe") === swipeMode}
           onClick={() => setMode(m)}
-          className={`h-8 rounded-full px-3.5 font-medium transition-colors ${(m === "swipe") === swipeMode ? "bg-ink text-accent-ink" : "text-ink-2 hover:text-ink"}`}
+          className={`h-8 rounded-full px-3.5 font-medium transition-colors ${(m === "swipe") === swipeMode ? "text-accent-ink" : "text-ink-2 hover:text-ink"}`}
         >
           {label}
         </button>
