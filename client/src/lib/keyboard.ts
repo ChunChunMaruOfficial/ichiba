@@ -33,23 +33,41 @@ export function useKeyboardInsets() {
     const typing = () => root.toggleAttribute("data-typing", coarse.matches && isTextField(document.activeElement));
 
     let open = false;
+    let lastField: Element | null = null;
+    let lastH = 0;
+    /** Brings the field being typed in back into the part of its scroll area above the keys. */
+    const reveal = () => {
+      const el = document.activeElement as HTMLElement | null;
+      if (!el) return;
+      requestAnimationFrame(() => {
+        if (root.hasAttribute("data-keyboard")) el.scrollIntoView({ block: "nearest" });
+      });
+    };
     const measure = () => {
       if (!vv) return;
       // Pinch-zoomed in, the visual viewport is small for another reason: leave the page as it is.
       const kb = vv.scale > 1.01 ? 0 : Math.round(window.innerHeight - vv.height - vv.offsetTop);
       const now = kb > 80 && isTextField(document.activeElement);
+      const h = Math.round(vv.height);
       if (now) {
         root.style.setProperty("--kb", `${kb}px`);
-        root.style.setProperty("--vvh", `${Math.round(vv.height)}px`);
+        root.style.setProperty("--vvh", `${h}px`);
         root.style.setProperty("--vv-top", `${Math.round(vv.offsetTop)}px`);
       } else if (open) {
         for (const v of ["--kb", "--vvh", "--vv-top"]) root.style.removeProperty(v);
       }
       root.toggleAttribute("data-keyboard", now);
-      // The field being typed in stays in sight once the sheet around it has shrunk.
-      if (now && !open) {
-        const el = document.activeElement as HTMLElement;
-        requestAnimationFrame(() => el.scrollIntoView({ block: "nearest" }));
+      // The field stays in sight: on open, when focus moves to another field, and on every step of the keyboard's
+      // own slide-in (the sheet above it is resized along the way).
+      if (now) {
+        if (!open || document.activeElement !== lastField || h !== lastH) {
+          lastField = document.activeElement;
+          lastH = h;
+          reveal();
+        }
+      } else {
+        lastField = null;
+        lastH = 0;
       }
       open = now;
     };

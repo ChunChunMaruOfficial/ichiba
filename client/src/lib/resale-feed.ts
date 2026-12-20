@@ -6,13 +6,11 @@ export const RESALE_CHIPS = [
   ["for_you", "Для вас"],
   ["new", "Новое"],
   ["popular", "Популярное"],
-  ["auctions", "Аукционы"],
   ["under_50", "До 50 BYN"],
 ] as const;
 
-/** The two chips sitting right of «Мой размер» in the control row (resale-client.tsx); not part of the left scroller. */
+/** The chip sitting right of «Мой размер» in the control row (resale-client.tsx); not part of the left scroller. */
 export const RESALE_SIDE_CHIPS = [
-  ["auctions", "Аукционы"],
   ["under_50", "До 50 BYN"],
 ] as const;
 

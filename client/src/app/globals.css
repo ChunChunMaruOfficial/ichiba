@@ -531,6 +531,21 @@ html[data-keyboard] [data-sheet-layer] {
   bottom: auto;
   height: var(--vvh);
 }
+/* With the keys open a sheet takes all the space above them instead of shrinking to its usual 90%: no dead strip, the
+   scroll area keeps room and the header and footer stay pinned. iOS: data-keyboard pins the layer to the visual
+   viewport; Android (resizes-content) shrinks the layout viewport itself, so data-typing is enough there. */
+html[data-keyboard] [data-sheet-layer] > [role="dialog"],
+html[data-typing] [data-sheet-layer] > [role="dialog"] {
+  max-height: 100%;
+}
+html[data-keyboard] [data-sheet-layer] [data-sheet-fill],
+html[data-typing] [data-sheet-layer] [data-sheet-fill] {
+  height: 100%;
+}
+html[data-keyboard] [data-sheet-layer] [data-sheet-footer],
+html[data-typing] [data-sheet-layer] [data-sheet-footer] {
+  padding-bottom: 0.75rem;
+}
 @media (max-width: 1023px) {
   html[data-keyboard] [data-chrome="thread-layout"] {
     height: var(--vvh);

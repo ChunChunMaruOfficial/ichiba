@@ -19,7 +19,7 @@ import type { Card, Cover, SellerSummary } from "@/lib/types";
 type Wardrobe = SellerSummary & { collage: (Cover | null)[] };
 
 // «Новое» and «Популярное» are orders, not filters: the sort menu beside «Фильтры» now does that job. The chips
-// themselves live in the control row: «Аукционы» и «До 50 BYN» right of «Мой размер» (RESALE_SIDE_CHIPS).
+// themselves live in the control row: «До 50 BYN» right of «Мой размер» (RESALE_SIDE_CHIPS).
 const PAGE = RESALE_PAGE;
 
 /**

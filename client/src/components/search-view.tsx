@@ -309,7 +309,7 @@ function FilterDrawerPanel({ open, onClose, initial, onApply, q, meta, scope, cl
   return (
     <div data-closing={closing || undefined} data-sheet-layer className="fade-in fixed inset-0 z-[60] flex items-end md:items-stretch md:justify-end" onMouseDown={onClose}>
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-black/40 transition-opacity duration-300 ease-out" style={{ opacity: "calc(1 - var(--veil, 0) * 0.6)" }} />
-      <div ref={sheetPanel} role="dialog" aria-modal="true" aria-label="Фильтры" onMouseDown={(e) => e.stopPropagation()} className="sheet-up relative flex h-[90%] w-full flex-col rounded-t-3xl bg-surface md:h-full md:w-[420px] md:rounded-none">
+      <div ref={sheetPanel} role="dialog" aria-modal="true" aria-label="Фильтры" data-sheet-fill onMouseDown={(e) => e.stopPropagation()} className="sheet-up relative flex h-[90%] w-full flex-col rounded-t-3xl bg-surface md:h-full md:w-[420px] md:rounded-none">
         <div {...sheetGrab} className="touch-none border-b border-line px-5 pb-4 pt-3 md:touch-auto md:pt-4">
           <SheetHandle />
           <div className="flex items-center justify-between">
@@ -322,7 +322,7 @@ function FilterDrawerPanel({ open, onClose, initial, onApply, q, meta, scope, cl
         <div className="flex-1 overflow-y-auto overscroll-contain px-5">
           <FilterPanel value={draft} onChange={setDraft} meta={meta} photo={!!scope} />
         </div>
-        <div className="flex gap-3 border-t border-line px-5 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+        <div data-sheet-footer className="flex gap-3 border-t border-line px-5 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
           <Button variant="secondary" onClick={() => setDraft(cleared(draft))}>
             Сбросить
           </Button>
