@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { usePageScrollLock } from "@/lib/scroll-lock";
 import { Button, Spinner, useModalFocus } from "./ui";
 
 /**
@@ -173,6 +174,7 @@ export function PhotoEditor({ src, open, onClose, onSave, aspect = null }: { src
 
   const root = useRef<HTMLDivElement>(null);
   // The page underneath is inert and Tab stays in the editor.
+  usePageScrollLock(open);
   useModalFocus(open, root);
 
   // Esc cancels; the page underneath doesn't scroll.
@@ -180,12 +182,7 @@ export function PhotoEditor({ src, open, onClose, onSave, aspect = null }: { src
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = overflow;
-    };
+    return () => document.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
   // Live preview at screen size, painted straight into the one on-screen canvas: no new canvas per pointer move,

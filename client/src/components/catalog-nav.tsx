@@ -8,6 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { createPortal } from "react-dom";
 import { searchHref, useMarketZone, type Zone } from "@/lib/market";
 import { usePresence } from "@/lib/presence";
+import { usePageScrollLock } from "@/lib/scroll-lock";
 import type { Gender, Meta } from "@/lib/types";
 import { useBrandSuggestions } from "./brand-picker";
 import { useMeta } from "./session";
@@ -267,14 +268,7 @@ export function CatalogButton({ anchor }: { anchor: React.RefObject<HTMLElement 
   const pop = usePresence(open);
   useDismiss(open, close, anchor);
   // While the panel is open the page beneath holds still: the wheel belongs to the menu's columns, not to the feed.
-  useEffect(() => {
-    if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, [open]);
+  usePageScrollLock(pop.mounted && !!meta);
   if (!meta) return <span className="hidden h-11 w-28 md:block" />;
   return (
     <>
@@ -338,18 +332,14 @@ export function MobileCatalog() {
     setOpen(false);
   }
   const panel = useRef<HTMLDivElement>(null);
+  usePageScrollLock(pop.mounted && !!meta && !hiddenOn(pathname));
   // The page behind the drawer is inert and Tab stays inside it.
   useModalFocus(open, panel);
   useEffect(() => {
     if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     document.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = prev;
-      document.removeEventListener("keydown", onKey);
-    };
+    return () => document.removeEventListener("keydown", onKey);
   }, [open]);
   if (!meta || hiddenOn(pathname)) return null;
   const close = () => setOpen(false);

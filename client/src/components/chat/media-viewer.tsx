@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconChevronLeft, IconChevronRight, IconX, useModalFocus } from "@/components/ui";
 import type { ChatMedia } from "@/lib/types";
+import { usePageScrollLock } from "@/lib/scroll-lock";
 import { IconDownload } from "./icons";
 
 /** Full-screen photos and videos of one message: arrows / swipe to flip, Esc or swipe down to close. */
@@ -12,6 +13,7 @@ export function MediaViewer({ media, start, title, onClose }: { media: ChatMedia
   const touch = useRef<{ x: number; y: number } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   // Mounted only while shown: the chat behind is inert and Tab stays on the viewer's buttons.
+  usePageScrollLock(true);
   useModalFocus(true, root);
   const item = media[at];
   const go = (d: number) => setAt((i) => Math.min(media.length - 1, Math.max(0, i + d)));
@@ -23,11 +25,7 @@ export function MediaViewer({ media, start, title, onClose }: { media: ChatMedia
       if (e.key === "ArrowRight") go(1);
     };
     document.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = "";
-    };
+    return () => document.removeEventListener("keydown", onKey);
   }, [onClose]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!item) return null;

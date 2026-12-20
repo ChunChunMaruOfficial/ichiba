@@ -43,9 +43,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   themeColor: "#f4efe6",
   viewportFit: "cover",
-  // The on-screen keyboard shrinks the layout viewport (Chrome on Android), so bottom sheets, the chat composer and
-  // fixed bars stay above it instead of under it.
-  interactiveWidget: "resizes-content",
+  // Keep the document's geometry while the keyboard covers it. lib/keyboard.ts fits sheets and chat to the visible area.
+  interactiveWidget: "resizes-visual",
 };
 
 /**

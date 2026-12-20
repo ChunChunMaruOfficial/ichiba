@@ -82,8 +82,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {/* data-modal-keep: an open modal makes the rest of the page inert, but an undo toast must stay clickable. */}
       <div
         data-modal-keep
+        data-chrome="toast"
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 top-[calc(var(--header-offset,0px)+0.5rem)] z-[70] flex flex-col items-center gap-1.5 px-4 transition-[top] duration-300"
+        className="pointer-events-none fixed inset-x-0 top-[calc(var(--header-h,57px)+0.5rem)] z-[70] flex flex-col items-center gap-1.5 px-4"
       >
         {[...leaving, ...toasts].map((t) => (
           <ToastView key={t.id} toast={t} leaving={leaving.some((x) => x.id === t.id)} onDismiss={() => dismiss(t.id)} />

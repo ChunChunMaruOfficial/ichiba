@@ -7,6 +7,7 @@ import { cloneElement, forwardRef, isValidElement, useEffect, useId, useRef } fr
 import { createPortal } from "react-dom";
 import { DEAL_STATUS, LISTING_BADGE } from "@/lib/labels";
 import { usePresence } from "@/lib/presence";
+import { usePageScrollLock } from "@/lib/scroll-lock";
 import type { ListingStatus, RequestStatus } from "@/lib/types";
 
 type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "shu" | "link";
@@ -389,7 +390,7 @@ export function useSheetDrag(onClose: () => void) {
 
   /** Скрим дышит прогрессом жеста: 0 — как открыто, 1 — как при закрытии. */
   const veil = (k: number) => {
-    const ov = panel.current?.parentElement;
+    const ov = panel.current?.closest<HTMLElement>("[data-sheet-layer]") ?? panel.current?.parentElement;
     if (ov) ov.style.setProperty("--veil", Math.min(1, Math.max(0, k)).toFixed(3));
   };
 
@@ -596,6 +597,8 @@ export function Modal({
     onCloseRef.current = onClose;
   });
   const { panel, grab } = useSheetDrag(() => onCloseRef.current());
+  const { mounted, closing } = usePresence(open);
+  usePageScrollLock(mounted);
   useModalFocus(open, panel);
   useEffect(() => {
     if (!open) return;
@@ -606,44 +609,42 @@ export function Modal({
       onCloseRef.current();
     };
     document.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = "";
-    };
+    return () => document.removeEventListener("keydown", onKey);
     // panel is a stable ref object from useSheetDrag.
   }, [open, panel]);
 
-  const { mounted, closing } = usePresence(open);
   if (!mounted) return null;
   // Rendered at the end of <body>: a modal opened from inside a positioned panel (the chat, a deal card) must not be
   // painted under that panel's own layers.
   return createPortal(
-    <div data-closing={closing || undefined} data-sheet-layer className="fade-in fixed inset-0 z-[60] flex items-end justify-center md:items-center md:p-6" onMouseDown={onClose}>
+    <div data-closing={closing || undefined} data-sheet-layer className="fade-in fixed inset-0 z-[60]" onMouseDown={onClose}>
       {/* Скрим отдельным слоем: useSheetDrag дышит им через --veil, пока палец тащит панель. */}
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-[var(--scrim)] transition-opacity duration-300 ease-out" style={{ opacity: "calc(1 - var(--veil, 0) * 0.6)" }} />
-      <div
-        ref={panel}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={title ? titleId : undefined}
-        onMouseDown={(e) => e.stopPropagation()}
-        className={clsx(
-          "sheet-up relative isolate max-h-[90%] w-full overflow-y-auto overscroll-contain rounded-t-[28px] bg-surface p-6 pt-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-[var(--shadow-float)] md:rounded-[28px] md:pb-6 md:pt-6",
-          width,
-        )}
-      >
-        <div {...grab} className="-mx-6 touch-none px-6 pb-4 md:touch-auto">
-          <SheetHandle />
-          <div className="relative flex items-center justify-between gap-3">
-            {onBack && <button type="button" aria-label={backLabel} onClick={onBack} className="-m-2 grid size-12 shrink-0 place-items-center rounded-full text-2xl hover:bg-ink/5">←</button>}
-            {title ? <h2 id={titleId} className="flex-1 text-[22px] font-bold leading-tight">{title}</h2> : <span />}
-            <button type="button" data-modal-close aria-label="Закрыть" onClick={onClose} className={clsx("-m-2 shrink-0 rounded-full text-ink-2 hover:bg-ink/5", mobileClose ? "grid size-12 place-items-center" : "hidden p-2 md:block")}>
-              <IconX />
-            </button>
+      <div data-sheet-viewport className="flex items-end justify-center md:items-center md:p-6">
+        <div
+          ref={panel}
+          data-sheet-scroll
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={title ? titleId : undefined}
+          onMouseDown={(e) => e.stopPropagation()}
+          className={clsx(
+            "sheet-up relative isolate max-h-[90%] w-full overflow-y-auto overscroll-contain rounded-t-[28px] bg-surface p-6 pt-3 pb-[calc(1.5rem+var(--sheet-safe-bottom))] shadow-[var(--shadow-float)] md:rounded-[28px] md:pb-6 md:pt-6",
+            width,
+          )}
+        >
+          <div {...grab} className="-mx-6 touch-none px-6 pb-4 md:touch-auto">
+            <SheetHandle />
+            <div className="relative flex items-center justify-between gap-3">
+              {onBack && <button type="button" aria-label={backLabel} onClick={onBack} className="-m-2 grid size-12 shrink-0 place-items-center rounded-full text-2xl hover:bg-ink/5">←</button>}
+              {title ? <h2 id={titleId} className="flex-1 text-[22px] font-bold leading-tight">{title}</h2> : <span />}
+              <button type="button" data-modal-close aria-label="Закрыть" onClick={onClose} className={clsx("-m-2 shrink-0 rounded-full text-ink-2 hover:bg-ink/5", mobileClose ? "grid size-12 place-items-center" : "hidden p-2 md:block")}>
+                <IconX />
+              </button>
+            </div>
           </div>
+          {children}
         </div>
-        {children}
       </div>
     </div>,
     document.body,

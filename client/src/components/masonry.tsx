@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { usePrefs } from "@/lib/prefs";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useHydrated } from "@/lib/countdown";
 import type { Card } from "@/lib/types";
 import { ItemCard } from "./item-card";
@@ -16,13 +16,15 @@ function useColumns(breakpoints: [number, number][]) {
   // Measured before the first paint: otherwise a list shown again (back, a tab switch) is painted in the default
   // columns first and then rearranged under the reader's eyes.
   useLayoutEffect(() => {
-    const w = ref.current?.getBoundingClientRect().width;
-    if (w) setCols(columnsFor(breakpoints, w));
-  }, [breakpoints]);
-  useEffect(() => {
-    if (!ref.current) return;
-    const ro = new ResizeObserver(([e]) => setCols(columnsFor(breakpoints, e.contentRect.width)));
-    ro.observe(ref.current);
+    const element = ref.current;
+    if (!element) return;
+    const measure = (width: number) => {
+      // A temporarily hidden grid has no measurable width. Keep its last layout until it becomes visible again.
+      if (width > 0) setCols(columnsFor(breakpoints, width));
+    };
+    measure(element.getBoundingClientRect().width);
+    const ro = new ResizeObserver(([e]) => measure(e.contentRect.width));
+    ro.observe(element);
     return () => ro.disconnect();
   }, [breakpoints]);
   return { ref, cols };
@@ -34,8 +36,7 @@ const DEFAULT_BREAKPOINTS: [number, number][] = [[0, 2], [700, 3], [1000, 4], [1
  * measures it, and rendering 2 columns that then become 4 shifted the whole page (CLS). Literal strings so Tailwind
  * generates them; custom breakpoints fall back to their first column count.
  */
-const CSS_COLUMNS = "columns-2 @[700px]:columns-3 @[1000px]:columns-4 @[1400px]:columns-5";
-const cssColumns = (breakpoints: [number, number][]) => (breakpoints === DEFAULT_BREAKPOINTS ? CSS_COLUMNS : undefined);
+const CSS_COLUMNS = "@[700px]:block @[700px]:columns-3 @[1000px]:columns-4 @[1400px]:columns-5";
 
 /** Items dealt to the columns: each goes to the currently shortest one (photos keep their proportions). */
 function dealColumns(items: Card[], cols: number, extra: number, pending: number) {
@@ -55,16 +56,11 @@ function dealColumns(items: Card[], cols: number, extra: number, pending: number
  * Masonry that keeps reading order: each item goes to the currently shortest column
  * (photos keep their original proportions — frame 07 "порядок результатов важен").
  *
- * One CSS multi-column box whose children are the cards, column after column, with a forced column break before the
- * first card of each column (globals.css, .masonry-break). Every card stays a child of the same box under its own key
- * whatever the column count, so a new count, a resize or hydration only moves cards: none is mounted again, and a
- * photo already on screen is never replaced by a fresh copy. (Before, the server's CSS columns were swapped for
- * per-column wrappers after hydration: every card and photo was created anew, and the largest paint waited for the
- * page's JavaScript.)
- *
- * The server can't measure the list, so its HTML deals the cards for the first breakpoint (two columns on the default
- * grid, a phone's) with breaks that hold only while the list is that narrow (.masonry-break-narrow); wider lists
- * balance the same order into their container-query column count until the measured layout takes over.
+ * Each measured column is a separate flex stack. CSS multi-column layout can fragment and rebalance its contents
+ * independently of the calculated column boundaries, particularly when cards change after hydration.
+ * The server doesn't know the container width, so on wider screens only, its two stacks become display: contents
+ * and the browser balances the cards into responsive columns until the measured layout is ready.
+ * Cards stay mounted on data refresh and pagination as long as they stay in their original stack.
  */
 export function Masonry({
   items,
@@ -97,7 +93,7 @@ export function Masonry({
   // Text block under grid cards adds roughly the height of 0.45 of a square photo.
   const extra = detailed ? 0.45 : 0.08;
   // Server HTML and hydration: the first breakpoint's count, laid out by container queries; then the measured one.
-  const responsive = !hydrated && !!cssColumns(breakpoints);
+  const responsive = !hydrated && breakpoints === DEFAULT_BREAKPOINTS;
   const count = hydrated ? cols : breakpoints[0][1];
   const placeholders = pending === "row" ? count : pending;
   const columns = useMemo(() => dealColumns(items, count, extra, placeholders), [items, count, extra, placeholders]);
@@ -113,22 +109,26 @@ export function Masonry({
   return (
     <div ref={ref} className="@container">
       {placeholders > 0 && <span role="status" className="sr-only">Загружаем вещи…</span>}
-      <div aria-busy={placeholders > 0} className={responsive ? CSS_COLUMNS : undefined} style={{ columnGap: gap, columnCount: responsive ? undefined : count }}>
-        {/* One flat list: keys only hold inside their own array, so a card moving to another column's array would be
-            created anew (photo downloaded and painted again) when the column count changes after hydration. */}
-        {columns.flatMap((column, c) =>
-          column.map((item, j) => (
-            <div
-              key={typeof item === "number" ? `placeholder-${item}` : item.id}
-              className={clsx("break-inside-avoid", c > 0 && j === 0 && (responsive ? "masonry-break-narrow" : "masonry-break"))}
-              style={{ marginBottom: rowGap }}
-            >
-              {typeof item === "number" ? (
-                <CardSkeleton index={item} column={c} detailed={detailed} />
-              ) : card(item, eager && j < 2)}
-            </div>
-          )),
-        )}
+      <div
+        aria-busy={placeholders > 0}
+        className={clsx("grid items-start", responsive && CSS_COLUMNS)}
+        style={{ columnGap: gap, gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
+      >
+        {columns.map((column, c) => (
+          <div key={c} className={clsx("flex min-w-0 flex-col", responsive && "@[700px]:contents")}>
+            {column.map((item, j) => (
+              <div
+                key={typeof item === "number" ? `placeholder-${item}` : item.id}
+                className="break-inside-avoid"
+                style={{ marginBottom: rowGap }}
+              >
+                {typeof item === "number" ? (
+                  <CardSkeleton index={item} column={c} detailed={detailed} />
+                ) : card(item, eager && j < 2)}
+              </div>
+            ))}
+          </div>
+        ))}
       </div>
     </div>
   );

@@ -55,9 +55,9 @@ export default function ItemLoading() {
               {photo && <ArrivingBackdrop src={photo.src} />}
               {photo && <div className="absolute inset-0" {...fly} />}
             </div>
-            <div className="mx-auto mt-3 flex gap-2" style={{ width: desktopFrame(photo ? [photo] : []).width }}>
+            <div className="mx-auto mt-3 flex flex-nowrap items-start gap-2 overflow-x-auto" style={{ width: desktopFrame(photo ? [photo] : []).width }}>
               {[0, 1, 2, 3].map((i) => (
-                <Skeleton key={i} className="size-18 rounded-xl" />
+                <Skeleton key={i} className="aspect-square min-w-0 max-w-18 flex-[1_0_3rem] rounded-xl" />
               ))}
             </div>
           </div>

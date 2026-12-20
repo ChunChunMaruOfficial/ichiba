@@ -13,6 +13,7 @@ import { plural } from "@/lib/labels";
 import { usePrefsLive } from "@/lib/prefs";
 import { useListingActions } from "@/lib/listing-actions";
 import { usePresence } from "@/lib/presence";
+import { usePageScrollLock } from "@/lib/scroll-lock";
 import type { Card, Deal, Offer, SellerSummary } from "@/lib/types";
 import { DealCard } from "./deal-actions";
 import { LookEditor, LookHighlights } from "./looks";
@@ -26,7 +27,7 @@ import { FollowButton } from "./sections";
 import { useSession } from "./session";
 import { useToast } from "./toast";
 import { Button, ButtonLink, Chip, EmptyState, ErrorState, IconMore, IconPlus, IconSettings, IconShare, IconX, Modal, SheetHandle, Skeleton, Spinner, useSheetDrag } from "./ui";
-import { Select } from "./select";
+import { SortSelect } from "./select";
 
 export interface WardrobeData {
   seller: SellerSummary;
@@ -48,7 +49,12 @@ const markStuck = (el: HTMLElement | null) => {
   let frame = 0;
   const check = () => {
     cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(() => el.toggleAttribute("data-stuck", el.getBoundingClientRect().top <= parseFloat(getComputedStyle(el).top) + 1));
+    frame = requestAnimationFrame(() => {
+      const css = getComputedStyle(el);
+      // Its own animated transform must not make an in-flow row appear to have reached its sticky boundary.
+      const shift = css.transform === "none" ? 0 : new DOMMatrixReadOnly(css.transform).m42;
+      el.toggleAttribute("data-stuck", el.getBoundingClientRect().top - shift <= parseFloat(css.top) + 1);
+    });
   };
   check();
   window.addEventListener("scroll", check, { passive: true });
@@ -452,7 +458,7 @@ export function WardrobeView({ username, initial }: { username: string; initial?
               </DragRow>
             </div>
             <ViewSwitch view={view} onChange={setView} />
-            <Select variant="pill" aria-label="Сортировка" value={sort} onChange={setSort} options={SORTS.map(([v, l]) => ({ value: v, label: l }))} />
+            <SortSelect value={sort} defaultValue="new" onChange={setSort} options={SORTS.map(([v, l]) => ({ value: v, label: l }))} />
           </div>
 
           {filterOpen && (
@@ -499,16 +505,12 @@ export function WardrobeView({ username, initial }: { username: string; initial?
     Разделы гардероба: телефонная шторка с тянущейся физикой (свайп вниз закрывает со скоростью пальца). */
 function SectionSheet({ open, onClose, value, onChange, counts }: { open: boolean; onClose: () => void; value: string; onChange: (key: string) => void; counts?: WardrobeData["counts"] }) {
   const { panel, grab } = useSheetDrag(onClose);
+  usePageScrollLock(open);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
-    };
+    return () => document.removeEventListener("keydown", onKey);
   }, [open, onClose]);
   if (!open) return null;
   const options = FILTERS.filter(([key]) => key === "all" || key === value || (counts?.[key] ?? 0) > 0);
