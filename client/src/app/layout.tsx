@@ -8,7 +8,6 @@ import { WipNote } from "@/components/wip-note";
 import { Footer } from "@/components/footer";
 import { BottomNav, Header, Main } from "@/components/header";
 import { PhotoFlight } from "@/components/photo-flight";
-import { EdgeBack } from "@/components/edge-back";
 import { Providers } from "@/components/providers";
 import { THEME_SCRIPT } from "@/lib/theme";
 import { SITE_DESCRIPTION, HOME_OG_DESCRIPTION, HOME_OG_TITLE, HOME_TITLE } from "@/lib/site-copy";
@@ -124,7 +123,6 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <WipNote />
           <Analytics />
           <PhotoFlight />
-          <EdgeBack />
         </Providers>
       </body>
     </html>
