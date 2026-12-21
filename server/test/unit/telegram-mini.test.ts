@@ -71,3 +71,36 @@ test('journal retries a failed batch and delivers all events sharing a timestamp
   // Порядок сохраняется: склеиваем строки всех сообщений и сверяем с исходным порядком вещей.
   assert.deepEqual(sent.flatMap((text) => [...text.matchAll(/«(item-\d+)»/g)].map((m) => m[1])), rows.map((r) => r.entityTitle));
 });
+
+test('Pocket journal respects hourly window, muted events and silent mode', async t => {
+  const old = [process.env.ADMIN_TELEGRAM_CHAT_ID,process.env.TELEGRAM_ADMIN_IDS];
+  t.after(()=>['ADMIN_TELEGRAM_CHAT_ID','TELEGRAM_ADMIN_IDS'].forEach((k,i)=>{
+    if (old[i] === undefined) delete process.env[k]; else process.env[k]=old[i];
+  }));
+  process.env.ADMIN_TELEGRAM_CHAT_ID=process.env.TELEGRAM_ADMIN_IDS='42';
+  const log = {mode:'hourly',digestAt:new Date().toISOString(),muted:['listing_created'],off:['sales']};
+  let cleared=0;
+  const sent:string[]=[];
+  const db={
+    user:{findMany:async()=>[{id:'admin',tgChatId:'42',sessionVersion:1,tgSessionVersion:1,tgAdmin:{log}}]},
+    activitySettings:{findUnique:async()=>null},
+    sellerActivity:{
+      groupBy:async()=>[{action:'listing_created',_count:9},{action:'price_changed',_count:4},{action:'deal_completed',_count:7}],
+      updateMany:async()=>{cleared++},
+    },
+    $executeRaw:async()=>1,
+  };
+  const bot={enabled:true,call:async(_:string,p:{text:string})=>{sent.push(p.text)}};
+  const tick=()=>new AdminLogNotifier(db as never,{client:null} as never,bot as never).tick();
+  await tick();
+  assert.equal(cleared,0);
+  log.digestAt=new Date(Date.now()-3700000).toISOString();
+  await tick();
+  assert.equal(sent.length,1);
+  assert.match(sent[0],/Цены и скидки · 4/);
+  assert.doesNotMatch(sent[0],/Вещи|Продажи/);
+  log.mode='off';
+  await tick();
+  assert.equal(cleared,2);
+  assert.equal(sent.length,1);
+});

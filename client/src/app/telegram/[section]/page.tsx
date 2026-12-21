@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useParams, notFound } from "next/navigation";
 import useSWR from "swr";
 import { RequireAuth } from "@/components/require-auth";
@@ -16,13 +16,22 @@ const empty = {
   chats: "Все входящие переписки прочитаны.",
   offers: "Предложений, которые ждут вашего ответа, пока нет.",
   requests: "Новых заявок на покупку пока нет.",
-  likes: "За последние семь дней сохранений пока нет.",
+  likes: "За последние 28 дней сохранений пока нет.",
 };
 
 function Entries({ section, userId }: { section: Section; userId: string }) {
   const [page, setPage] = useState(1);
   const url = `/users/me/seller-dashboard?section=${section}&page=${page}`;
   const { data, error, mutate } = useSWR<Page<Row> | Page<Offer>>(url + "&account=" + encodeURIComponent(userId));
+  useEffect(() => {
+    if (section !== "likes" || !data?.items.length || error) return;
+    const latest = Number(new URLSearchParams(location.search).get("latest"));
+    if (!Number.isSafeInteger(latest) || latest <= 0 || latest > Date.now()+60000) return;
+    try {
+      const key = "pocket-likes:" + userId;
+      if (latest > Number(localStorage.getItem(key))) localStorage.setItem(key,String(latest));
+    } catch { /* Storage can be disabled in the webview. */ }
+  }, [data,error,section,userId]);
   return <div className={styles.page}>
     <Link href="/telegram">← Мой магазин</Link>
     <h1 className="my-5 font-display text-3xl font-bold">{sections[section]}</h1>

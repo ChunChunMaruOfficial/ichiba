@@ -95,7 +95,7 @@ const TEXT: Record<string, (p: P) => [string, string, string]> = {
   deal_handed_over: (p) => ['📦', 'Вещь передана', `Продавец отметил ${t(p)} как переданную — подтвердите получение`],
   deal_in_transit: (p) => ['🚚', 'В пути', `${t(p)} в пути${p.trackingNumber ? `, трек <code>${s(p.trackingNumber)}</code>` : ''}`],
   deal_completed: (p) => ['🎉', 'Сделка завершена', `Сделка по ${t(p)} завершена${Array.isArray(p.sizes) && p.sizes.length ? ` · продан размер ${s(p.sizes.join(', '))} — уберите его из наличия` : ''}`],
-  telegram_linked: (p) => ['🔐', 'Подключён Telegram', `К аккаунту подключён Telegram${p.tgUsername ? ` @${s(p.tgUsername)}` : ''}: теперь через бота приходят уведомления и можно менять вещи. Не вы? Отключите его в настройках и смените пароль`],
+  telegram_linked: (p) => ['🔐', 'Подключён Telegram', `К аккаунту подключён Telegram${p.tgUsername ? ` @${s(p.tgUsername)}` : ''}: теперь через бота приходят уведомления. Не вы? Отключите его в настройках и смените пароль`],
   brand_approved: (p) => ['🏮', 'Статус бренда подтверждён', `Статус бренда «${s(p.brand)}» подтверждён — печать «Бренд» уже на ваших вещах`],
   brand_rejected: (p) => ['📝', 'Заявка на бренд отклонена', `Заявка на статус бренда «${s(p.brand)}» отклонена${p.note ? `: ${s(p.note)}` : ''}`],
   journal_published: (p) => ['📰', 'Статья опубликована', `Ваша статья «${s(p.title)}» вышла в журнале ichiba`],
@@ -162,7 +162,7 @@ export function openLabel(type: string) {
   if (type === 'auction_won' || type === 'auction_runner_up') return 'Выбрать способ получения';
   if (type.startsWith('review_')) return 'Открыть отзыв';
   if (type === 'listing_schedule_failed') return 'Открыть черновик';
-  return 'Открыть на ichiba';
+  return 'Открыть в приложении';
 }
 
 /** A new chat message, for the other side of the conversation. */

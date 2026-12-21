@@ -1,39 +1,25 @@
+import { logPrefsOf, stateOf } from './admin/access.js';
 import { Injectable, Logger } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
 import { appUrl } from '../mail/templates.js';
 import { photoUrls } from '../media/media.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RedisService } from '../redis/redis.js';
-import { botEnabled, chatGone, type InlineButton, type Keyboard, tg, TelegramError } from './bot-api.js';
-import { signed } from './callbacks.js';
+import { botEnabled, chatGone, type Keyboard, tg, TelegramError } from './bot-api.js';
 import { buyerPayloadFor } from './buyer-info.js';
 import { categoryOf, chatMessage, notificationMessage, notificationPath, openLabel, type TgCategory, tgPrefsOf } from './texts.js';
 
 /** One Telegram ping per conversation in this window: a burst of messages is one nudge, not ten. */
 const CHAT_COOLDOWN_S = 120;
 
-/** A link button, only for an address Telegram accepts (it refuses http://localhost and other non-public URLs). */
+/** Launch through the authenticated Pocket entry point, including on a cold start. */
 export function linkButton(text: string, path: string) {
-  const url = `${appUrl()}${path}`;
-  return url.startsWith('https://') ? [{ text, url }] : [];
+  const url = appUrl() + '/telegram?next=' + encodeURIComponent(path);
+  return url.startsWith('https://') ? [{ text, web_app: { url } }] : [];
 }
 
-/**
- * Buttons under a notification: «Принять / Отклонить» right in Telegram for what waits on the user — a buy request
- * to a seller, an offer or a counter-offer — and a link to the page on the site for everything else. With a chat id
- * the buttons are signed for that chat (callbacks.ts).
- */
-export function notificationKeyboard(type: string, p: Record<string, unknown>, chatId?: string | number): Keyboard {
-  const open = linkButton(openLabel(type), notificationPath(type, p));
-  const id = (k: string) => (typeof p[k] === 'string' && UUID.test(p[k] as string) ? (p[k] as string) : null);
-  const cb = (data: string) => (chatId === undefined ? data : signed(chatId, data));
-  if (type === 'request_new' && id('requestId')) {
-    return [[{ text: '✅ Принять', style: 'success', callback_data: cb(`rq:a:${id('requestId')}`) }, { text: '✖️ Отклонить', style: 'danger', callback_data: cb(`rq:d:${id('requestId')}`) }], ...(open.length ? [open] : [])];
-  }
-  if ((type === 'offer_new' || type === 'offer_countered') && id('offerId')) {
-    const counter = linkButton('↔️ Предложить свою цену', id('listingId') ? `/item/${id('listingId')}` : '/sales');
-    return [[{ text: '✅ Принять', style: 'success', callback_data: cb(`of:a:${id('offerId')}`) }, { text: '✖️ Отклонить', style: 'danger', callback_data: cb(`of:d:${id('offerId')}`) }], ...(counter.length ? [counter] : [])];
-  }
+export function notificationKeyboard(type: string, p: Record<string, unknown>, _chatId?: string | number): Keyboard {
+  const open = linkButton(openLabel(type), type === 'offer_new' ? '/telegram/offers' : notificationPath(type,p));
   return open.length ? [open] : [];
 }
 
@@ -71,6 +57,19 @@ export class TelegramNotifier {
 
   get enabled() {
     return botEnabled();
+  }
+
+  /** Direct moderation alerts follow the same preferences as the corresponding journal entries. */
+  async adminChats(action:'brand_applied'|'complaint_created'|'journal_submitted') {
+    const admins = await this.prisma.user.findMany({
+      where:{role:'ADMIN',tgChatId:{not:null},blockedAt:null,deletedAt:null},
+      select:{tgChatId:true,sessionVersion:true,tgSessionVersion:true,tgAdmin:true},
+    });
+    return [...new Set(admins.filter(a=>{
+      const prefs=logPrefsOf(stateOf(a.tgAdmin));
+      return a.sessionVersion===a.tgSessionVersion && prefs.mode==='instant' &&
+        !prefs.off.includes('account') && !prefs.muted?.includes(action);
+    }).map(a=>a.tgChatId!))];
   }
 
   /** The linked chat of a user who wants this group of messages, or null. */
@@ -113,8 +112,7 @@ export class TelegramNotifier {
     const to = await this.target(userId, 'chat');
     if (!to || !(await this.once(`chat:${userId}:${m.threadId}`, CHAT_COOLDOWN_S))) return;
     const reply = linkButton('Ответить', `/messages/${m.threadId}`);
-    const here: InlineButton = { text: 'Ответить здесь', callback_data: signed(to.chatId, `cr:${m.threadId}`) };
-    await this.send(to.chatId, chatMessage(m.from, m.title, m.preview) + to.footer, [[here], ...(reply.length ? [reply] : [])]);
+    await this.send(to.chatId, chatMessage(m.from, m.title, m.preview) + to.footer, reply.length ? [reply] : []);
   }
 
   /** A message of a group the user may switch off (interest, digest), with the account footer and its own buttons. */
@@ -162,7 +160,8 @@ export class TelegramNotifier {
    * from every account; a photo Telegram can't take falls back to text.
    */
   async send(chatId: string, html: string, keyboard: Keyboard = [], photo: string | null = null) {
-    const markup = keyboard.length ? { reply_markup: { inline_keyboard: keyboard } } : {};
+    const rows = keyboard.filter(row => row.length);
+    const markup = rows.length ? { reply_markup: { inline_keyboard: rows } } : {};
     try {
       // A caption holds 1024 characters, a message 4096.
       if (photo && html.length <= 1000) {

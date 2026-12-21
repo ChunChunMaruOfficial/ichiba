@@ -124,7 +124,7 @@ const COLUMNS: Array<[string, Array<[string, string]>]> = [
 export function Footer() {
   const pathname = usePathname();
   const onClick = useGlideClick();
-  if (focusedFlow(pathname)) return null;
+  if (focusedFlow(pathname) || pathname === '/telegram' || pathname.startsWith('/telegram/')) return null;
   return (
     // On phones the tab bar's room is kept below the cloth, not in it: at the end of the page the footer ends right on the
     // bar. The cloth tucks 1 px under the bar's top edge, so a fractional page height never leaves a hairline of paper.

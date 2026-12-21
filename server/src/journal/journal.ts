@@ -370,8 +370,8 @@ export class JournalService {
   }
 
   /** A Telegram line to every admin with a linked chat: an article waits for someone to read it. */
-  private async tellAdmins(id: string, title: string, rubric: string, topic: string | null) {    const admins = await this.prisma.user.findMany({ where: { role: 'ADMIN', tgChatId: { not: null }, blockedAt: null, deletedAt: null }, select: { tgChatId: true } });
-    const chats = [...new Set(admins.map((a) => a.tgChatId!))];
+  private async tellAdmins(id: string, title: string, rubric: string, topic: string | null) {
+    const chats = await this.telegram.adminChats('journal_submitted');
     if (!chats.length) return;
     const html = [`📝 <b>Статья на проверку</b>`, `«${esc(clip(title, 120))}»`, `Рубрика: ${esc(rubric)}${isRubric(rubric) ? '' : ' (своя)'}${topic ? ` · тема по ИИ: ${esc(topic)}` : ''}`].join('\n');
     const open = linkButton('Открыть', `/admin/journal?id=${id}`);

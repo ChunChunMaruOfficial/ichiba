@@ -35,15 +35,14 @@ test('links match the site', () => {
   assert.equal(notificationPath('offer_new', { listingId: 'L' }), '/sales');
 });
 
-test('buttons: answer a request or an offer in Telegram, open the rest on the site', () => {
+test('notifications only open Pocket, with the correct destination', () => {
   process.env.APP_URL = 'https://ichiba.by';
-  const request = notificationKeyboard('request_new', { requestId: REQ });
-  assert.deepEqual(request[0].map((b) => b.callback_data), [`rq:a:${REQ}`, `rq:d:${REQ}`]);
-  assert.equal(request[1][0].url, `https://ichiba.by/deals/${REQ}`);
-  // Telegram limits callback data to 64 bytes.
-  assert.ok(Buffer.byteLength(request[0][0].callback_data!) <= 64);
-  assert.equal(notificationKeyboard('offer_new', { offerId: REQ, listingId: 'L' })[0][0].callback_data, `of:a:${REQ}`);
-  assert.deepEqual(notificationKeyboard('price_drop', { listingId: 'L' }), [[{ text: 'Открыть на ichiba', url: 'https://ichiba.by/item/L' }]]);
+  for (const [type,path] of [['request_new','/deals/'+REQ],['offer_new','/telegram/offers'],['price_drop','/item/L']]) {
+    const buttons = notificationKeyboard(type, { requestId:type==='request_new'?REQ:null,listingId:'L' }).flat();
+    assert.equal(buttons.length,1);
+    assert.equal(buttons[0].callback_data,undefined);
+    assert.equal(buttons[0].web_app?.url,'https://ichiba.by/telegram?next='+encodeURIComponent(path));
+  }
   // Telegram refuses non-https link buttons (localhost): none are sent then.
   process.env.APP_URL = 'http://localhost:3000';
   assert.deepEqual(notificationKeyboard('price_drop', { listingId: 'L' }), []);
@@ -65,7 +64,7 @@ test('security notifications always reach a linked chat, even with every switch 
 test('the user bot shows no admin panel: no admin commands and no «Админка» tile', async () => {
   const { SHOP_COMMANDS } = await import('../../src/telegram/profile.js');
   const { toView } = await import('../../src/telegram/widget-view.js');
-  assert.deepEqual(SHOP_COMMANDS.map((c) => c.command), ['menu', 'start']);
+  assert.deepEqual(SHOP_COMMANDS.map((c) => c.command), ['start']);
   const view = toView({ s: 'h', u: 'shop', n: [0, 0, 0, 0], w: 0, k: 0, ad: 1, e: 'Магазин ichiba' });
   assert.doesNotMatch(JSON.stringify(view), /Админка|"A"/);
 });

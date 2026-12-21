@@ -1,5 +1,6 @@
 "use client";
 
+import { PocketAlerts } from "./pocket-alerts";
 import Link from "next/link";
 import useSWR from "swr";
 import { ErrorState, Skeleton } from "@/components/ui";
@@ -49,12 +50,13 @@ function Breakdown<K extends string>({ title, data, label }: { title: string; da
 }
 
 export default function AdminDashboard() {
-  const { data, error, mutate } = useSWR<Stats>("/admin/stats");
+  const { data, error, mutate } = useSWR<Stats>("/admin/stats", {refreshInterval:60000});
   if (error) return <ErrorState message="Не удалось загрузить статистику" onRetry={() => mutate()} />;
   if (!data) return <Skeleton className="h-64 rounded-3xl" />;
 
   return (
     <div className="flex flex-col gap-8">
+      <PocketAlerts />
       {/* North-star metric from frame 01 leads; the rest supports it. */}
       <section className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
         <div>

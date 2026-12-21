@@ -13,7 +13,6 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { RedisService } from '../redis/redis.js';
 import { StatsService, type StatField } from '../stats/stats.js';
 import { type Keyboard } from './bot-api.js';
-import { signed } from './callbacks.js';
 import { linkButton, TelegramNotifier } from './notifier.js';
 import { tgPrefsOf } from './texts.js';
 
@@ -87,7 +86,7 @@ export class TelegramInterest implements OnModuleInit {
     // Cheap check first: no linked chat, nothing to throttle.
     if (!(await this.notifier.target(l.sellerId, 'interest'))) return;
     if (!(await this.notifier.once(`interest:${kind}:${listingId}`, HOUR_S))) return;
-    await this.notifier.direct(l.sellerId, 'interest', interestMessage(kind, l.title, l.favoritesCount), (chat) => [[{text:'✨ Открыть вещь', style:'primary', callback_data:signed(chat, `W:${listingId}`)}]], await this.notifier.coverOf(listingId));
+    await this.notifier.direct(l.sellerId, 'interest', interestMessage(kind, l.title, l.favoritesCount), () => [linkButton('Открыть вещь', '/item/' + listingId)], await this.notifier.coverOf(listingId));
   }
 
   /** A new follower (follows.controller.ts). */
@@ -136,8 +135,8 @@ export class TelegramInterest implements OnModuleInit {
         .map((r) => ({ title: r.listing.title, views: r.views }));
       const html = digestMessage(s.username, t, top);
       if (!html) continue;
-      const more = linkButton('Статистика на сайте', '/sales/stats');
-      const res = await this.notifier.direct(s.id, 'digest', html, () => [...this.shopButton(s.username), ...(more.length ? [more] : [])]);
+      const more = linkButton('Статистика', '/sales/stats');
+      const res = await this.notifier.direct(s.id, 'digest', html, () => [more]);
       if (res) sent++;
       // Telegram allows ~30 messages a second across chats: stay well below.
       await new Promise((r) => setTimeout(r, 60));

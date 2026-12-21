@@ -1,3 +1,4 @@
+import { TelegramNotifier } from '../../src/telegram/notifier.js';
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 import { HttpException } from '@nestjs/common';
@@ -58,13 +59,7 @@ test('the longest button data fits in Telegram’s 64 bytes', () => {
   assert.throws(() => signed(CHAT, 'a|b'));
 });
 
-test('buttons under a notification are signed for the chat they go to', () => {
-  const kb = notificationKeyboard('request_new', { requestId: L }, CHAT);
-  assert.equal(verified(CHAT, kb[0][0].callback_data), `rq:a:${L}`);
-  assert.equal(verified(CHAT + 1, kb[0][0].callback_data), null);
-  // Only real ids become buttons.
-  assert.deepEqual(notificationKeyboard('request_new', { requestId: 'x:y' }, CHAT).flat().filter((b) => b.callback_data), []);
-});
+
 
 // ---------- input ----------
 
@@ -207,8 +202,8 @@ test('«Покупки»: a counter-offer is answered from its card, a purchase 
   assert.match(labels, /Кеды · 120 BYN · В пути/, 'the purchase is listed with its status');
   assert.ok(buttons().some((b) => verified(CHAT, b.callback_data) === `pu:${REQ}`), 'a purchase opens its card');
   await shop.button(ctxOf([A]), `w:${OFFER}`);
-  assert.match(sentText(), /Встречное предложение[\s\S]*@ubb/, 'the buyer sees the seller’s counter-offer');
-  assert.ok(buttons().some((b) => verified(CHAT, b.callback_data) === `of:a:${OFFER}`), 'answered in one tap');
+  assert.ok(buttons().some(b=>JSON.stringify(b).includes('web_app')));
+  assert.match(sentText(), /Встречное предложение/);
   calls = [];
   await shop.button(ctxOf([A]), 'm');
   assert.ok(buttons().some((b) => verified(CHAT, b.callback_data) === `B:${A}`), '«Мои покупки» is on the menu');
@@ -226,51 +221,35 @@ test('account screens only for the chat own accounts', async () => {
 // ---------- the bot: replay, flood, chats, signatures ----------
 
 function botWith() {
-  const handled: string[] = [];
-  const prisma = {
-    user: {
-      findMany: async () => [{ id: A, username: 'shop', tgPrefs: null, sessionVersion: 2, tgSessionVersion: 2 }],
-      updateMany: async () => ({ count: 0 }),
-    },
-  };
-  const shop = {
-    button: async (_ctx: Ctx, data: string) => (handled.push(data), true),
-    clearSlot: async () => undefined,
-    typed: async () => false,
-    accounts: async () => handled.push('menu'),
-  };
-  const notifier = { unlinkChat: async () => ({ count: 0 }) };
-  const bot = new TelegramBotService(prisma as never, notifier as never, {} as never, {} as never, {} as never, shop as never, { client: null } as never, {} as never);
-  const tap = (update_id: number, data: string, chat = CHAT, from = CHAT, type = 'private') =>
-    bot.handle({ update_id, callback_query: { id: `q${update_id}`, from: { id: from }, data, message: { message_id: 9, chat: { id: chat, type } } } });
-  return { bot, handled, tap };
+  const prisma = {} as never;
+  const notifier = new TelegramNotifier(prisma, {client:null} as never);
+  return new TelegramBotService(prisma, notifier, {} as never,{client:null} as never,{} as never);
 }
 
-test('only signed buttons from the private chat itself are acted on', async () => {
-  const { handled, tap } = botWith();
-  await tap(1, signed(CHAT, `H:${L}`));
-  await tap(2, `H:${L}`);
-  await tap(3, signed(CHAT + 1, `H:${L}`));
-  await tap(4, signed(CHAT, `H:${L}`), CHAT, CHAT + 1);
-  await tap(5, signed(-CHAT, `H:${L}`), -CHAT, CHAT, 'group');
-  assert.deepEqual(handled, [`H:${L}`]);
-  assert.ok(calls.some((c) => c.method === 'answerCallbackQuery' && /Кнопка устарела/.test(String(c.body.text))));
+test('stale actions are rejected, including signed ones, with replay and flood protection',async()=>{
+  const bot = botWith();
+  const tap = (id:number)=>bot.handle({update_id:id,callback_query:{id:String(id),from:{id:CHAT},data:signed(CHAT,'H:'+L),message:{message_id:1,chat:{id:CHAT,type:'private'}}}});
+  await tap(1); await tap(1);
+  assert.equal(calls.length,1);
+  for(let i=2;i<=60;i++) await tap(i);
+  assert.equal(calls.filter(c=>String(c.body.text).includes('устарела')).length,40);
+  assert.equal(calls.filter(c=>String(c.body.text).includes('часто')).length,20);
 });
 
-test('a re-delivered update is handled once', async () => {
-  const { handled, tap } = botWith();
-  await tap(10, signed(CHAT, `v:${L}`));
-  await tap(10, signed(CHAT, `v:${L}`));
-  assert.equal(handled.length, 1);
-});
-
-test('a flood from one user is cut off', async () => {
-  const { handled, tap } = botWith();
-  for (let i = 0; i < 60; i++) await tap(100 + i, signed(CHAT, `v:${L}`), CHAT + 7, CHAT + 7);
-  assert.equal(handled.length, 0, 'signed for another chat: nothing');
-  const second = botWith();
-  for (let i = 0; i < 60; i++) await second.tap(1000 + i, signed(CHAT, `v:${L}`));
-  assert.equal(second.handled.length, 40);
+test('admin opens Pocket only for allowlisted private sender. Old commands never list shops',async t=>{
+  const old=process.env.TELEGRAM_ADMIN_IDS;
+  t.after(()=>{if(old===undefined) delete process.env.TELEGRAM_ADMIN_IDS;else process.env.TELEGRAM_ADMIN_IDS=old});
+  process.env.TELEGRAM_ADMIN_IDS=String(CHAT);
+  const bot=botWith();
+  let id=0;
+  const command=(text:string,from=CHAT,type='private')=>bot.handle({update_id:++id,message:{message_id:id,chat:{id:from,type},from:{id:from},text}});
+  for(const text of ['/menu','/status','/stop','/list','/items','100 BYN']) await command(text);
+  await command('/admin',CHAT+1); await command('/admin',CHAT,'group');
+  assert.equal(buttons().length,0);
+  await command('/admin');
+  assert.equal(buttons().length,1);
+  assert.match(decodeURIComponent(JSON.stringify(buttons())),/next=\/admin/);
+  assert.doesNotMatch(sentText(),/Ваши магазины/);
 });
 
 test('a link made before the password was reset is void', async () => {
@@ -321,7 +300,7 @@ test('a link made before a password reset is refused, even within its 15 minutes
   };
   const notifications = { notify: async () => undefined };
   const events = { emit: async () => undefined };
-  const bot = new TelegramBotService(prisma as never, { send: async (_chat: string, text: string) => void calls.push({ method: 'sendMessage', body: { text } }) } as never, events as never, {} as never, {} as never, {} as never, { client: null } as never, notifications as never);
+  const bot = new TelegramBotService(prisma as never, { send: async (_chat: string, text: string) => void calls.push({ method: 'sendMessage', body: { text } }) } as never, events as never, { client: null } as never, notifications as never);
   const start = (update_id: number, token: string) => bot.handle({ update_id, message: { message_id: update_id, chat: { id: CHAT, type: 'private' }, from: { id: CHAT }, text: `/start ${token}` } });
   await start(1, `2_${'x'.repeat(24)}`);
   assert.equal(writes.length, 0, 'issued under sessionVersion 2, the account is at 3 now');
@@ -332,66 +311,6 @@ test('a link made before a password reset is refused, even within its 15 minutes
   assert.equal(writes.length, 1, 'the current version links');
 });
 
-test('/stop asks first, then unlinks all or just one shop', async () => {
-  const A2 = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
-  let unlinkedAll = 0;
-  const unlinkedOne: string[] = [];
-  const rows = [
-    { id: A, username: 'uaa', tgPrefs: null, sessionVersion: 1, tgSessionVersion: 1 },
-    { id: B, username: 'ubb', tgPrefs: null, sessionVersion: 1, tgSessionVersion: 1 },
-  ];
-  const prisma = {
-    user: {
-      findMany: async () => rows,
-      updateMany: async () => ({ count: 1 }),
-    },
-  };
-  const shop = {
-    clearSlot: async () => undefined,
-    accounts: async () => void calls.push({ method: 'accounts', body: {} }),
-    unlink: async (_ctx: Ctx, id: string) => void unlinkedOne.push(id),
-    button: async () => true,
-    typed: async () => false,
-  };
-  const notifier = {
-    send: async (chatId: string, text: string, keyboard: unknown) =>
-      calls.push({ method: 'sendMessage', body: { chat_id: chatId, text, reply_markup: { inline_keyboard: keyboard } } }),
-    unlinkChat: async () => (unlinkedAll++, { count: 1 }),
-  };
-  const bot = new TelegramBotService(prisma as never, notifier as never, {} as never, {} as never, {} as never, shop as never, { client: null } as never, {} as never);
-  const stop = (update_id: number) =>
-    bot.handle({ update_id, message: { message_id: update_id, chat: { id: CHAT, type: 'private' }, from: { id: CHAT }, text: '/stop' } });
-  const tap = (update_id: number, data: string) =>
-    bot.handle({ update_id, callback_query: { id: `q${update_id}`, from: { id: CHAT }, data: signed(CHAT, data), message: { message_id: 9, chat: { id: CHAT, type: 'private' } } } });
-
-  calls = [];
-  await stop(1);
-  assert.equal(unlinkedAll, 0, 'nothing is unlinked before the confirmation');
-  assert.match(sentText(), /Отключить все магазины от этого Telegram\?/);
-  const cbs = buttons().flatMap((b) => {
-    const v = verified(CHAT, b.callback_data);
-    return v ? [v] : [];
-  });
-  assert.deepEqual(cbs, ['stop:y', 'stop:l', 'stop:n'], 'all + one shop + no');
-
-  calls = [];
-  await tap(2, 'stop:n');
-  assert.equal(unlinkedAll, 0);
-  assert.ok(calls.some((c) => c.method === 'accounts'), '«Нет» returns to the menu');
-
-  calls = [];
-  await tap(3, 'stop:l');
-  assert.match(sentText(), /Выберите магазин/);
-  assert.ok(buttons().some((b) => verified(CHAT, b.callback_data) === `stop:o:${B}`));
-  await tap(4, `stop:o:${B}`);
-  assert.deepEqual(unlinkedOne, [B], 'only the chosen shop is unlinked');
-
-  calls = [];
-  await tap(5, 'stop:y');
-  assert.equal(unlinkedAll, 1);
-  assert.match(sentText(), /Бот отключён от всех аккаунтов/);
-  assert.ok(!buttons().some((b) => verified(CHAT, b.callback_data) === `stop:o:${A2}`), 'no stale buttons');
-});
 
 test('a request notification in Telegram carries the buyer line', async () => {
   const { TelegramNotifier } = await import('../../src/telegram/notifier.js');
@@ -411,87 +330,6 @@ test('a request notification in Telegram carries the buyer line', async () => {
   assert.match(sentText(), /👤 Покупатель: завершённых сделок — 2 · рейтинг 5 \(отзывов: 4\)/);
 });
 
-test('accepting a request or an offer from 50 BYN (or below the listing price) asks once more', async () => {
-  const REQ = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
-  const OFF = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
-  const calls: string[] = [];
-  let reqPrice = 100;
-  let reqListing = 120;
-  let offerAmount = 70;
-  let offerListing = 100;
-  const prisma = {
-    user: { findMany: async () => [{ id: A, username: 'usell', tgPrefs: null, sessionVersion: 1, tgSessionVersion: 1 }], findUnique: async () => null },
-    buyRequest: {
-      findUnique: async () => ({ sellerId: A, priceTotal: reqPrice, buyerId: B, buyer: { id: B, username: 'ubuyer' }, items: [{ listingId: L, listing: { title: 'Плащ', price: reqListing } }] }),
-      count: async () => 0,
-    },
-    offer: {
-      findUnique: async () => ({ sellerId: A, buyerId: B, listingId: L, from: 'BUYER', amount: offerAmount, listing: { title: 'Куртка', price: offerListing }, buyer: { username: 'ubuyer' }, seller: { username: 'usell' } }),
-    },
-    review: { aggregate: async () => ({ _avg: { rating: 5 }, _count: 2 }) },
-  };
-  const requests = { accept: async (_u: string, id: string) => void calls.push(`accept request ${id}`) };
-  const offers = { accept: async (_u: string, id: string) => (calls.push(`accept offer ${id}`), { requestId: 'deal-1' }) };
-  const shop = { sellerRequestCard: async (_ctx: Ctx, id: string) => void calls.push(`card ${id}`) };
-  const bot = new TelegramBotService(prisma as never, {} as never, {} as never, requests as never, offers as never, shop as never, { client: null } as never, {} as never);
-  const tap = (update_id: number, data: string) =>
-    bot.handle({ update_id, callback_query: { id: `q${update_id}`, from: { id: CHAT }, data: signed(CHAT, data), message: { message_id: 9, chat: { id: CHAT, type: 'private' } } } });
-
-  calls.length = 0;
-  (globalThis as unknown as { fetch: typeof fetch }).fetch = (async (url: string, init: { body: string }) => {
-    const body = JSON.parse(init.body);
-    calls.push(`${String(url).split('/').pop()} ${body.text ?? body.caption ?? ''} ${JSON.stringify(body.reply_markup?.inline_keyboard ?? [])}`);
-    return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { headers: { 'content-type': 'application/json' } });
-  }) as typeof fetch;
-  try {
-    await tap(1, `rq:a:${REQ}`);
-    assert.equal(calls.filter((c) => c.startsWith('accept')).length, 0, 'nothing accepted yet');
-    const edit = calls.find((c) => c.startsWith('editMessageText'))!;
-    assert.match(edit, /Принять запрос @ubuyer на «Плащ» за 100 BYN\?/);
-    assert.ok(edit.includes(`rq:A:${REQ}`), 'a confirm button');
-    assert.ok(edit.includes(`rq:b:${REQ}`), 'a back button');
-    calls.length = 0;
-    await tap(2, `rq:A:${REQ}`);
-    assert.deepEqual(calls.filter((c) => c.startsWith('accept')), [`accept request ${REQ}`]);
-    assert.ok(calls.includes(`card ${REQ}`), 'the accepted card opens');
-
-    // «← Назад» restores the original request buttons.
-    calls.length = 0;
-    await tap(3, `rq:b:${REQ}`);
-    const back = calls.find((c) => c.startsWith('editMessageText'))!;
-    assert.ok(back.includes(`rq:a:${REQ}`) && back.includes(`rq:d:${REQ}`));
-    assert.match(back, /Хотят купить/);
-
-    // A small request at its listing price is accepted in one tap, as before.
-    reqPrice = 30;
-    reqListing = 30;
-    calls.length = 0;
-    await tap(4, `rq:a:${REQ}`);
-    assert.ok(calls.some((c) => c.startsWith('accept request')), 'small sum: one tap');
-    assert.ok(!calls.some((c) => c.startsWith('editMessageText')));
-
-    // Offer: 70 BYN from 100 → confirm; the yes accepts.
-    calls.length = 0;
-    await tap(5, `of:a:${OFF}`);
-    assert.equal(calls.filter((c) => c.startsWith('accept')).length, 0);
-    const offerEdit = calls.find((c) => c.startsWith('editMessageText'))!;
-    assert.match(offerEdit, /Принять предложение @ubuyer на «Куртка» за 70 BYN\?/);
-    assert.ok(offerEdit.includes(`of:A:${OFF}`));
-    calls.length = 0;
-    await tap(6, `of:A:${OFF}`);
-    assert.deepEqual(calls.filter((c) => c.startsWith('accept')), [`accept offer ${OFF}`]);
-
-    // Offer below its listing price even under 50 BYN → also asks.
-    offerAmount = 20;
-    offerListing = 30;
-    calls.length = 0;
-    await tap(7, `of:a:${OFF}`);
-    assert.ok(calls.some((c) => c.startsWith('editMessageText') && c.includes('20 BYN')));
-    assert.equal(calls.filter((c) => c.startsWith('accept')).length, 0);
-  } finally {
-    globalThis.fetch = realFetch;
-  }
-});
 
 test('an accepted request card: «Передал» asks once, «Указать трек» takes typed text and shows service errors', async () => {
   const REQ = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
@@ -544,46 +382,10 @@ test('an accepted request card: «Передал» asks once, «Указать �
   assert.ok(!buttons().some((b) => verified(CHAT, b.callback_data) === 'done'));
 });
 
-test('the bot routes handover and tracking buttons and refuses with «⚠️ …»', async () => {
-  const REQ = '12121212-1212-4121-8121-121212121212';
-  const seen: string[] = [];
-  const prisma = {
-    user: { findMany: async () => [{ id: A, username: 'usell', tgPrefs: null, sessionVersion: 1, tgSessionVersion: 1 }], findUnique: async () => null },
-    buyRequest: { findUnique: async () => ({ sellerId: A }), count: async () => 0 },
-  };
-  const shop = {
-    sellerConfirmHandover: async (_c: Ctx, id: string) => void seen.push(`confirm ${id}`),
-    askTracking: async (_c: Ctx, id: string) => void seen.push(`track ${id}`),
-    sellerRequestCard: async (_c: Ctx, id: string) => void seen.push(`card ${id}`),
-  };
-  const requests = {
-    handedOver: async (_u: string, id: string) => {
-      seen.push(`handed ${id}`);
-      if (id === REQ && (globalThis as unknown as { fail?: boolean }).fail) throw new HttpException({ message: 'Сделка уже завершена' }, 409);
-    },
-  };
-  const bot = new TelegramBotService(prisma as never, {} as never, {} as never, requests as never, {} as never, shop as never, { client: null } as never, {} as never);
-  const tap = (update_id: number, data: string) =>
-    bot.handle({ update_id, callback_query: { id: `q${update_id}`, from: { id: CHAT }, data: signed(CHAT, data), message: { message_id: 9, chat: { id: CHAT, type: 'private' } } } });
 
-  calls = [];
-  await tap(1, `rq:h:${REQ}`);
-  await tap(2, `rq:t:${REQ}`);
-  await tap(3, `rq:c:${REQ}`);
-  await tap(4, `rq:H:${REQ}`);
-  assert.deepEqual(seen, [`confirm ${REQ}`, `track ${REQ}`, `card ${REQ}`, `handed ${REQ}`, `card ${REQ}`]);
-
-  (globalThis as unknown as { fail?: boolean }).fail = true;
-  calls = [];
-  await tap(5, `rq:H:${REQ}`);
-  assert.ok(calls.some((c) => c.method === 'answerCallbackQuery' && /⚠️ Сделка уже завершена/.test(String(c.body.text))));
-  delete (globalThis as unknown as { fail?: boolean }).fail;
-});
-
-test('a chat notification has «Ответить здесь»; the bot sends the typed reply and explains refusals', async () => {
+test('chat notifications open the thread in Pocket', async () => {
   const THREAD = '34343434-3434-4343-8343-343434343434';
-  const sent: Array<{ user: string; body: string }> = [];
-  const refused: string[] = [];
+
   const { TelegramNotifier } = await import('../../src/telegram/notifier.js');
   const prisma = {
     user: {
@@ -595,35 +397,11 @@ test('a chat notification has «Ответить здесь»; the bot sends the
   };
   const notifier = new TelegramNotifier(prisma as never, { client: null } as never);
   calls = [];
-  await notifier.chat(B, { threadId: THREAD, from: 'uaa', title: 'Плащ', preview: 'Ещё в продаже?' });
-  const kb = buttons().map((b) => ({ text: (b as { text?: string }).text, data: verified(CHAT, b.callback_data) }));
-  assert.ok(kb.some((b) => b.text === 'Ответить здесь' && b.data === `cr:${THREAD}`), 'the reply-here button is signed for this chat');
-  assert.ok(!calls.some((c) => /Ответить здесь/.test(String(c.body.text))), 'the message text is unchanged');
-
-  const chat = {
-    send: async (userId: string, id: string, input: { body: string }) => {
-      if (input.body === 'closed') throw new HttpException({ message: 'Диалог закрыт' }, 409);
-      sent.push({ user: userId, body: `${id} ${input.body}` });
-    },
-  };
-  const shop = new TelegramShopService(prisma as never, { client: null } as never, {} as never, notifier as never, undefined, chat as never);
-  const ctx = ctxOf([A]);
-  calls = [];
-  await shop.askChatReply(ctx, THREAD);
-  assert.equal((calls.at(-1)?.body.reply_markup as { force_reply?: boolean }).force_reply, true);
-  assert.equal(await shop.typed(ctx, 'Да, в продаже'), true);
-  assert.deepEqual(sent, [{ user: A, body: `${THREAD} Да, в продаже` }]);
-  assert.match(sentText(), /✅ Отправлено/);
-
-  await shop.askChatReply(ctx, THREAD);
-  calls = [];
-  await shop.typed(ctx, 'closed');
-  assert.match(sentText(), /⚠️ Диалог закрыт/);
-  assert.ok(buttons().some((b) => (b as { text?: string }).text === 'Открыть чат на сайте'), 'a link to the chat on the site');
-  refused.push('ok');
-  assert.equal(refused.length, 1);
+  await notifier.chat(B,{threadId:THREAD,from:'uaa',title:'Плащ',preview:'В продаже?'});
+  assert.equal(buttons().length,1);
+  assert.match(decodeURIComponent(JSON.stringify(buttons())), /next=\/messages\//);
+  assert.equal(buttons()[0].callback_data,undefined);
 });
-
 test('a purchase card shows status, sum, tracking and chat link; «Получил» and dispute go through the services', async () => {
   const REQ = '56565656-5656-4565-8565-565656565656';
   const THREAD = '78787878-7878-4787-8787-787878787878';
@@ -659,7 +437,7 @@ test('a purchase card shows status, sum, tracking and chat link; «Получи�
   calls = [];
   await shop.button(ctx, `pu:${REQ}`);
   assert.match(sentText(), /Покупка[\s\S]*Плащ[\s\S]*120 BYN[\s\S]*Передано — подтвердите получение[\s\S]*TRK-777/);
-  assert.ok(buttons().some((b) => (b as { url?: string }).url === `https://ichiba.by/messages/${THREAD}`), 'the chat link goes to the thread on the site');
+  assert.ok(buttons().some((b) => decodeURIComponent(JSON.stringify(b)).includes('/messages/' + THREAD)), 'the chat link goes to the thread on the site');
   assert.ok(buttons().some((b) => /Чат с продавцом/.test((b as { text?: string }).text ?? '')));
   const cbs = buttons().map((b) => verified(CHAT, b.callback_data)).filter(Boolean);
   assert.ok(cbs.includes(`pu:g:${REQ}`) && cbs.includes(`pu:d:${REQ}`), '«Получил» and «Открыть спор»');
@@ -731,36 +509,6 @@ test('search results page through pages keeping the query out of button data', a
   assert.equal(verified(CHAT, back!.callback_data), `ls:${A}:0`);
 });
 
-test('/status lists linked shops without the welcome; /list opens the same menu as /menu', async () => {
-  const seen: string[] = [];
-  const prisma = {
-    user: { findMany: async () => [{ id: A, username: 'ushop', tgPrefs: null, sessionVersion: 1, tgSessionVersion: 1 }], updateMany: async () => ({ count: 0 }) },
-  };
-  const shop = {
-    clearSlot: async () => undefined,
-    accounts: async () => void seen.push('menu'),
-    typed: async () => false,
-    button: async () => false,
-  };
-  const notifier = {
-    send: async (chatId: string, text: string, keyboard: unknown) =>
-      calls.push({ method: 'sendMessage', body: { chat_id: chatId, text, reply_markup: { inline_keyboard: keyboard } } }),
-    unlinkChat: async () => ({ count: 0 }),
-  };
-  const bot = new TelegramBotService(prisma as never, notifier as never, {} as never, {} as never, {} as never, shop as never, { client: null } as never, {} as never);
-  const say = (update_id: number, text: string) =>
-    bot.handle({ update_id, message: { message_id: update_id, chat: { id: CHAT, type: 'private' }, from: { id: CHAT }, text } });
-
-  calls = [];
-  await say(1, '/status');
-  assert.match(sentText(), /Подключено:<\/b> @ushop/);
-  assert.doesNotMatch(sentText(), /Сюда придут запросы/, 'no WELCOME text');
-
-  seen.length = 0;
-  await say(2, '/menu');
-  await say(3, '/list');
-  assert.deepEqual(seen, ['menu', 'menu'], '/list is an alias of /menu');
-});
 
 test('settings screen has digest time and frequency buttons; tapping saves the choice', async () => {
   const saved: Array<Record<string, unknown>> = [];

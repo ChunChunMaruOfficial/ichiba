@@ -203,6 +203,25 @@ export class UsersController {
     private readonly offers: OffersService,
   ) {}
 
+  @Get('me/pocket')
+  async pocket(@CurrentUser() user: AuthUser) {
+    const sellerId = user.id;
+    const since = new Date(Date.now() - 7 * 86400000);
+    const [stock, followers, sales, handover, favorites, following, weeklyLikes, draft, purchases] = await Promise.all([
+      this.prisma.listing.groupBy({by:['status'], where:{sellerId,status:{in:['PUBLISHED','DRAFT','RESERVED']}}, _count:true}),
+      this.prisma.follow.count({where:{sellerId, createdAt:{gte:since}}}),
+      this.prisma.buyRequest.count({where:{sellerId,status:'COMPLETED',completedAt:{gte:since}}}),
+      this.prisma.buyRequest.count({where:{sellerId,status:'WAITING_HANDOVER'}}),
+      this.prisma.favorite.count({where:{userId:sellerId,listing:{status:'PUBLISHED'}}}),
+      this.prisma.follow.count({where:{followerId:sellerId}}),
+      this.prisma.favorite.count({where:{listing:{sellerId,status:{not:'DELETED'}},createdAt:{gte:since}}}),
+      this.prisma.listing.findFirst({where:{sellerId,status:'DRAFT',scheduledAt:null},orderBy:{updatedAt:'desc'},select:{id:true,title:true}}),
+      this.prisma.buyRequest.findMany({where:{buyerId:sellerId,status:{in:['PENDING_SELLER','ACCEPTED','COUNTER_OFFERED','WAITING_PAYMENT','WAITING_HANDOVER','HANDED_OVER','IN_TRANSIT','RECEIVED','DISPUTED']}},
+        orderBy:{createdAt:'desc'},take:3,select:{id:true,number:true,status:true,seller:{select:{username:true}}}}),
+    ]);
+    return {stock:Object.fromEntries(stock.map(r=>[r.status,r._count])),followers,sales,handover,favorites,following,weeklyLikes,draft,purchases};
+  }
+
   @Get('me/seller-dashboard')
   async dashboard(@CurrentUser() user: AuthUser,
     @Query('section', new ZodPipe(z.enum(['summary','chats','offers','requests','likes']).default('summary'))) section: string,
@@ -210,7 +229,7 @@ export class UsersController {
   ) {
     const sellerId = user.id;
     const skip = (page - 1) * 30;
-    const recent = new Date(Date.now() - 7 * 86400000);
+    const recent = new Date(Date.now() - 28 * 86400000);
     const likes = { listing: { sellerId, status: { not: 'DELETED' as const } }, createdAt: { gte: recent } };
     const requests = { sellerId, status: 'PENDING_SELLER' as const };
     const chats = Prisma.sql`FROM "Thread" t
@@ -223,9 +242,9 @@ export class UsersController {
       const [unread, offers, pending, favorites] = await Promise.all([
         this.prisma.$queryRaw<{n:number}[]>`SELECT count(*)::int n ${chats}`,
         this.prisma.offer.count({ where: { sellerId, status:'PENDING', from:'BUYER', expiresAt:{gt:new Date()} } }),
-        this.prisma.buyRequest.count({ where: requests }), this.prisma.favorite.count({where:likes}),
+        this.prisma.buyRequest.count({ where: requests }), this.prisma.favorite.aggregate({where:likes,_count:true,_max:{createdAt:true}}),
       ]);
-      return { chats:unread[0].n, offers, requests:pending, likes:favorites };
+      return { chats:unread[0].n, offers, requests:pending, likes:favorites._count, latestLike:favorites._max.createdAt?.getTime() ?? 0 };
     }
     if (section === 'offers') return this.offers.list(sellerId, 'seller', true, { skip, take:30 });
     if (section === 'chats') {

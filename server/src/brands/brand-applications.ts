@@ -101,8 +101,8 @@ export class BrandApplicationsService {
 
   /** A Telegram line to every admin with a linked chat: a brand is waiting to be let in. */
   private async tellAdmins(dto: z.infer<typeof ApplicationDto>) {
-    const admins = await this.prisma.user.findMany({ where: { role: 'ADMIN', tgChatId: { not: null }, blockedAt: null, deletedAt: null }, select: { tgChatId: true } });
-    const chats = [...new Set(admins.map((a) => a.tgChatId!))];
+
+    const chats = await this.telegram.adminChats('brand_applied');
     if (!chats.length) return;
     const html = [
       `🏮 <b>Анкета ${dto.kind === 'CATALOG' ? 'магазина оригиналов' : 'бренда'}</b>`,

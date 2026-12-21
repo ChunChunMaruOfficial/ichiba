@@ -1,3 +1,4 @@
+import { botEnabled } from '../bot-api.js';
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { Queue, Worker } from 'bullmq';
@@ -7,8 +8,8 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.js';
 import { TelegramError } from '../bot-api.js';
 import { siteUrl } from '../cards.js';
-import { allowlisted, logPrefsOf, stateOf } from './access.js';
-import { groupOf } from './activity-labels.js';
+import { allowlisted, patchTgAdmin, logPrefsOf, stateOf } from './access.js';
+import { LOG_GROUPS, groupOf } from './activity-labels.js';
 import { AdminBotService } from './admin-bot.js';
 
 const NAME = 'ichiba-seller-notices';
@@ -27,7 +28,7 @@ export class AdminLogNotifier implements OnApplicationBootstrap, OnModuleDestroy
 
   onApplicationBootstrap() {
     const url = process.env.REDIS_URL;
-    if (!url || !this.bot.enabled || !process.env.ADMIN_TELEGRAM_CHAT_ID) return;
+    if (!url || (!this.bot.enabled && !botEnabled()) || !process.env.ADMIN_TELEGRAM_CHAT_ID) return;
     const connection = { url };
     this.queue = new Queue(NAME, { connection });
     this.worker = new Worker(NAME, async () => this.deliver(), { connection, concurrency: 1, limiter: { max: 1, duration: 1100 } });
@@ -47,7 +48,7 @@ export class AdminLogNotifier implements OnApplicationBootstrap, OnModuleDestroy
   /** Safety net (item 13): events nudge the queue themselves; this catches a missed nudge or a restart. */
   @Cron('0 */2 * * * *')
   async tick() {
-    if (!this.bot.enabled || !process.env.ADMIN_TELEGRAM_CHAT_ID || Date.now() < this.nextTry) return;
+    if ((!this.bot.enabled && !botEnabled()) || !process.env.ADMIN_TELEGRAM_CHAT_ID || Date.now() < this.nextTry) return;
     if (this.queue) {
       // The single job only wakes the consumer. Its payload lives in PostgreSQL across Redis restarts.
       await this.queue.add(
@@ -85,15 +86,38 @@ export class AdminLogNotifier implements OnApplicationBootstrap, OnModuleDestroy
     // Настройки уведомлений админа (🔔 в боте): режим, выключенные группы, точечно замьюченные действия
     // и устаревший общий фильтр типов в activitySettings. Уважаем всё.
     const prefs = logPrefsOf(stateOf(admin.tgAdmin));
-    if (prefs.mode === 'off') return;
+    const now = new Date();
+    if (prefs.mode === 'off') {
+      await this.db.sellerActivity.updateMany({where:{pending:true,at:{lte:now}},data:{pending:false}});
+      return;
+    }
+    const hourly = prefs.mode === 'hourly';
+    if (hourly && prefs.digestAt && now.getTime() - Date.parse(prefs.digestAt) < 3600000) return;
     const chatSettings = await this.db.activitySettings.findUnique({ where: { id: chat }, select: { filter: true, muted: true } }).catch(() => null);
     const typeFilter = (chatSettings?.filter ?? []) as string[];
     const mutedSellers = chatSettings?.muted ?? [];
-    const journal = siteUrl('/admin/log');
+    const journal = siteUrl('/telegram?next=%2Fadmin%2Flog');
     const send = (text: string) => this.bot.call('sendMessage', {
       chat_id: chat, text,
-      ...(journal ? { reply_markup: { inline_keyboard: [[{ text: 'Открыть журнал', url: journal }]] } } : {}),
+      ...(journal ? { reply_markup: { inline_keyboard: [[{ text: 'Открыть журнал', web_app: { url: journal } }]] } } : {}),
     });
+    if (hourly) {
+      const rows = await this.db.sellerActivity.groupBy({
+        by:['action'], where:{pending:true,at:{lte:now},userId:{notIn:mutedSellers}},_count:true,
+      });
+      const counts = new Map<string,number>();
+      for (const row of rows) {
+        const group = groupOf(row.action);
+        if (prefs.off.includes(group) || prefs.muted?.includes(row.action) ||
+          (typeFilter.length && !typeFilter.includes(row.action) && !(row.action.startsWith('deal_') && typeFilter.includes('deal')))) continue;
+        counts.set(group,(counts.get(group) ?? 0)+row._count);
+      }
+      if (counts.size) await send(['Журнал ichiba · сводка', ...Array.from(counts, ([group,n]) =>
+        LOG_GROUPS[group as keyof typeof LOG_GROUPS].label + ' · ' + n)].join('\n'));
+      await this.db.sellerActivity.updateMany({where:{pending:true,at:{lte:now}},data:{pending:false}});
+      await patchTgAdmin(this.db,admin.id,'log',{digestAt:now.toISOString()},true);
+      return;
+    }
     // One run sends up to 3 messages: the rest of a burst goes out in the next messages at once (item 13).
     for (let n = 0; n < 3; n++) {
       const rows = await this.db.sellerActivity.findMany({

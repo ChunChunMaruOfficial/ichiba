@@ -302,7 +302,8 @@ test('a counter-offer is answered only by its buyer', async () => {
   assert.deepEqual(done, [`accept ${A} ${L1}`]);
 });
 
-test('notifications that wait for an answer go out as deal cards, else as before', async () => {
+test('actionable notifications open a deal in Pocket', async () => {
+  process.env.APP_URL='https://ichiba.by';
   process.env.TELEGRAM_BOT_USERNAME = 'ichiba_bot';
   const prisma = {
     user: {
@@ -316,8 +317,8 @@ test('notifications that wait for an answer go out as deal cards, else as before
   const message = calls.find(c => c.method === 'sendMessage');
   assert.ok(message);
   const kb = (message.body.reply_markup as { inline_keyboard: { callback_data?: string }[][] }).inline_keyboard;
-  assert.equal(verified(CHAT, kb[0][0].callback_data), 'rq:a:' + L1);
-  assert.equal(verified(CHAT, kb[0][1].callback_data), 'rq:d:' + L1);
+  assert.equal(kb.flat().length,1);
+  assert.ok(decodeURIComponent(JSON.stringify(kb)).includes('/deals/'+L1));
   assert.ok(!calls.some(c => c.method === 'sendWidget'));
 });
 
@@ -378,18 +379,17 @@ test('sign-up from the bot: creates the account once, links the chat, opens the 
   assert.ok(calls.some((c) => c.method === 'sendWidget'), 'the menu opens');
 });
 
-test('/start offers the Mini App, consent and signup on native buttons', async () => {
+test('/start only opens Pocket', async () => {
   const prisma = { user: { findMany: async () => [], findFirst: async () => null, updateMany: async () => ({ count: 0 }) } };
   const notifier = new TelegramNotifier(prisma as never, { client: null } as never);
-  const bot = new TelegramBotService(prisma as never, notifier, {} as never, {} as never, {} as never, {} as never, { client: null } as never, {} as never);
+  const bot = new TelegramBotService(prisma as never, notifier, {} as never, { client: null } as never, {} as never);
   process.env.APP_URL = 'https://ichiba.by';
   await bot.handle({ update_id: 99001, message: { message_id: 1, chat: { id: CHAT, type: 'private' }, from: { id: CHAT }, text: '/start' } });
   const msg = calls.find(c => c.method === 'sendMessage');
   assert.ok(msg);
   const buttons = (msg.body.reply_markup as { inline_keyboard: { callback_data?: string; web_app?: { url: string }; url?: string }[][] }).inline_keyboard.flat();
-  assert.ok(buttons.some(b => b.web_app?.url === 'https://ichiba.by/telegram'));
-  assert.ok(buttons.some(b => verified(CHAT, b.callback_data) === 'RC'));
-  assert.ok(buttons.some(b => b.url === 'https://ichiba.by/privacy'));
+  assert.equal(buttons.length,1);
+  assert.ok(buttons[0].web_app?.url.startsWith('https://ichiba.by/telegram'));
 });
 
 test('every notification the bot sends fits a card whole (1 KB of state, Cyrillic included)', async () => {
@@ -470,52 +470,6 @@ test('«Подбор»: one photo message flipped in place; ♡ and «не мо�
   assert.equal(calls.filter((c) => c.method === 'sendPhoto').length, 1, 'no second message');
   await svc.button(CHAT, [B], `sw:l:${L3}`, async (t) => void answers.push(String(t)));
   assert.equal(swiped.length, 1, 'a chat not linked to the deck’s account swipes nothing');
-});
-
-test('with widgets switched off, every command opens its own classic screen, not one shop menu', async () => {
-  process.env.JWT_SECRET = 'test-secret-widget-off';
-  process.env.APP_URL = 'https://ichiba.by';
-  // Telegram answers 404 to sendWidget: the feature was switched off, so every command falls back.
-  globalThis.fetch = (async (url: string, init: { body: string }) => {
-    const method = String(url).split('/').pop()!;
-    calls.push({ method, body: JSON.parse(init.body) });
-    return new Response(JSON.stringify(method === 'sendWidget' ? { ok: false, error_code: 404, description: 'Not Found: method not found' } : { ok: true, result: { message_id: 60 } }), {
-      headers: { 'content-type': 'application/json' },
-    });
-  }) as typeof fetch;
-  const linked = [{ id: A, username: 'u_aa', tgPrefs: null, sessionVersion: 1, tgSessionVersion: 1 }];
-  const prisma = {
-    user: { findMany: async () => linked, findUniqueOrThrow: async () => ({ tgPrefs: null }), findUnique: async () => ({ role: 'USER', tgUsername: null }), updateMany: async () => ({ count: 0 }) },
-    listing: { count: async () => 1, findMany: async () => [{ id: L1, title: 'Плащ', price: 100, status: 'PUBLISHED' }] },
-    buyRequest: { count: async () => 0, findMany: async () => [] },
-    offer: { count: async () => 0, findMany: async () => [] },
-    listingStat: { findMany: async () => [] },
-  };
-  const sent: Array<{ html: string; kb: unknown }> = [];
-  const notifier = { send: async (_chat: string, html: string, kb: unknown) => void sent.push({ html, kb }), unlinkChat: async () => ({ count: 0 }) };
-  const shop = new TelegramShopService(prisma as never, { client: null } as never, {} as never, notifier as never);
-  const bot = new TelegramBotService(prisma as never, notifier as never, {} as never, {} as never, {} as never, shop, { client: null } as never, {} as never);
-  let n = 7000;
-  const send = (text: string) => bot.handle({ update_id: ++n, message: { message_id: n, chat: { id: CHAT, type: 'private' }, from: { id: CHAT }, text } });
-  const screens: Array<[string, RegExp]> = [
-    ['/items', /В продаже/],
-    ['/deals', /Ждут ответа/],
-    ['/stats', /За 7 дней/],
-    ['/settings', /Что присылать/],
-  ];
-  for (const [text, re] of screens) {
-    sent.length = 0;
-    await send(text);
-    assert.equal(sent.length, 1, `${text}: one answer`);
-    assert.match(sent[0].html, re, text);
-    assert.doesNotMatch(sent[0].html, /🌐 Магазин на сайте/, `${text} is not the shop menu`);
-    if (text === '/items') assert.match(JSON.stringify(sent[0].kb), /Плащ/, 'the item is a button');
-  }
-  sent.length = 0;
-  await send('/purchases');
-  assert.match(sent[0].html, /Покупки<\/b> · @u_aa/, '«Покупки» is its own screen');
-  assert.match(sent[0].html, /Активных покупок нет/, 'and says when there is nothing');
-  assert.doesNotMatch(sent[0].html, /🌐 Магазин на сайте/, 'not the shop menu');
 });
 
 test('widget pages never size themselves by the frame (Telegram Desktop lays out in a ~50 px frame first)', async () => {

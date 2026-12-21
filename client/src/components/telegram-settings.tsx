@@ -94,7 +94,7 @@ export function TelegramSection({ me, Section }: { me: Me; Section: React.Compon
   }, [tg?.linked, toast]);
   if (!tg?.available && !tg?.linked) return null;
   return (
-    <Section id="telegram" title="Telegram" hint="Запросы на покупку, предложения цены и сообщения — сразу в Telegram. Отвечайте покупателям в один тап, даже не открывая сайт.">
+    <Section id="telegram" title="Telegram" hint="Запросы на покупку, предложения цены и сообщения — сразу в Telegram. Открывайте переписку и сделки в ichiba pocket прямо из уведомлений.">
       {tg?.linked ? <Linked me={me} /> : <Connect />}
     </Section>
   );

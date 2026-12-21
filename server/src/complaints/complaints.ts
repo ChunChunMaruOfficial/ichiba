@@ -88,8 +88,8 @@ export class ComplaintsService {
 
   /** A Telegram message to every admin with a linked chat: complaints have a deadline, nobody should miss one. */
   private async tellAdmins(number: number, topic: string, c: { name: string; email: string; about: string | null; text: string }) {
-    const admins = await this.prisma.user.findMany({ where: { role: 'ADMIN', tgChatId: { not: null }, blockedAt: null, deletedAt: null }, select: { tgChatId: true } });
-    const chats = [...new Set(admins.map((a) => a.tgChatId!))];
+
+    const chats = await this.telegram.adminChats('complaint_created');
     if (!chats.length) return this.logger.warn(`complaint № ${number}: no admin with a linked Telegram to tell`);
     const html = [
       `📮 <b>Обращение № ${number}</b> · ${esc(topic)}`,

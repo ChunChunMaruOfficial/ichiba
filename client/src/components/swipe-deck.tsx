@@ -151,7 +151,7 @@ export function SwipeDeck({
   // Only the most recent skips go in the query: 300 ids made an ~11 KB URL, past what proxies and the API accept.
   const recentSkips = skips.slice(-URL_SKIPS);
   const deckKey = `/swipe/deck?context=${context}${market ? `&market=${market}` : ""}&limit=${limit}${!me && recentSkips.length ? `&skip=${recentSkips.join(",")}` : ""}`;
-  const { data, mutate, isLoading } = useSWR<{ items: Card[] }>(deckKey, { revalidateOnFocus: false });
+  const { data, mutate, isLoading, error } = useSWR<{ items: Card[] }>(deckKey, { revalidateOnFocus: false });
 
   const [index, setIndex] = useState(0);
   const [history, setHistory] = useState<Array<{ card: Card; dir: Dir }>>([]);
@@ -388,6 +388,11 @@ export function SwipeDeck({
     if (empty) onEmpty?.();
   }, [empty, onEmpty]);
 
+  if (error && !data) {
+    return <div ref={frame}><EmptyState title="Не удалось загрузить вещи">
+      <Button variant="secondary" onClick={() => void mutate()}>Повторить</Button>
+    </EmptyState></div>;
+  }
   if (isLoading || !data) {
     return (
       <div ref={frame} style={{ height: height ?? 480 }}>

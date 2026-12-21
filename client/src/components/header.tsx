@@ -389,7 +389,7 @@ export function Header() {
         "bg-washi sticky top-0 z-40 border-b border-line",
         // A conversation on a phone or tablet is full screen, like a messenger: its own header has the way back.
         isThread(pathname) && "max-lg:hidden",
-        adminArea && "hidden",
+        (adminArea || pathname === "/telegram" || pathname.startsWith("/telegram/")) && "hidden",
       )}
     >
       {/* Desktop: three columns with equal sides, so the search box stands in the very middle of the page whatever
@@ -549,17 +549,18 @@ export function BottomNav() {
           <Icon className="size-6" filled={active && Icon === IconHeart} />
           {!!opts.badge && <span className="absolute -right-2 -top-1 rounded-full bg-shu px-1 text-[10px] font-semibold leading-4 text-on-shu">{opts.badge}</span>}
         </span>
-        <span className={clsx("max-w-full truncate text-[11px]", active && "font-semibold")}>{label}</span>
         {/* The active tab gets the logo's cinnabar seal. */}
-        <span className={clsx("seal-dot", !active && "invisible")} aria-hidden />
+        {active && <span className="seal-dot absolute bottom-2" aria-hidden />}
       </>
     );
     // basis-0 + min-w-0: five equal tabs that never push past the screen edge, even at 320 px.
-    const cls = clsx("flex min-w-0 flex-1 basis-0 flex-col items-center gap-0.5 pb-1 pt-2", active ? "text-ink" : "text-ink-2");
+    const cls = clsx("relative flex min-w-0 flex-1 basis-0 items-center justify-center", active ? "text-ink" : "text-ink-2");
     return (
       <Link
         key={href}
         href={href}
+        aria-label={opts.badge ? label + ", " + opts.badge : label}
+        aria-current={active ? "page" : undefined}
         className={cls}
         onNavigate={(href === "/resale" && pathname === "/") || (href === "/" && pathname === "/resale") ? beginCatalogChange : undefined}
         onClick={href === "/" ? onHomeTap : undefined}

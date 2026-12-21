@@ -1,3 +1,8 @@
+import { Body, Patch, ForbiddenException } from '@nestjs/common';
+import { AuthUser, CurrentUser } from '../auth/auth.guard.js';
+import { allowlisted, patchTgAdmin, stateOf, logPrefsOf } from '../telegram/admin/access.js';
+import { LOG_GROUPS, GROUP_ACTIONS, type LogGroup } from '../telegram/admin/activity-labels.js';
+import { botEnabled } from '../telegram/bot-api.js';
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import { AdminGuard } from '../moderation/moderation.js';
@@ -9,12 +14,42 @@ import { actionLabel } from '../telegram/admin/activity-labels.js';
 import { z } from 'zod';
 import { ZodPipe } from '../common/zod.js';
 
+const preferences = z.object({
+  mode:z.enum(['instant','hourly','off']),
+  off:z.array(z.string().refine(g=>Object.hasOwn(LOG_GROUPS,g))).max(50),
+  muted:z.array(z.string().refine(code=>Object.values(GROUP_ACTIONS).flat().some(a=>a.code===code))).max(500),
+}).strict();
+
 const PAGE = 50;
 
 @Controller('admin')
 @UseGuards(AdminGuard)
 export class AdminActivityController {
   constructor(private readonly prisma: PrismaService) {}
+
+  private async recipient(id:string) {
+    const account = await this.prisma.user.findUniqueOrThrow({where:{id},select:{tgChatId:true,tgSessionVersion:true,sessionVersion:true,tgAdmin:true}});
+    const chat = account.tgChatId;
+    if (!chat || !/^[1-9]\d*$/.test(chat) || !allowlisted(chat) || chat !== process.env.ADMIN_TELEGRAM_CHAT_ID ||
+        account.sessionVersion !== account.tgSessionVersion || !(botEnabled() || process.env.TELEGRAM_ADMIN_BOT_TOKEN)) return null;
+    return logPrefsOf(stateOf(account.tgAdmin));
+  }
+
+  @Get('pocket-alerts')
+  async alerts(@CurrentUser() user:AuthUser) {
+    const prefs = await this.recipient(user.id);
+    if (!prefs) return {connected:false};
+    return {connected:true,mode:prefs.mode,off:prefs.off,muted:prefs.muted,
+      groups:Object.entries(LOG_GROUPS).map(([id,g])=>({id,label:g.label,actions:GROUP_ACTIONS[id as LogGroup]}))};
+  }
+
+  @Patch('pocket-alerts')
+  async saveAlerts(@CurrentUser() user:AuthUser,@Body(new ZodPipe(preferences)) dto:z.infer<typeof preferences>) {
+    const prefs = await this.recipient(user.id);
+    if (!prefs) throw new ForbiddenException();
+    await patchTgAdmin(this.prisma,user.id,'log',{...dto,...(prefs.mode!==dto.mode ? {digestAt:dto.mode==='hourly'?new Date().toISOString():null}: {})},true);
+    return this.alerts(user);
+  }
 
   /**
    * The log, newest first: by section (brands / resale), by kind of action, by seller nickname, by period (`from`,
