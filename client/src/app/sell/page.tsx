@@ -1,4 +1,5 @@
 "use client";
+import { pocketHome } from "@/lib/telegram-shop";
 
 import { TitleWithKanji } from "@/components/sections";
 import { useDialog } from "@/components/dialog";
@@ -311,11 +312,11 @@ function Sell({ me, draft }: { me: Me; draft: ListingDetail | null }) {
     const id = draftId ?? (creating.current ? await creating.current : null);
     if (id) await api(`/listings/${id}`, { method: "DELETE" }).catch(() => undefined);
     toast("Черновик удалён");
-    router.push("/");
+    router.push(pocketHome());
   };
 
   const exit = async () => {
-    if (!photos.length) return router.push("/");
+    if (!photos.length) return router.push(pocketHome());
     // Progress is autosaved; leaving just flushes the latest changes.
     await saveDraft();
     toast("Черновик сохранён — он в вашем гардеробе");

@@ -1,4 +1,5 @@
 "use client";
+import { pocketHome } from "@/lib/telegram-shop";
 
 import { PreferredSizeFields } from "@/components/preferred-size-fields";
 import { Select } from "@/components/select";
@@ -207,7 +208,7 @@ function Settings({ me }: { me: Me }) {
             toast(e instanceof ApiError ? e.message : "Не удалось выйти. Повторите", { tone: "error" });
             return;
           }
-          window.location.replace("/");
+          window.location.replace(pocketHome()==="/telegram" ? "/telegram?signedOut=1" : "/");
         }}
       />
       <p className="text-sm text-ink-2">
@@ -683,7 +684,7 @@ function AccountActions({ me, onLogout }: { me: Me; onLogout: () => void }) {
               await api("/users/me", { method: "DELETE", body: { confirm } });
               await refresh();
               toast("Аккаунт удалён");
-              router.push("/");
+              router.push(pocketHome());
             } catch (err) {
               setError(err instanceof ApiError ? (err.fields.confirm ?? err.message) : "Не удалось удалить аккаунт");
             } finally {

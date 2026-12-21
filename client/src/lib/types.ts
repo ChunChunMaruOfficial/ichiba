@@ -170,6 +170,7 @@ export interface Cover {
 }
 
 export interface Card {
+  previews?: string[];
   id: string;
   /** URL words after the id (lib/item-path.ts). */
   slug?: string;

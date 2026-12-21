@@ -2083,3 +2083,8 @@ html[data-immersive] [data-chrome="main"] {
 }
 .catalog-transition .under-header { top: 0; }
 .catalog-transition [data-grid-item] * { animation: none !important; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .card-preview { animation: preview-arrive 330ms ease-out both; }
+  @keyframes preview-arrive { from { opacity: 0; transform: translateX(var(--slide-in, 5%)); } }
+}

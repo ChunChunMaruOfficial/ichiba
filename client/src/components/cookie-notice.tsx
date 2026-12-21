@@ -35,18 +35,18 @@ export function CookieNotice() {
         <p className="text-sm leading-relaxed text-ink-2">
           {preferences && ANALYTICS
             ? "Мы используем необходимые cookie, а с вашего разрешения — Яндекс Метрику, Google Analytics и Microsoft Clarity (запись взаимодействий с каталогом со скрытым содержимым), чтобы понимать, что на сайте удобно, а что нет. "
-            : "Мы используем куки для того, чтобы сайт был удобным."}
-          {preferences && <Link href="/privacy#cookies" className="font-medium text-ink underline underline-offset-4">
+            : "Необходимые cookie обеспечивают вход и работу корзины. Аналитика включается только с вашего разрешения. "}
+          <Link href="/privacy#cookies" className="font-medium text-ink underline underline-offset-4">
             Подробнее
-          </Link>}
+          </Link>
         </p>
-        {ANALYTICS ? (
+        {preferences && ANALYTICS ? (
           <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
             <Button size="sm" className="md:px-6" onClick={() => choose("all")} autoFocus={false}>
               Разрешить
             </Button>
             <Button size="sm" variant="secondary" className="md:px-5" onClick={() => choose("necessary")}>
-              Только необходимые
+              Отклонить
             </Button>
           </div>
         ) : (

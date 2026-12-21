@@ -21,6 +21,7 @@ export const LEGAL = {
   /** In Belarus the registration number in the ЕГР and the УНП are one number. */
   unp: "193959903",
   registered: { shown: "28 января 2026 г.", iso: "2026-01-28" },
+  siteRegistration: { number: "221524", date: "16 декабря 2026 г." },
   addressParts: ADDRESS,
   address: `${ADDRESS.postalCode}, ${ADDRESS.country}, г. ${ADDRESS.locality}, ${ADDRESS.street}`,
   email: "info@ichiba.by",
@@ -34,8 +35,8 @@ export const LEGAL = {
    */
   authority: { name: "отдел торговли и услуг администрации Советского района г. Минска", phones: [phone("+375 17 377-13-93"), phone("+375 17 318-13-33")] },
   /** Must match PRIVACY_VERSION in server/src/auth/auth.service.ts. */
-  version: "2026-12-16",
-  updated: "16 декабря 2026 г.",
+  version: "2026-12-22",
+  updated: "22 декабря 2026 г.",
 };
 
 export type Phone = (typeof LEGAL)["phone"];

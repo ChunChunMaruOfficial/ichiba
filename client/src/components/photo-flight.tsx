@@ -103,6 +103,8 @@ const loaded = (el: HTMLElement) => el instanceof HTMLImageElement && el.complet
 
 /** The card photo inside a link: the biggest loaded <img> that isn't a blurred backdrop. */
 function photoIn(link: HTMLAnchorElement) {
+  const preview = link.querySelector<HTMLImageElement>(".card-preview img");
+  if (preview && loaded(preview)) return preview;
   let best: HTMLImageElement | null = null;
   let area = 0;
   for (const img of link.querySelectorAll<HTMLImageElement>("img")) {

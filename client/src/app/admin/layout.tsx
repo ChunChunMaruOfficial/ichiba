@@ -1,4 +1,5 @@
 "use client";
+import { pocketHome } from "@/lib/telegram-shop";
 
 import clsx from "clsx";
 import Link from "next/link";
@@ -113,7 +114,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const logout = async () => {
     await api("/auth/admin-logout", { method: "POST" }).catch(() => {});
     // Out of the admin panel and back to the site itself.
-    router.push("/");
+    router.push(pocketHome());
     await session.mutate(undefined, { revalidate: false });
   };
   if (!admin || !session.data?.ok) {

@@ -79,7 +79,7 @@ export function usePinchZoom<T extends HTMLElement>({ hiRes, onZoom, enabled = t
 
       const begin = (a: Touch, b: Touch) => {
         // The photo itself, not the blurred copy behind it (BlurBackdrop, aria-hidden).
-        const img = [...el.querySelectorAll("img")].find((i) => {
+        const img = el.querySelector<HTMLImageElement>(".card-preview img") ?? [...el.querySelectorAll("img")].find((i) => {
           const hidden = i.closest("[aria-hidden]");
           return !hidden || !el.contains(hidden);
         });

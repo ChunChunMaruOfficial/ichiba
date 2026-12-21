@@ -4,6 +4,7 @@ import { SellerCta } from "./SellerCta";
 import { SakuraBranch } from "./shop/sakura-branch";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useTelegramShop } from "@/lib/telegram-shop";
 import { reopenConsent } from "@/lib/analytics";
 import { glideToHash, glideToTop } from "@/lib/glide";
 import { ASSORTMENT, MARKETPLACE, SLOGAN } from "@/lib/site-copy";
@@ -124,7 +125,10 @@ const COLUMNS: Array<[string, Array<[string, string]>]> = [
 export function Footer() {
   const pathname = usePathname();
   const onClick = useGlideClick();
-  if (focusedFlow(pathname) || pathname === '/telegram' || pathname.startsWith('/telegram/')) return null;
+  const pocket = useTelegramShop();
+  if (focusedFlow(pathname)) return null;
+  if (pocket) return pathname==="/settings" || pathname.startsWith("/privacy") ?
+    <div className="px-4 pb-28 text-center"><button className="underline" onClick={reopenConsent}>Настройки cookie</button></div> : null;
   return (
     // On phones the tab bar's room is kept below the cloth, not in it: at the end of the page the footer ends right on the
     // bar. The cloth tucks 1 px under the bar's top edge, so a fractional page height never leaves a hairline of paper.
@@ -176,14 +180,13 @@ export function Footer() {
               who runs it, how to reach it and when, where buyers complain. */}
           <div className="flex max-w-4xl flex-col gap-1.5 leading-relaxed">
             <p>
-              © {new Date().getFullYear()} ichiba · Беларусь · <FooterLink href={`mailto:${LEGAL.email}`}>{LEGAL.email}</FooterLink> · <FooterLink href={LEGAL.phone.href}>{LEGAL.phone.shown}</FooterLink>, {LEGAL.hours.shown}
+              © {new Date().getFullYear()} ichiba · <FooterLink href={`mailto:${LEGAL.email}`}>{LEGAL.email}</FooterLink> · <FooterLink href={LEGAL.phone.href}>{LEGAL.phone.shown}</FooterLink>, {LEGAL.hours.shown}
             </p>
             <p className="text-[13px]">
-              {LEGAL.operator}, УНП {LEGAL.unp}, дата регистрации {LEGAL.registered.shown} · {LEGAL.address}
+              {LEGAL.operatorFull} · УНП {LEGAL.unp} · регистрация {LEGAL.registered.shown} · {LEGAL.address}
             </p>
             <p className="text-[13px]">
-              Жалобы покупателей: <FooterLink href={LEGAL.complaintsPhone.href}>{LEGAL.complaintsPhone.shown}</FooterLink> или <FooterLink href="/complaint">форма на сайте</FooterLink>. Обращения о торговле
-              также принимает {LEGAL.authority.name}:{" "}
+              Жалобы: <FooterLink href={LEGAL.complaintsPhone.href}>{LEGAL.complaintsPhone.shown}</FooterLink> или <FooterLink href="/complaint">онлайн</FooterLink>. По вопросам торговли — {LEGAL.authority.name}:{" "}
               {LEGAL.authority.phones.map((p, i) => (
                 <span key={p.href}>
                   {i > 0 && ", "}
@@ -194,8 +197,7 @@ export function Footer() {
             </p>
             {/* Google's OAuth review reads this paragraph in the raw HTML: the sign-in is authorization only. */}
             <p className="text-[13px]">
-              Вход через Google — только для авторизации на ichiba: у Google мы запрашиваем лишь почту, имя и фото профиля, чтобы создать аккаунт и впустить вас на площадку. Как эти данные хранятся и
-              удаляются — <FooterLink href="/privacy">в политике конфиденциальности</FooterLink>.
+              Google передаёт имя, почту и фото только для регистрации и входа. <FooterLink href="/privacy">Хранение и удаление данных</FooterLink>.
             </p>
           </div>
           <span className="flex items-center gap-2 text-shu">

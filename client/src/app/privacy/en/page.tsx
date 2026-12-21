@@ -101,7 +101,7 @@ export default function PrivacyEnPage() {
                 ["Activity", "Favourites, follows, collections, cart, item views and swipes, photo zooms, time spent on an item page, which items the feed showed you — for recommendations and for the seller's anonymised statistics (how many times an item was viewed, without saying by whom)."],
                 ["Enquiries", "Name, e-mail and the text of a complaint or enquiry sent through the site's form, its subject and our reply."],
                 ["Technical data", "Session cookies; IP address — kept only in RAM to protect against password and code guessing, never written to the database; a log of AI requests (which model and what it answered, without contacts)."],
-                ["Visit statistics — only with your permission", "Which pages you open, clicks and scrolling, interaction recordings in the catalogue with text and images masked, device and browser, approximate city from your IP address. Collected by Yandex Metrica, Google Analytics and Microsoft Clarity through their cookies — only if you pressed «Allow» in the cookie notice."],
+                ["Visit statistics — only with your permission", "Which pages you open, clicks and scrolling, interaction recordings in the catalogue with text and images masked, device and browser, approximate city from your IP address. Collected by Yandex Metrica, Google Analytics and Microsoft Clarity through their cookies — only if you pressed «Allow» in cookie settings."],
               ]}
             />
             <p>
@@ -219,7 +219,7 @@ export default function PrivacyEnPage() {
 
           <Section id="cookies" n={9} title="Cookies and browser storage">
             <p>
-              <b>Essential</b> cookies and browser storage are needed for the site to work — no consent is asked for them. <b>Analytics</b> cookies of Yandex Metrica, Google Analytics and Microsoft Clarity are set only after you press «Allow» in the cookie notice. There are no advertising trackers.
+              By continuing to use this site you accept essential cookies for sign-in, security and the shopping cart. Continued use does not imply permission for analytics. <b>Analytics</b> cookies of Yandex Metrica, Google Analytics and Microsoft Clarity are set only after you press «Allow» in cookie settings. There are no advertising trackers.
             </p>
             <Table
               rows={[
@@ -227,13 +227,14 @@ export default function PrivacyEnPage() {
                 ["ichiba_admin", "Moderators only: the moderation-area sign-in cookie, kept for 8 hours."],
                 ["ichiba:recent-searches", "Browser storage: recent search queries — on your device only."],
                 ["ichiba:guest-skips", "Browser storage: which items you swiped past without signing in — so they are not shown again."],
-                ["ichiba:consent", "Browser storage: your choice in the cookie notice — whether statistics are allowed."],
+                ["ichiba:consent", "Browser storage: your choice in cookie settings — whether statistics are allowed."],
                 ["_ym_*", "Only with your permission: Yandex Metrica cookies — to tell a repeat visit from a new one and count the session; kept up to 1 year."],
                 ["_clck, _clsk", "Only with your permission: Microsoft Clarity ties catalogue views into a session. Advertising storage is off."],
                 ["_ga, _ga_*", "Only with your permission: Google Analytics cookies — the same for Google; kept up to 2 years."],
               ]}
             />
-            <p>You can change your choice at any time: the «Cookie settings» link at the bottom of every page. If you declined, the analytics cookies already set can be removed in your browser settings.</p>
+            <p>You can change your choice at any time: the «Cookie settings» link in the site footer or Pocket settings. If you declined, the analytics cookies already set can be removed in your browser settings.</p>
+            <p>Pocket remembers your buying or selling mode and when you last viewed likes. Ichiba verifies ALTCHA registration checks on its server and keeps the check identifier for up to six minutes to prevent reuse.</p>
             <p>The sign-in buttons for Google and Telegram load the scripts of those services, which may set their own cookies under their rules.</p>
           </Section>
 

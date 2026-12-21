@@ -1,5 +1,6 @@
 "use client";
 
+import { CardGallery } from "./card-gallery";
 import { BlurBackdrop } from "./blur-backdrop";
 import clsx from "clsx";
 import { useEffect, useRef, useState } from "react";
@@ -7,7 +8,7 @@ import { usePinchZoom } from "@/lib/pinch-zoom";
 import type { Card } from "@/lib/types";
 import { IconCamera } from "./ui";
 
-type PhotoProps = { card: Pick<Card, "cover" | "title" | "status">; sizes?: string; className?: string; eager?: boolean; uniform?: number; onZoom?: () => void };
+type PhotoProps = { card: Pick<Card, "cover" | "title" | "status" | "previews">; sizes?: string; className?: string; eager?: boolean; uniform?: number; onZoom?: () => void };
 
 /** A closed eye and overlapping waves, printed on a slightly tilted paper seal. */
 function HiddenSeal() {
@@ -27,6 +28,11 @@ function HiddenSeal() {
 
 export function ItemPhoto(props: PhotoProps) {
   const urls = props.card.cover?.urls;
+  if (urls && props.card.status==="PUBLISHED" && props.card.previews?.length) {
+    return <CardGallery key={urls.m} photos={props.card.previews}>
+      {active => <PhotoFrame {...props} preview={active}/>}
+    </CardGallery>;
+  }
   return <PhotoFrame key={urls && JSON.stringify([urls.s, urls.m, urls.l])} {...props} />;
 }
 
@@ -34,7 +40,7 @@ export function ItemPhoto(props: PhotoProps) {
  * Photo that fades in when loaded and keeps its real aspect ratio (no forced crop). Two fingers lift it out of the
  * card for a closer look (lib/pinch-zoom.ts); `onZoom` hears of it.
  */
-function PhotoFrame({ card, sizes = "(min-width: 1024px) 25vw, 50vw", className, eager, uniform, onZoom }: PhotoProps) {
+function PhotoFrame({ card, sizes = "(min-width: 1024px) 25vw, 50vw", className, eager, uniform, onZoom, preview }: PhotoProps & {preview?:string}) {
   const [loaded, setLoaded] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const urls = card.cover?.urls;
@@ -42,7 +48,7 @@ function PhotoFrame({ card, sizes = "(min-width: 1024px) 25vw, 50vw", className,
   const failed = !fallback;
   const img = useRef<HTMLImageElement>(null);
   const hidden = card.status === "HIDDEN";
-  const pinch = usePinchZoom<HTMLDivElement>({ hiRes: card.cover?.urls.l, onZoom, enabled: !!card.cover && !failed && !hidden });
+  const pinch = usePinchZoom<HTMLDivElement>({ hiRes: preview || card.cover?.urls.l, onZoom, enabled: !!card.cover && !failed && !hidden });
   // A server-rendered photo can finish loading before React attaches onLoad: it would then stay invisible.
   useEffect(() => {
     const el = img.current;
@@ -92,6 +98,10 @@ function PhotoFrame({ card, sizes = "(min-width: 1024px) 25vw, 50vw", className,
           <IconCamera className="size-6 opacity-50" />
         </div>
       )}
+      {preview && <div key={preview} className="card-preview pointer-events-none absolute inset-0 bg-skeleton" aria-hidden>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={preview} alt="" className="size-full object-contain" draggable={false}/>
+      </div>}
       {hidden && <HiddenSeal />}
     </div>
   );

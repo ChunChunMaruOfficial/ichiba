@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { useSession } from "@/components/session";
 import useSWR from "swr";
 import { IconHeart, IconMessage, IconReceipt, IconTag, IconBell, IconSettings, IconChevronRight, IconBag, Button, ButtonLink } from "@/components/ui";
+import { rememberPocket } from "@/lib/telegram-shop";
 import { SwipeDeck } from "@/components/search-results-lazy";
 import { SakuraBranch } from "@/components/shop/sakura-branch";
 import { Wordmark } from "@/components/logo";
@@ -37,7 +38,7 @@ export default function MiniApp() {
   }, [me,router,loading,ready,signingIn]);
   useEffect(() => {
     const data = ready && host()?.initData;
-    if (!data || loading || me || attempted.current) return;
+    if (!data || loading || me || attempted.current || new URLSearchParams(location.search).has("signedOut")) return;
     attempted.current = true;
     setSigningIn(true);
     api<{ user: unknown }>("/auth/telegram-mini", {
@@ -60,6 +61,7 @@ export default function MiniApp() {
         src="https://telegram.org/js/telegram-web-app.js"
         onError={() => setReady(true)}
         onReady={() => {
+          rememberPocket();
           host()?.ready();
           host()?.expand();
           setReady(true);
@@ -101,13 +103,14 @@ function Pocket({me}: {me: Me}) {
   });
   const storage = "pocket-mode:" + me.id;
   const [buy,setBuy] = useState(() => {
+    if (typeof window !== "undefined" && new URLSearchParams(location.search).has("market")) return true;
     try { return sessionStorage.getItem(storage) === "buy"; } catch { return false; }
   });
   function switchMode(value:boolean) {
     setBuy(value);
     try { sessionStorage.setItem(storage,value ? "buy" : "sell"); } catch {}
   }
-  const [market,setMarket] = useState<"brands"|"resale">("brands");
+  const [market,setMarket] = useState<"brands"|"resale">(()=>typeof window !== "undefined" && new URLSearchParams(location.search).get("market")==="resale" ? "resale":"brands");
   const metrics = me.isBrand
     ? [[d?.followers,"Новые подписчики"],[d?.weeklyLikes,"Сохранения"],[d?.sales,"Сделки"]]
     : [[d && (d.stock.PUBLISHED ?? 0),"В продаже"],[d && (d.stock.RESERVED ?? 0),"В резерве"],[d && (d.stock.DRAFT ?? 0),"Черновики"]];
@@ -146,7 +149,7 @@ function Pocket({me}: {me: Me}) {
       <h2 className={styles.heading}>Мои подборки</h2>
       <Link className={styles.row} href="/favorites">В продаже из избранного <strong>{d?.favorites ?? "—"}</strong></Link>
       <Link className={styles.row} href="/following">Подписки <strong>{d?.following ?? "—"}</strong></Link>
-      <ButtonLink href="/search" className="w-full mt-4">Найти вещи</ButtonLink>
+      <Button variant="secondary" onClick={()=>window.scrollTo({top:0})}>К подбору вещей</Button>
     </> : <>
       {active.length > 0 && <>
       <h2 className={styles.heading}>Дела магазина</h2>

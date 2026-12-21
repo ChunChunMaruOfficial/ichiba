@@ -101,6 +101,10 @@ export default function ContactsPage() {
           <br />
           Юридический адрес: {LEGAL.address}
         </dd>
+        <dt className="font-semibold text-ink">Регистрация сайта</dt>
+        <dd>
+          ichiba.by · № {LEGAL.siteRegistration.number} от {LEGAL.siteRegistration.date} в Государственном реестре информационных сетей, систем и ресурсов национального сегмента глобальной компьютерной сети Интернет, размещённых на территории Республики Беларусь.
+        </dd>
 
         <dt className="font-semibold text-ink">Обращения граждан</dt>
         <dd>

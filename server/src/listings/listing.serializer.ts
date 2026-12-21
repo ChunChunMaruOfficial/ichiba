@@ -3,7 +3,7 @@ import { photoUrls, type StoredPhoto } from '../media/media.service.js';
 import { seoOf } from '../seo/seo.service.js';
 
 export const cardInclude = {
-  photos: { orderBy: [{ isCover: 'desc' }, { order: 'asc' }], take: 1 },
+  photos: { orderBy: [{ isCover: 'desc' }, { order: 'asc' }], take: 10, select: { width:true, height:true, key:true, provider:true } },
   seller: { select: { id: true, username: true, brandVerifiedAt: true, brandName: true } },
   video: { select: { id: true } },
   auctions: {
@@ -53,6 +53,7 @@ export function serializeCard(l: CardListing, favoriteIds?: Set<string>) {
     category: l.category,
     subcategory: l.subcategory,
     status: l.status,
+    ...(l.photos.length > 1 && l.status === 'PUBLISHED' ? { previews:l.photos.slice(1).map(p=>photoUrls(p).m) } : {}),
     cover: cover ? { width: cover.width, height: cover.height, urls: photoUrls(cover) } : null,
     /** `brand`: a «Бренд» seller's name, which the card shows instead of the nickname; null for everyone else. */
     seller: { id: l.seller.id, username: l.seller.username, brand: l.seller.brandVerifiedAt ? (l.seller.brandName ?? l.seller.username) : null },

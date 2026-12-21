@@ -26,6 +26,7 @@ import { IconBag, IconBell, IconChart, IconChevronLeft, IconHanger, IconHeart, I
 
 function Logo({ className }: { className?: string }) {
   // The wave (globals.css · .wm-wave) plays once per hover on desktop and per tap on phones.
+  const home = useTelegramShop() ? "/telegram" : "/";
   const [wave, setWave] = useState(0);
   const play = () => setWave((n) => n + 1);
   const pathname = usePathname();
@@ -44,12 +45,12 @@ function Logo({ className }: { className?: string }) {
     if (pathname === "/" && !window.location.search) return;
     const started = window.location.href;
     setTimeout(() => {
-      if (window.location.href === started) window.location.assign("/");
+      if (window.location.href === started) window.location.assign(home);
     }, 1000);
   };
   return (
     <Link
-      href="/"
+      href={home}
       aria-label="ichiba — на главную"
       className={clsx("flex shrink-0 items-center text-ink", className)}
       onClick={goHome}
@@ -373,12 +374,24 @@ export function Header() {
   const { me, loading, openAuth } = useSession();
   const pathname = usePathname();
   // The phone search row under the header: on the brands' catalogue and on «Вторичка», each searching its own market.
+  const embedded = useTelegramShop();
   const showMobileSearch = pathname === "/" || pathname === "/resale";
   const resaleZone = pathname.startsWith("/resale") || pathname.startsWith("/wardrobes");
   const header = useRef<HTMLElement>(null);
   useChromeMotion(header, pathname);
   // The admin area is a tool of its own: no site header there, its tab row is the only navigation.
   const adminArea = pathname.startsWith("/admin");
+  if (embedded) {
+    if (adminArea || focusedFlow(pathname) || pathname === "/telegram" || pathname.startsWith("/telegram/")) return null;
+    return <header ref={header} data-chrome="app-bar" className="bg-washi sticky top-0 z-40 border-b border-line">
+      <div className="mx-auto flex h-14 max-w-2xl items-center gap-2 px-4">
+        <Logo /><Link href="/telegram" className="font-display text-xl text-muted">pocket</Link>
+        <Link href="/cart" aria-label="Корзина" className="ml-auto grid size-11 place-items-center"><IconBag/></Link>
+        <Link href="/notifications" aria-label="Уведомления" className="grid size-11 place-items-center"><IconBell/></Link>
+        <Link href="/settings" aria-label="Настройки" className="grid size-11 place-items-center"><IconSettings/></Link>
+      </div>
+    </header>;
+  }
 
   return (
     <header
@@ -493,6 +506,7 @@ export function Main({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   // A short fade on every page change. Opacity only: a transform on <main> would carry the pages' fixed bars
   // (the sell form's bottom bar) along with it. Chats switch inside their own shell, with a skeleton instead.
+  const embedded = useTelegramShop();
   const main = useRef<HTMLElement>(null);
   const prev = useRef(pathname);
   useLayoutEffect(() => {
@@ -518,6 +532,7 @@ export function Main({ children }: { children: React.ReactNode }) {
       data-chrome="main"
       tabIndex={-1}
       className={clsx(
+        embedded && !focusedFlow(pathname) && "pb-[calc(76px+env(safe-area-inset-bottom))]",
         focusedFlow(pathname) ? !isThread(pathname) && "pb-[calc(76px+env(safe-area-inset-bottom))] md:pb-0" : "max-md:min-h-[calc(100lvh-var(--header-h,57px)-3rem)]",
       )}
     >
