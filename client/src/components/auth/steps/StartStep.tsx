@@ -4,7 +4,7 @@ import { useRememberedAccounts, forgetAccount } from "@/lib/accounts";
 import { api, ApiError } from "@/lib/api";
 import { GoogleButton, TelegramButton } from "../components/SocialButton";
 import { SavedAccountCard } from "../components/SavedAccountCard";
-import type { AuthApi, Session } from "../api/auth";
+import type { AuthApi, Session, Result } from "../api/auth";
 import { link, t } from "../i18n";
 
 type Social = "google" | "telegram";
@@ -17,7 +17,7 @@ function preference() {
 }
 
 export function StartStep({ client, email, login, busy }: {
-  client: AuthApi; email: () => void; login: (method: Method | "device", task: () => Promise<Session>) => void; busy: boolean;
+  client: AuthApi; email: () => void; login: (method: Method | "device", task: () => Promise<Result>) => void; busy: boolean;
 }) {
   const { data } = useSWR<{ google?: string; telegramBotId?: string }>("/auth/providers");
   const [last] = useState(preference);

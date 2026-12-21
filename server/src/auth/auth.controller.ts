@@ -1,3 +1,6 @@
+import { Header } from '@nestjs/common';
+import { RedisService } from '../redis/redis.js';
+import { registrationChallenge, requireCaptcha } from './captcha.js';
 import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, Post, Query, Res, UnauthorizedException } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
@@ -17,6 +20,7 @@ const code = z.string().regex(/^\d{6}$/, 'Код — 6 цифр');
 const DeviceKeyDto = z.object({ key: z.string().min(20).max(200) });
 
 const RegisterDto = z.object({
+  captcha: z.string().min(1).max(8192),
   login,
   password,
   username: z.string().trim().toLowerCase().regex(USERNAME_RE, 'Латиница, цифры и _, от 3 до 24 символов'),
@@ -38,6 +42,7 @@ const TelegramDto = z.object({
 });
 const StartDto = z.object({ login });
 const CompleteDto = z.object({
+  captcha: z.string().min(1).max(8192),
   token: z.string().min(20),
   username: z.string().trim().toLowerCase().regex(USERNAME_RE, 'Латиница, цифры и _, от 3 до 24 символов'),
   acceptPrivacy: z.literal(true, { error: 'Нужно согласие на обработку персональных данных' }),
@@ -50,7 +55,14 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly users: UsersService,
+    private readonly redis: RedisService,
   ) {}
+
+  @Get('captcha')
+  @Header('Cache-Control','no-store')
+  challenge() {
+    return registrationChallenge();
+  }
 
   @Get('username-available')
   @Throttle({ default: { limit: 120, ttl: 60_000 } })
@@ -78,11 +90,13 @@ export class AuthController {
   @Post('complete')
   @HttpCode(200)
   async complete(@Body(new ZodPipe(CompleteDto)) dto: z.infer<typeof CompleteDto>, @Res({ passthrough: true }) res: Response) {
+    await requireCaptcha(dto.captcha,this.redis);
     return this.startSession(res, await this.auth.complete(dto.token, dto.username));
   }
 
   @Post('register')
-  register(@Body(new ZodPipe(RegisterDto)) dto: z.infer<typeof RegisterDto>) {
+  async register(@Body(new ZodPipe(RegisterDto)) dto: z.infer<typeof RegisterDto>) {
+    await requireCaptcha(dto.captcha,this.redis);
     return this.auth.register(dto);
   }
 

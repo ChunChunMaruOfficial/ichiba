@@ -6,7 +6,8 @@ import { api, ApiError } from "@/lib/api";
 import { usePresence } from "@/lib/presence";
 import type { Me } from "@/lib/types";
 import { Modal, Spinner } from "../ui";
-import { auth, type AuthApi, type Session } from "./api/auth";
+import { RegistrationCheck } from "./RegistrationCheck";
+import { auth, type Result, type AuthApi, type Session } from "./api/auth";
 import { StartStep, LAST_METHOD, type Method } from "./steps/StartStep";
 import { EmailStep } from "./steps/EmailStep";
 import { CodeStep } from "./steps/CodeStep";
@@ -98,7 +99,12 @@ function Flow({ open, onClose, onSuccess, onSignedIn, startAt, client = auth }: 
     }
   }
 
-  function finish(method: Method | "device", session: Session) {
+  const [pendingSignup,setPendingSignup] = useState<{method:Method|"device"; signup:{token:string;suggestion:string}}>();
+  function finish(method: Method | "device", session: Result) {
+    if ("signup" in session) {
+      if (active.current) setPendingSignup({method,signup:session.signup});
+      return;
+    }
     if (!active.current) return;
     if (method !== "device") {
       try { localStorage.setItem(LAST_METHOD, method); } catch { /* Storage may be disabled. */ }
@@ -127,6 +133,10 @@ function Flow({ open, onClose, onSuccess, onSignedIn, startAt, client = auth }: 
     {lock && (s.step === "code" || s.step === "password") ? <>{t.blocked} <span aria-live="off">{clock(lock)}</span></> : s.error}
   </p>;
   const shared = { feedback, address, busy: s.busy, locked: !!lock, errorId: lock || s.error ? id : undefined };
+
+  if (pendingSignup) return <Modal open={open} onClose={onClose} title="Завершить регистрацию" mobileClose>
+    <RegistrationCheck signup={pendingSignup.signup} onSuccess={session=>finish(pendingSignup.method,session)} />
+  </Modal>;
 
   return <Modal open={open} onClose={onClose} title={title} mobileClose backLabel={t.back}
     onBack={s.step === "start" || (startAt && s.step === "email") ? undefined : back}>

@@ -1,0 +1,31 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {solveChallenge} from 'altcha-lib';
+import {deriveKey} from 'altcha-lib/algorithms/pbkdf2';
+import {registrationChallenge, requireCaptcha} from '../../src/auth/captcha.js';
+
+test('registration accepts only a fresh, signed ALTCHA solution once', async t => {
+  const old = process.env.JWT_SECRET;
+  process.env.JWT_SECRET='test-only';
+  t.after(()=>{ if(old===undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET=old; });
+  const local = {client:null} as never;
+  const challenge = await registrationChallenge();
+  const solution = await solveChallenge({challenge,deriveKey});
+  assert.ok(solution);
+  const pack = () => Buffer.from(JSON.stringify({challenge,solution})).toString('base64');
+  const proof = pack();
+  await assert.rejects(requireCaptcha('bad',local));
+  const signature = challenge.signature;
+  challenge.signature='invalid';
+  await assert.rejects(requireCaptcha(pack(),local));
+  challenge.signature=signature;
+  await requireCaptcha(proof,local);
+  await assert.rejects(requireCaptcha(proof,local));
+  const keys=new Set<string>();
+  const shared={client:{set:async (key:string)=>{if(keys.has(key))return null;keys.add(key);return 'OK';}}} as never;
+  const results=await Promise.allSettled([requireCaptcha(proof,shared),requireCaptcha(proof,shared)]);
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+  t.mock.method(Date,'now',()=>Number(challenge.parameters.expiresAt)*1000+60000);
+  keys.clear();
+  await assert.rejects(requireCaptcha(proof,shared));
+});

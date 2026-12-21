@@ -21,6 +21,7 @@ const csp = [
   "frame-ancestors 'none'",
   `script-src 'self' 'unsafe-inline' ${SIGN_IN_SCRIPTS} ${ANALYTICS_SCRIPTS}${production ? "" : " 'unsafe-eval'"}`,
   "script-src-attr 'none'",
+  "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
