@@ -111,8 +111,8 @@ export function useMorePages<T>(path: string | null, first: { items: T[]; hasMor
  * sentinel mounts (lists render it only after their first page), and it keeps asking after every render while the
  * sentinel stays in view — a short page or a hit during revalidation never leaves the list stuck.
  */
-export function useSentinel(onHit: () => void, enabled = true) {
-  const [node, setNode] = useState<HTMLDivElement | null>(null);
+export function useSentinel<T extends HTMLElement = HTMLDivElement>(onHit: () => void, enabled = true) {
+  const [node, setNode] = useState<T | null>(null);
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     if (!node) return;

@@ -1,3 +1,4 @@
+import { Article } from '../common/article.js';
 import { z } from 'zod';
 import type { SizeSystem } from '../generated/prisma/client.js';
 import { CATEGORIES, CATEGORY_SLUGS, categoryBySlug, CITIES, COLOR_VALUES, MATERIALS, SELLER_SIZE_SYSTEMS, SIZES, STYLE_TAGS } from '../catalog/catalog.js';
@@ -41,6 +42,7 @@ export const ListingInput = z
   defectsDescription: z.string().trim().max(1000).nullish(),
   brand: z.string().trim().max(60).nullish(),
   color: z.enum(COLOR_VALUES as [string, ...string[]]).nullish(),
+  season: z.enum(['Весна', 'Лето', 'Осень', 'Зима', 'Демисезон', 'Всесезонный']).nullish(),
   material: z.enum(MATERIALS as [string, ...string[]], { error: 'Выберите материал из списка' }).nullish(),
   measurements: z
     .object({ shoulders: measurement, chest: measurement, waist: measurement, hips: measurement, length: measurement, sleeve: measurement, inseam: measurement, foot_length: measurement })
@@ -146,7 +148,7 @@ export const SearchQuery = z.object({
   ids: z
     .union([z.string().max(5000), z.array(z.string().max(40)).max(120)])
     .transform((v) => (Array.isArray(v) ? v : v.split(',')).map((s) => s.trim()).filter(Boolean))
-    .pipe(z.array(z.uuid()).max(120))
+    .pipe(z.array(Article).max(120))
     .optional(),
   /** brands = sellers with the brand status (the default), resale = everyone else («Вторичка»), all = both, on purpose. */
   market: z.enum(['brands', 'resale', 'all']).default('brands'),

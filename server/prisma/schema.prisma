@@ -97,6 +97,7 @@ enum CodePurpose {
 }
 
 model User {
+  shippingProfile ShippingProfile?
   id                String    @id @default(uuid())
   username          String    @unique
   email             String?   @unique
@@ -245,8 +246,17 @@ model VerificationCode {
   @@index([createdAt])
 }
 
+model ListingRedirect {
+  legacyId String @id
+  article  String @unique
+  listing  Listing @relation(fields: [article], references: [id], onDelete: Cascade)
+}
+
 model Listing {
-  id                 String           @id @default(uuid())
+  /// The article is the only listing key. Stored as decimal text for existing foreign keys.
+  id                 String           @id @default(dbgenerated("(nextval('listing_article_seq'::regclass))::text"))
+  redirect           ListingRedirect?
+  season             String?
   sellerId           String
   seller             User             @relation(fields: [sellerId], references: [id])
   status             ListingStatus    @default(DRAFT)
@@ -507,7 +517,21 @@ model FeedImpression {
   @@index([lastAt])
 }
 
+/// Private address book (first entry is the default) and optional brand dispatch settings.
+model ShippingProfile {
+  userId String @id
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  revision Int @default(1)
+  addresses Json
+  dispatch Json?
+}
+
 model BuyRequest {
+  deliveryLog Json @default("[]")
+  shippingSyncAt DateTime?
+  /// Snapshots are independent of later address book and packaging changes.
+  recipient Json?
+  shipment Json?
   id              String         @id @default(uuid())
   /// Human-readable deal number shown as "№ 10482".
   number          Int            @unique @default(autoincrement())

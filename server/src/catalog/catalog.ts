@@ -96,7 +96,7 @@ export const sizeRequired = (slug?: string | null) => (categoryBySlug(slug)?.siz
  */
 export const SIZES = {
   ALPHA: ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'],
-  RU: Array.from({ length: 12 }, (_, i) => String(42 + i * 2)),
+  RU: Array.from({ length: 14 }, (_, i) => String(38 + i * 2)),
   SHOE_EU: Array.from({ length: 12 }, (_, i) => String(35 + i)),
   JEANS_W: Array.from({ length: 13 }, (_, i) => `W${26 + i}`),
 };

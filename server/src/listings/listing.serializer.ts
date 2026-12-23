@@ -33,7 +33,7 @@ export function serializeCard(l: CardListing, favoriteIds?: Set<string>) {
   const cover = l.photos[0];
   return {
     id: l.id,
-    /** URL words after the id: /item/<id>-<slug> is the address search engines know the item by. */
+    article: l.id,
     slug: seoOf(l).slug,
     title: l.title,
     price: l.price,
@@ -45,6 +45,8 @@ export function serializeCard(l: CardListing, favoriteIds?: Set<string>) {
     scheduledAt: l.status === 'DRAFT' ? l.scheduledAt : null,
     size: sizeLabel(l),
     /** «Несколько размеров»: the buyer picks a size on the item page before buying. */
+    sizeSystem: l.sizeSystem,
+    stockSizes: l.sizes.length > 1 ? l.sizes : undefined,
     multiSize: l.sizes.length > 1,
     condition: l.condition,
     /** «Новое»: с биркой (true) или без (false). */

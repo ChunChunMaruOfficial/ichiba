@@ -43,7 +43,7 @@ export function noticeFor(type: string, p: Record<string, unknown>): { ctx: Noti
   if ((type === 'offer_new' || type === 'offer_countered') && UUID.test(str(p.offerId))) {
     const id = str(p.offerId);
     const counter = type === 'offer_countered';
-    const listingId = UUID.test(str(p.listingId)) ? str(p.listingId) : null;
+    const listingId = /^[1-9]\d{8,9}$/.test(str(p.listingId)) ? str(p.listingId) : null;
     return {
       ctx: { k: 'o', id },
       state: {

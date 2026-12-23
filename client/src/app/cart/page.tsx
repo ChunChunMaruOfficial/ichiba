@@ -5,6 +5,7 @@ import { TitleWithKanji } from "@/components/sections";
 import clsx from "clsx";
 import Link from "next/link";
 import { useState } from "react";
+import { useCheckoutShipping } from "@/components/shipping";
 import useSWR from "swr";
 import { guestCart, useGuestCart } from "@/lib/guest-cart";
 import { useSession } from "@/components/session";
@@ -12,7 +13,6 @@ import { useToast } from "@/components/toast";
 import { ManekiNeko } from "@/components/shop/maneki-neko";
 import { Nefuda } from "@/components/shop/nefuda";
 import { Receipt } from "@/components/shop/receipt";
-import { ItemCard } from "@/components/item-card";
 import { Masonry } from "@/components/masonry";
 import { Avatar } from "@/components/avatar";
 import { Badge, Button, ButtonLink, EmptyState, ErrorState, Field, IconX, Input, OptionCard, Skeleton, Textarea } from "@/components/ui";
@@ -39,15 +39,14 @@ export default function CartPage() {
  * Cart, dressed like every other list: the items are the same cards as on the home page (settings → «Оформление»
  * applies), in three columns with a sticky checkout column taking the fourth's place on desktop. On phones the
  * grid drops to two columns and the buy button parks on a fixed bar above the bottom nav. Deals still run one
- * request per seller: the checkout in the side panel picks each seller's way of receiving, while the phone, the
- * address and the comment are filled in once for everyone; one submit sends a request to every seller.
+ * request per seller: the checkout in the side panel picks each seller's way of receiving, with a recipient per seller and one shared comment; one submit sends a request to every seller.
  */
 function Cart({ me }: { me: Me | null }) {
   const money = useMoney();
   const guestItems = useGuestCart();
   const server = useSWR<{ groups: CartGroup[]; count: number }>(me ? "/cart" : null);
   // A guest's cart: the browser keeps ids (and sizes), the API shows them grouped like a signed-in cart.
-  const guest = useSWR<{ groups: CartGroup[]; count: number }>(!me && guestItems.length ? ["/cart/preview", JSON.stringify(guestItems)] : null, () => api("/cart/preview", { body: { items: guestItems } }));
+  const guest = useSWR<{ groups: CartGroup[]; count: number }>(!me && guestItems.length ? ["/cart/preview", JSON.stringify(guestItems)] : null, async () => api("/cart/preview", { body: { items: await guestCart.resolveArticles() } }));
   const { data: loaded, error, mutate } = me ? server : guest;
   const data = me ? loaded : guestItems.length ? loaded : { groups: [], count: 0 };
   const { requireAuth, refresh } = useSession();
@@ -58,8 +57,7 @@ function Cart({ me }: { me: Me | null }) {
   const [editedPhone, setPhone] = useState<string>();
   const phone = editedPhone ?? me?.phone ?? "";
   const [comment, setComment] = useState("");
-  const [point, setPoint] = useState("");
-  const [pointError, setPointError] = useState("");
+  const shipping = useCheckoutShipping(checkout ? me?.id : undefined, data?.groups.map(g => g.seller.id) ?? [], phone);
   const [fails, setFails] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
@@ -115,9 +113,7 @@ function Cart({ me }: { me: Me | null }) {
   const submitAll = async () => {
     const targets = buyable.filter(({ g }) => deliveryWays(g.deliveryOptions).length > 0);
     if (!targets.length) return;
-    const addressMissing = targets.some(({ g }) => wayOf(g) === "DELIVERY" && !point.trim());
-    setPointError(addressMissing ? "Укажите город и адрес доставки" : "");
-    if (addressMissing) return;
+    if (anyDelivery && !shipping.ready) return;
     setBusy(true);
     const deals: Deal[] = [];
     const errors: Record<string, string> = {};
@@ -134,14 +130,14 @@ function Cart({ me }: { me: Me | null }) {
               // The total shown is sent along: a price the seller changed meanwhile comes back as PRICE_CHANGED.
               ...(anyNeg ? {} : { expectedTotal: g.total }),
               deliveryMethod: way,
-              deliveryPoint: way === "DELIVERY" ? point : null,
+              recipient: way === "DELIVERY" ? shipping.recipient(g.seller.id) : undefined,
               contactPhone: phone || null,
               buyerComment: comment || null,
             },
           });
           deals.push(d);
         } catch (e) {
-          errors[g.seller.id] = e instanceof ApiError ? e.message : "Не удалось отправить запрос";
+          errors[g.seller.id] = e instanceof ApiError ? Object.values(e.fields)[0] || e.message : "Не удалось отправить запрос";
           if (e instanceof ApiError && e.code === "PRICE_CHANGED") priceChanged = true;
         }
       }),
@@ -168,14 +164,9 @@ function Cart({ me }: { me: Me | null }) {
           void submitAll();
         }}
       >
-        <Field label="Телефон для связи" htmlFor={`${idp}-cart-phone`} hint="Покажем продавцу только после подтверждения">
+        {buyable.some(({g}) => wayOf(g)==="IN_PERSON") && <Field label="Телефон для связи" htmlFor={`${idp}-cart-phone`} hint="Покажем продавцу только после подтверждения">
           <Input id={`${idp}-cart-phone`} name="phone" type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
-        </Field>
-        {anyDelivery && (
-          <Field label="Город и адрес доставки" htmlFor={`${idp}-cart-point`} required error={pointError}>
-            <Input id={`${idp}-cart-point`} name="deliveryPoint" autoComplete="street-address" value={point} onChange={(e) => setPoint(e.target.value)} error={pointError} placeholder="Минск, ул. Притыцкого, 29, кв. 12" />
-          </Field>
-        )}
+        </Field>}
         <Field label="Комментарий продавцам" htmlFor={`${idp}-cart-comment`} hint={`Придёт первым сообщением в чат каждому · ${comment.length}/300`}>
           <Textarea id={`${idp}-cart-comment`} maxLength={300} value={comment} onChange={(e) => setComment(e.target.value)} className="min-h-20" />
         </Field>
@@ -205,6 +196,7 @@ function Cart({ me }: { me: Me | null }) {
                   ))
                 )}
               </div>
+              {wayOf(g) === "DELIVERY" && shipping.render(g.seller.id)}
               {fails[g.seller.id] && (
                 <p role="alert" className="mt-2 rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
                   {fails[g.seller.id]}
@@ -220,7 +212,7 @@ function Cart({ me }: { me: Me | null }) {
           </span>
           <Nefuda className="tabular ml-4 text-[26px] font-bold leading-tight">{anyNegotiable || !buyable.length ? grandLabel : <RollingNumber value={grand} format={money.format} />}</Nefuda>
         </div>
-        <Button type="submit" size="lg" block loading={busy}>
+        <Button type="submit" size="lg" block loading={busy} disabled={anyDelivery && !shipping.ready}>
           {busy ? "Отправляем запрос…" : buyable.length > 1 ? "Отправить запросы продавцам" : "Отправить запрос продавцу"}
         </Button>
         <p className="text-xs text-muted">

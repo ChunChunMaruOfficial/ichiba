@@ -120,6 +120,7 @@ test('two of a kind are at least two other items apart while other kinds remain'
     item({ category: 'tshirts' }),
   ];
   const feed = spread(pool);
+  for (const limit of [0, 1, 6, pool.length, pool.length + 1]) assert.deepEqual(spread(pool, limit), feed.slice(0, limit));
   const kinds = feed.map(kindOf);
   const lastOther = kinds.length - 1 - [...kinds].reverse().findIndex((k) => k !== 'jeans');
   for (let i = 1; i <= lastOther; i++) {

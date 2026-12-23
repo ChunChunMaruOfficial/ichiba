@@ -38,12 +38,14 @@ function ResaleFeed() {
   const sort = params.get("sort") ?? DEFAULT_SORT;
   const feed = useInfiniteCards<{ items: Card[]; total: number; chip: string }>((offset) => (searching || photo ? null : resaleFeedKey(chip, offset, sort === DEFAULT_SORT ? null : sort)));
   const sentinel = useSentinel(feed.loadMore, !feed.done);
-  const wardrobes = useSWR<{ items: Wardrobe[] }>(RESALE_WARDROBES);
+  const showFeed = !searching && !photo && params.get("mode") !== "swipe";
+  const sections = showFeed && chip === "new" && feed.items.length > 0;
+  const wardrobes = useSWR<{ items: Wardrobe[] }>(sections ? RESALE_WARDROBES : null);
   const fullWardrobes = wardrobes.data?.items.filter(fullCollage).slice(0, 10) ?? [];
 
   // «Свайп» here deals only second-hand items, as the home page's deals only brands.
   const setMode = (mode: "feed" | "swipe") => router.replace(mode === "swipe" ? "/resale?mode=swipe" : "/resale", { scroll: false });
-  const swipeProbe = useSWR<{ items: Card[] }>(sessionLoading ? null : "/swipe/deck?context=swipe_mode&market=resale&limit=1", { revalidateOnFocus: false });
+  const swipeProbe = useSWR<{ items: Card[] }>(sessionLoading || !showFeed || !feed.data ? null : "/swipe/deck?context=swipe_mode&market=resale&limit=1", { revalidateOnFocus: false });
   const [swipeEmpty, setSwipeEmpty] = useState(false);
   const noSwipe = swipeEmpty || swipeProbe.data?.items.length === 0;
   const swipeMode = params.get("mode") === "swipe" && !noSwipe;
@@ -101,7 +103,6 @@ function ResaleFeed() {
   // Laid out like the home page: the chips on top, the first screen of items, then the wardrobes and «Продайте»,
   // then the rest of the feed under «Ещё вещи».
   const [first, rest] = [feed.items.slice(0, PAGE), feed.items.slice(PAGE)];
-  const sections = chip === "new" && feed.items.length > 0;
   return (
     <div className="mx-auto max-w-[1440px] px-4 md:px-6">
       <FeedToolbar>
@@ -120,7 +121,7 @@ function ResaleFeed() {
 
       {searching ? (
         <SearchResults key={params.toString()} />
-      ) : feed.error ? (
+      ) : feed.error && !feed.data ? (
         <ErrorState message="Не удалось загрузить вещи" onRetry={() => feed.mutate()} />
       ) : !feed.data ? (
         <div className="pt-2">

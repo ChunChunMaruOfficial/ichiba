@@ -34,7 +34,7 @@ export default function SalesPage() {
   return <RequireAuth reason="чтобы увидеть свои продажи">{(me) => (
         <Suspense>
           {me.isSeller ? (
-            <Sales />
+            <Sales brand={!!me.isBrand} />
           ) : (
             // Nothing listed yet: no point in empty counters, offer the first step instead.
             <EmptyState art={<Daruma eyes={1} className="mb-2 h-40" />} title="Загадайте первую продажу" hint="Выставьте первую вещь — запросы покупателей, сделки и статистика появятся здесь">
@@ -45,7 +45,7 @@ export default function SalesPage() {
       )}</RequireAuth>;
 }
 
-function Sales() {
+function Sales({brand}:{brand:boolean}) {
   const money = useMoney();
   const router = useRouter();
   const params = useSearchParams();
@@ -63,6 +63,8 @@ function Sales() {
         <TitleWithKanji kanji="商い">
           <h1 className="rise text-3xl font-bold tracking-tight md:text-4xl">Продажи</h1>
         </TitleWithKanji>
+        {brand && <ButtonLink href="/sales/shipping" size="sm">Отправления</ButtonLink>}
+        {brand && <ButtonLink href="/settings/shipping#dispatch" variant="secondary" size="sm">Доставка</ButtonLink>}
         <ButtonLink href="/sales/stats" variant="secondary" size="sm">
           Статистика
         </ButtonLink>

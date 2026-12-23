@@ -1,3 +1,4 @@
+import { Article, articlePipe } from '../common/article.js';
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Injectable, NotFoundException, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { AuthUser, CurrentUser, Public } from '../auth/auth.guard.js';
@@ -8,7 +9,7 @@ import { ListingsService } from '../listings/listings.service.js';
 import { photoUrls } from '../media/media.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { recordActivity } from '../activity/activity.js';
-import { visibleProfile } from '../users/visibility.js';
+import { PUBLIC_PROFILE, visibleProfile } from '../users/visibility.js';
 
 /**
  * «Образы»: anyone puts 2–8 items from the whole site together into an outfit. Looks sit on their author's
@@ -24,7 +25,7 @@ type LookRow = { id: string; title: string; userId: string; createdAt: Date; ite
 
 const LookDto = z.object({
   title: z.string().trim().min(1, 'Назовите образ').max(60, 'До 60 символов'),
-  listingIds: z.array(z.uuid()).min(2, 'Выберите хотя бы 2 вещи').max(8, 'Не больше 8 вещей'),
+  listingIds: z.array(Article).min(2, 'Выберите хотя бы 2 вещи').max(8, 'Не больше 8 вещей'),
 });
 
 @Injectable()
@@ -63,6 +64,23 @@ export class LooksService {
         available: onSale.length,
       };
     });
+  }
+
+  async featured(viewerId?: string) {
+    const looks = await this.prisma.look.findMany({
+      where: {
+        user: PUBLIC_PROFILE,
+        items: { some: {}, every: { listing: {
+          market: 'CATALOG', status: 'PUBLISHED', seller: PUBLIC_PROFILE,
+          saleType: 'FIXED', priceNegotiable: false, price: { not: null },
+        } } },
+      },
+      include: { items: true },
+      orderBy: { updatedAt: 'desc' },
+      take: 16,
+    });
+    const cards = await this.serializeMany(looks, viewerId);
+    return { items: cards.filter((look) => look.available >= 2) };
   }
 
   async byUser(username: string, viewerId?: string) {
@@ -160,6 +178,12 @@ export class LooksController {
     return this.looks.byUser(username, user?.id);
   }
 
+  @Public()
+  @Get('looks/featured')
+  featured(@CurrentUser() user?: AuthUser) {
+    return this.looks.featured(user?.id);
+  }
+
   // Before looks/:id, or «mine» would be taken for an id.
   @Get('looks/mine')
   mine(@CurrentUser() user: AuthUser) {
@@ -174,12 +198,12 @@ export class LooksController {
 
   @Public()
   @Get('listings/:id/looks')
-  withListing(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user?: AuthUser) {
+  withListing(@Param('id', articlePipe) id: string, @CurrentUser() user?: AuthUser) {
     return this.looks.withListing(id, user?.id);
   }
 
   @Post('looks/:id/items/:listingId')
-  addItem(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Param('listingId', ParseUUIDPipe) listingId: string) {
+  addItem(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Param('listingId', articlePipe) listingId: string) {
     return this.looks.addItem(user.id, id, listingId);
   }
 

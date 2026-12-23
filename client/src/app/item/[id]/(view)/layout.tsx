@@ -13,6 +13,6 @@ export default async function ItemViewLayout({ children, params }: { children: R
   const segment = decodeURIComponent((await params).id);
   const id = itemIdFrom(segment);
   const l = id ? await serverFetch<ListingResponse>(`/listings/${encodeURIComponent(id)}`) : null;
-  if (l && !("unavailable" in l) && l.slug && segment !== itemSegment(l)) permanentRedirect(`/item/${itemSegment(l)}`);
+  if (l && !("unavailable" in l) && (l.article || l.slug) && segment !== itemSegment(l)) permanentRedirect(`/item/${itemSegment(l)}`);
   return children;
 }

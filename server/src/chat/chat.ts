@@ -1,3 +1,4 @@
+import { Article } from '../common/article.js';
 import { ActivityLogService } from '../activity/activity-log.service.js';
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
@@ -504,7 +505,7 @@ const LocationDto = z.object({
   replyToId: z.uuid().optional(),
 });
 
-const OpenDto = z.object({ listingId: z.uuid().optional(), requestId: z.uuid().optional() });
+const OpenDto = z.object({ listingId: Article.optional(), requestId: z.uuid().optional() });
 const SendDto = z.object({
   body: z.string().trim().max(2000, 'Не больше 2000 символов').default(''),
   replyToId: z.uuid().optional(),

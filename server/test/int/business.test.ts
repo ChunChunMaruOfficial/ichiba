@@ -14,6 +14,8 @@ import { resetAndMigrate, useTestDatabaseForApp } from './helpers/testdb.js';
 useTestDatabaseForApp();
 const { PrismaService } = await import('../../src/prisma/prisma.service.js');
 const { LandingService } = await import('../../src/seo/landing.service.js');
+const { LooksService } = await import('../../src/looks/looks.js');
+const { SearchQuery, ListingInput } = await import('../../src/listings/listings.dto.js');
 const { ListingsService } = await import('../../src/listings/listings.service.js');
 const { RequestsService } = await import('../../src/requests/requests.service.js');
 const { DisputesService, AdminDisputesController } = await import('../../src/requests/disputes.js');
@@ -87,6 +89,157 @@ after(async () => {
 });
 beforeEach(() => {
   sent.length = 0;
+});
+
+test('shipping snapshots stay private and manual drafts never mark orders in transit', async () => {
+  const { ShippingController } = await import('../../src/shipping/shipping.controller.js');
+  const shipping = new ShippingController(prisma);
+  const seller = await user({ brandVerifiedAt: new Date() });
+  const buyer = await user();
+  const item = await listing(seller.id, { deliveryOptions: ['DELIVERY'] });
+  const origin = { name: 'Магазин', phone: '+375291234567', city: 'Минск', address: 'ул. Ленина 5' };
+  const address = { ...origin, name: 'Получатель', address: 'Отделение 4', carrier: 'BELPOST' as const, kind: 'POINT' as const, postalCode: '220004' };
+  const parcel = { name: 'Худи', weight: 800, length: 30, width: 20, height: 10 };
+  const dispatch = { origin, carriers: ['BELPOST' as const], templates: [parcel] };
+  await rejects(shipping.save(buyer.auth, { revision: 0, addresses: [], dispatch }), 403);
+  await shipping.save(seller.auth, { revision: 0, addresses: [], dispatch });
+  await shipping.save(buyer.auth, { revision: 0, addresses: [address], dispatch: null });
+  assert.deepEqual(await shipping.options({ ids: [seller.id] }), { [seller.id]: ['BELPOST'] });
+  const input = { listingIds: [item.id], source: 'BUY' as const, deliveryMethod: 'DELIVERY' as const };
+  await rejects(requests.create(buyer.id, { ...input, recipient: { ...address, carrier: 'CDEK' } }), 400);
+  const order = await requests.create(buyer.id, { ...input, recipient: address });
+  await shipping.save(buyer.auth, { revision: 1, addresses: [], dispatch: null });
+  assert.equal((await requests.get(order.id, seller.id)).recipient, null);
+  await rejects(shipping.draft(seller.auth, order.id, parcel), 409);
+  await requests.accept(seller.id, order.id);
+  assert.deepEqual((await requests.get(order.id, seller.id)).recipient, address);
+  await shipping.draft(seller.auth, order.id, parcel);
+  const view = await requests.get(order.id, buyer.id);
+  assert.equal(view.shipment, null);
+  assert.equal(view.status, 'WAITING_HANDOVER');
+  await requests.setTracking(seller.id, order.id, 'BY1234567');
+  assert.equal((await requests.get(order.id, buyer.id)).status, 'IN_TRANSIT');
+  await rejects(shipping.draft(seller.auth, order.id, parcel), 409);
+});
+
+test('shipping CDEK registration uses one saved draft, isolates sellers and waits for physical handover', async (t) => {
+  const { ShippingController } = await import('../../src/shipping/shipping.controller.js');
+  const { CarriersController } = await import('../../src/shipping/carriers.controller.js');
+  const shipping = new ShippingController(prisma);
+  const api = new CarriersController(prisma);
+  const seller = await user({ brandVerifiedAt: new Date() });
+  const buyer = await user();
+  const item = await listing(seller.id, { deliveryOptions: ['DELIVERY'] });
+  const origin = { name: 'Магазин', phone: '+375291234567', city: 'Минск', address: 'ул. Ленина 5' };
+  const recipient = { ...origin, city:'Москва', name:'Получатель', address:'MOS1, Тест 1', pointCode:'MOS1', carrier:'CDEK' as const, kind:'POINT' as const, postalCode:'' };
+  const parcel = { name:'Худи', weight:800, length:30, width:20, height:10 };
+  const prev=process.env.CDEK_ACCOUNTS_JSON;
+  t.after(()=>{if(prev===undefined) delete process.env.CDEK_ACCOUNTS_JSON;else process.env.CDEK_ACCOUNTS_JSON=prev});
+  const externalId=randomUUID(),invoiceId=randomUUID();
+  let orders=0;
+  t.mock.method(globalThis,'fetch',async (url:string,init:RequestInit)=>{
+    const path=new URL(url).pathname;
+    if(path==='/v2/oauth/token')return Response.json({access_token:'test'});
+    if(path==='/v2/location/cities')return Response.json([{code:44,city:'Москва'}]);
+    if(path==='/v2/deliverypoints')return Response.json([{code:'MOS1',location:{city:'Москва',city_code:44,address:'Тест 1',latitude:55,longitude:37}}]);
+    if(path==='/v2/calculator/tariff')return Response.json({total_sum:57});
+    if(path==='/v2/orders'){
+      orders++;
+      const data=JSON.parse(String(init.body));
+      assert.equal(data.delivery_point,'MOS1');
+      assert.equal(data.packages[0].items[0].ware_key,item.id);
+      assert.equal(data.packages[0].items[0].payment.value,0);
+      return Response.json({entity:{uuid:externalId}});
+    }
+    if(path==='/v2/orders/'+externalId)return Response.json({entity:{cdek_number:'1234567'}});
+    if(path==='/v2/print/orders')return Response.json({entity:{uuid:invoiceId}});
+    if(path==='/v2/print/orders/'+invoiceId+'.pdf')return new Response('%PDF-test');
+    throw Error(path);
+  });
+  process.env.CDEK_ACCOUNTS_JSON=JSON.stringify({[seller.id]:{clientId:'mock',secret:'mock',fromCity:1,shipmentPoint:'MSQ1',pointTariff:4,doorTariff:5,tariffCurrency:'BYN',live:true,allowOrders:true}});
+  await shipping.save(seller.auth,{revision:0,addresses:[],dispatch:{origin,carriers:['CDEK'],templates:[parcel]}});
+  const order=await requests.create(buyer.id,{listingIds:[item.id],source:'BUY',deliveryMethod:'DELIVERY',recipient});
+  await requests.accept(seller.id,order.id);
+  const {preparedAt}=await shipping.draft(seller.auth,order.id,parcel);
+  assert.equal((await api.quote(seller.auth,order.id)).amount,57);
+  await rejects(api.register(buyer.auth,order.id,{preparedAt,paid:true}),404);
+  const results=await Promise.allSettled([1,2].map(()=>api.register(seller.auth,order.id,{preparedAt,paid:true})));
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1,JSON.stringify(results));
+  assert.equal(orders,1);
+  await rejects(shipping.draft(seller.auth,order.id,parcel),409);
+  assert.equal((await api.status(seller.auth,order.id)).trackingNumber,'1234567');
+  await api.invoice(seller.auth,order.id);
+  assert.equal((await api.pdf(seller.auth,order.id)).getHeaders().type,'application/pdf');
+  assert.equal((await requests.get(order.id,buyer.id)).status,'WAITING_HANDOVER');
+});
+
+test('one article across markets, legacy links, seasons and featured looks', async () => {
+  const seller = await user({ brandVerifiedAt: new Date() });
+  const first = await listing(seller.id, { market: 'CATALOG' });
+  const second = await listing(seller.id, { market: 'CATALOG', sizes: ['S', 'M'] });
+  const resale = await listing(seller.id, { market: 'RESALE', condition: 'GOOD' });
+  const legacyId = randomUUID();
+  await prisma.listingRedirect.create({ data: { legacyId, article: first.id } });
+  const saved = await listings.update(seller.id, first.id, ListingInput.parse({ season: 'Зима' }));
+  assert.equal(saved.id, first.id);
+  const detail = await listings.get(legacyId, undefined, { trackView: false });
+  assert.ok(!('unavailable' in detail));
+  assert.equal(detail.article, first.id);
+  assert.equal(detail.season, 'Зима');
+  for (const [market, item] of [['brands', first], ['resale', resale]] as const) {
+    const result = await listings.search(SearchQuery.parse({ market, q: item.id }));
+    assert.deepEqual(result.items.map(c => c.article), [item.id]);
+  }
+  const looks = new LooksService(prisma, listings);
+  const look = await looks.create(seller.id, { title: 'Две вещи', listingIds: [first.id, second.id] });
+  const featured = (await looks.featured()).items.find(l => l.id === look.id);
+  assert.deepEqual(featured?.items[1].stockSizes, ['S', 'M']);
+  await prisma.listing.update({ where: { id: second.id }, data: { status: 'SOLD' } });
+  assert.ok(!(await looks.featured()).items.some(l => l.id === look.id));
+});
+
+test('home serves a compact brand row and consistent pages', async () => {
+  const seller = await user({ brandVerifiedAt: new Date(), brandName: 'Showcase' });
+  for (let i = 0; i < 6; i++) await listing(seller.id, { market: 'CATALOG', liftedAt: new Date(1900000000000 + i * 1000) });
+  const compact = await listings.home(undefined, true);
+  assert.ok(compact.brands.some(b => b.username === seller.username));
+  assert.deepEqual(compact.categories, []);
+  const first = await listings.feed('new', 0, 3, undefined, 'brands');
+  const next = await listings.feed('new', 3, 3, undefined, 'brands');
+  const together = await listings.feed('new', 0, 6, undefined, 'brands');
+  assert.equal(first.total, together.total);
+  assert.equal(next.items.length, 3);
+  assert.deepEqual([...first.items, ...next.items].map(c => c.id), together.items.map(c => c.id));
+});
+
+test('resale wardrobes and related cards preserve visibility and per-viewer flags', async () => {
+  const seller = await user();
+  const buyer = await user();
+  const other = await user();
+  const source = await listing(seller.id, { market: 'RESALE', category: 'coats' });
+  const sibling = await listing(seller.id, { market: 'RESALE', category: 'coats' });
+  const match = await listing(other.id, { market: 'RESALE', category: 'coats' });
+  const hidden = await listing(other.id, { market: 'RESALE', category: 'coats', status: 'HIDDEN' });
+  await prisma.follow.create({ data: { followerId: buyer.id, sellerId: seller.id } });
+  await prisma.favorite.create({ data: { userId: buyer.id, listingId: match.id } });
+  await prisma.cartItem.create({ data: { userId: buyer.id, listingId: source.id } });
+  const wardrobes = await listings.wardrobes(0, 12, undefined, buyer.id);
+  const wardrobe = wardrobes.items.find(w => w.id === seller.id);
+  assert.equal(wardrobe?.followers, 1);
+  assert.equal(wardrobe?.isFollowing, true);
+  assert.equal(wardrobe?.collage.length, 2);
+  const detail = await listings.get(source.id, buyer.id, { trackView: false });
+  assert.ok(!('unavailable' in detail) && detail.inCart);
+  const guest = await listings.get(source.id, undefined, { trackView: false });
+  assert.ok(!('unavailable' in guest) && !guest.inCart && !guest.seller.isFollowing);
+  const related = await listings.related(source.id, buyer.id);
+  assert.ok(related.similar.some(c => c.id === match.id && c.isFavorite));
+  assert.ok(!related.similar.some(c => c.id === hidden.id));
+  assert.deepEqual(related.fromSeller.map(c => c.id), [sibling.id]);
+  const page = await listings.similar(source.id, 0, 1);
+  assert.equal(page.total, 2);
+  assert.equal(page.items.length, 1);
+  assert.equal(page.items[0].isFavorite, false);
 });
 
 // ---------- classification ----------

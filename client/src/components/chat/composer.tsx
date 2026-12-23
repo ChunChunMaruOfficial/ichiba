@@ -1,6 +1,5 @@
 "use client";
 
-import { FloatingTextarea } from "@/components/floating-field";
 import clsx from "clsx";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { IconPin, IconX } from "@/components/ui";
@@ -240,7 +239,7 @@ export const Composer = forwardRef<
     const el = input.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+    el.style.height = `${Math.min(el.scrollHeight + 2, 160)}px`;
   }, [draft]);
 
   const items = attachments.items;
@@ -383,7 +382,7 @@ export const Composer = forwardRef<
         <label htmlFor="chat-input" className="sr-only">
           {items.length ? "Подпись" : "Сообщение"}
         </label>
-        <FloatingTextarea caption={editing ? "Изменить сообщение" : items.length ? "Подпись" : "Сообщение"}
+        <textarea
           id="chat-input"
           ref={input}
           rows={1}
@@ -416,7 +415,7 @@ export const Composer = forwardRef<
             }
           }}
           placeholder={editing ? "Изменить сообщение…" : items.length ? "Подпись…" : "Сообщение…"}
-          className="max-h-40 min-h-11 flex-1 resize-none rounded-[22px] border border-line-strong bg-transparent px-4 py-2.5 text-[15px] leading-snug outline-none pointer-coarse:text-base focus-visible:border-ink focus-visible:shadow-[inset_0_0_0_0.5px_var(--ink)]"
+          className="max-h-40 min-h-11 min-w-0 flex-1 resize-none rounded-[22px] border border-line-strong bg-transparent px-4 py-2.5 text-[15px] leading-[22px] outline-none pointer-coarse:text-base focus-visible:border-ink focus-visible:shadow-[inset_0_0_0_0.5px_var(--ink)]"
         />
         {/* The send button appears only once there is something to send: it slides in, growing and turning
             into place, and leaves the same way when the field is cleared. */}

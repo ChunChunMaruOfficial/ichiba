@@ -128,6 +128,7 @@ export const NOTIFY_EMAIL_TYPES = new Set([
   'request_cancelled',
   'request_expired',
   'deal_handed_over',
+  'deal_delivery',
   'deal_in_transit',
   'deal_completed',
   'offer_new',
@@ -192,6 +193,8 @@ export function notificationEmail(type: string, p: Payload, unsubscribeUrl: stri
       return mail(`Запрос отменён: ${title}`, 'Срок ответа закончился', 'Запрос отменён', [`Запрос на «${title}» отменён${p.reason ? `: ${String(p.reason).toLowerCase()}` : ' — не было ответа 48 часов'}.`], ['Подробнее', deal]);
     case 'deal_handed_over':
       return mail(`Вещь передана: ${title}`, 'Подтвердите получение', 'Продавец отметил передачу', [`Продавец отметил, что передал «${title}».`, 'Когда вещь у вас — подтвердите получение. Если ничего не сделать, сделка завершится сама через 7 дней.'], ['Подтвердить получение', deal]);
+    case 'deal_delivery':
+      return mail(title, String(p.deliveryTitle), title, [String(p.deliveryTitle)], ['Открыть доставку', url('/shipping/' + String(p.requestId))]);
     case 'deal_in_transit':
       return mail(`Вещь отправлена: ${title}`, p.trackingNumber ? `Трек-номер ${String(p.trackingNumber)}` : 'Посылка в пути', 'Посылка в пути', [`Продавец отправил «${title}».`, !!p.trackingNumber && `Трек-номер: ${String(p.trackingNumber)}`], ['Открыть сделку', deal]);
     case 'deal_completed':

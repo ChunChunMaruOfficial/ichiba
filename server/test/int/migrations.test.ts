@@ -46,13 +46,24 @@ before(async () => {
   });
 });
 
+test('the listing article replaces its UUID in orders and moderation', async () => {
+  const { rows } = await withClient(c => c.query('SELECT * FROM "ListingRedirect"'));
+  assert.equal(rows.length, 4);
+  const articles = new Map(rows.map(r => [r.legacyId, r.article]));
+  for (const r of rows) assert.match(r.article, /^[1-9]\d{8,9}$/);
+  const item = await withClient(c => c.query('SELECT "listingId" FROM "BuyRequestItem" WHERE "requestId"=$1', [ids.deal]));
+  assert.equal(item.rows[0].listingId, articles.get(ids.personItem));
+  const action = await withClient(c => c.query("SELECT \"targetId\" FROM \"ModerationAction\" WHERE action='market_brands'"));
+  assert.equal(action.rows[0].targetId, articles.get(ids.movedItem));
+});
+
 test('no user, listing or deal is lost', async () => {
   const now = await withClient(counts);
   assert.deepEqual(now, before0);
 });
 
 test('every listing keeps the section it was shown in', async () => {
-  const rows = await withClient((c) => c.query(`SELECT id, market::text, "marketByAdmin", "hiddenByBlock", status::text FROM "Listing"`).then((r) => r.rows));
+  const rows = await withClient((c) => c.query(`SELECT r."legacyId" AS id, market::text, "marketByAdmin", "hiddenByBlock", status::text FROM "Listing" l JOIN "ListingRedirect" r ON r.article = l.id`).then((r) => r.rows));
   const by = Object.fromEntries(rows.map((r) => [r.id, r]));
   assert.equal(by[ids.brandItem].market, 'CATALOG');
   assert.equal(by[ids.brandGone].market, 'CATALOG');
@@ -64,7 +75,7 @@ test('every listing keeps the section it was shown in', async () => {
   assert.deepEqual(rows.filter((r) => r.marketByAdmin).map((r) => r.id), [ids.movedItem]);
   assert.ok(rows.every((r) => r.hiddenByBlock === false));
   // Items listed «Новое с биркой» before keep their tags; worn ones have no answer.
-  const tags = await withClient((c) => c.query(`SELECT id, "hasTags" FROM "Listing"`).then((r) => Object.fromEntries(r.rows.map((x) => [x.id, x.hasTags]))));
+  const tags = await withClient((c) => c.query(`SELECT r."legacyId" AS id, "hasTags" FROM "Listing" l JOIN "ListingRedirect" r ON r.article = l.id`).then((r) => Object.fromEntries(r.rows.map((x) => [x.id, x.hasTags]))));
   assert.equal(tags[ids.brandItem], true);
   assert.equal(tags[ids.personItem], null);
 });

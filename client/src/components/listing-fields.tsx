@@ -1,5 +1,6 @@
 "use client";
 
+import { SizeChart, SizeLabel } from "@/components/size-chart";
 import { FloatingInput } from "@/components/floating-field";
 import { DeliveryLabel } from "./delivery-label";
 import clsx from "clsx";
@@ -130,10 +131,11 @@ export function SizeConditionFields({ values, set, errors, meta, photos, setPhot
               ))}
             </div>
           )}
+          <SizeChart system={activeSystem} />
           <div className="flex flex-wrap gap-2">
             {sizeList(activeSystem).map((s) => (
-              <Chip key={s} disabled={locked} active={values.sizeSystem === activeSystem && (multi ? values.sizes.includes(s) : values.sizeValue === s)} onClick={() => pick(activeSystem, s)} className="min-w-12 justify-center">
-                {s}
+              <Chip key={s} disabled={locked} active={values.sizeSystem === activeSystem && (multi ? values.sizes.includes(s) : values.sizeValue === s)} onClick={() => pick(activeSystem, s)} className="min-w-12 justify-center h-auto! min-h-11 rounded-xl! px-3!">
+                <SizeLabel system={activeSystem} value={s} />
               </Chip>
             ))}
           </div>
@@ -292,6 +294,9 @@ export function DetailFields(props: FieldsProps) {
               </button>
             ))}
           </div>
+        </Field>
+        <Field label="Сезон">
+          <Select aria-label="Сезон" value={values.season ?? ""} onChange={(v) => set({ season: v || null })} options={[{ value: "", label: "Не указан" }, ...["Весна", "Лето", "Осень", "Зима", "Демисезон", "Всесезонный"].map((value) => ({ value, label: value }))]} />
         </Field>
         <Field label="Материал">
           <Select aria-label="Материал" value={values.material ?? ""} onChange={(v) => set({ material: v || null })} options={[{ value: "", label: "Не указан" }, ...meta.materials.map((m) => ({ value: m, label: m }))]} />

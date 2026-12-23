@@ -35,7 +35,10 @@ const requestInclude = {
 } satisfies Prisma.BuyRequestInclude;
 type RequestRow = Prisma.BuyRequestGetPayload<{ include: typeof requestInclude }>;
 
+import { shippingOptions } from '../shipping/options.js';
+import type { Recipient } from '../shipping/providers.js';
 export interface DeliveryInput {
+  recipient?: Recipient;
   deliveryMethod: DeliveryMethod;
   deliveryPoint?: string | null;
   contactPhone?: string | null;
@@ -182,7 +185,19 @@ export class RequestsService {
     return r;
   }
 
-  private validateDelivery(input: DeliveryInput, allowed: DeliveryMethod[]) {
+  private async validateDelivery(input: DeliveryInput, allowed: DeliveryMethod[], sellerId: string) {
+    if (input.deliveryMethod === 'DELIVERY') {
+      const options = (await shippingOptions(this.prisma, [sellerId]))[sellerId];
+      const a = input.recipient;
+      if (options && (!a || !options.includes(a.carrier))) throw new BadRequestException({ message: 'Выберите службу доставки продавца' });
+      if (a) {
+        input.deliveryPoint = [a.city, a.address, a.postalCode].filter(Boolean).join(', ');
+        input.contactPhone = a.phone;
+      }
+    } else {
+      delete input.recipient;
+      input.deliveryPoint = null;
+    }
     if (!allowed.includes(input.deliveryMethod)) {
       throw new BadRequestException({ message: 'Продавец не предлагает этот способ получения', fields: { deliveryMethod: 'Выберите другой способ' } });
     }
@@ -212,7 +227,7 @@ export class RequestsService {
     if (listings.some((l) => l.priceNegotiable)) throw new BadRequestException({ message: 'Цена договорная — предложите свою цену или напишите продавцу', code: 'NEGOTIABLE' });
     if (listings.some((l) => !onSale.includes(l.status) || !l.price)) throw new ConflictException({ message: 'Вещь недоступна для покупки', code: 'UNAVAILABLE' });
     const allowed = listings.reduce<DeliveryMethod[]>((acc, l) => acc.filter((m) => l.deliveryOptions.includes(m)), DELIVERY_METHODS);
-    this.validateDelivery(input, allowed);
+    await this.validateDelivery(input, allowed, listings[0].sellerId);
     const measurements = input.madeToMeasure ? await this.sewingMeasurements(buyerId, listings) : null;
     const picked: Record<string, string | null> =
       input.source === 'CART'
@@ -248,6 +263,7 @@ export class RequestsService {
         discountPercent: percent,
         source: input.source,
         deliveryMethod: input.deliveryMethod,
+        recipient: input.recipient,
         deliveryPoint: input.deliveryPoint?.trim() || null,
         contactPhone: input.contactPhone?.trim() || null,
         buyerComment: commentOf(input.buyerComment),
@@ -338,13 +354,14 @@ export class RequestsService {
     const r0 = await this.load(id, buyerId);
     if (r0.buyerId !== buyerId) throw new ForbiddenException({ message: 'Это действие недоступно' });
     const allowed = r0.items.reduce<DeliveryMethod[]>((acc, i) => acc.filter((m) => i.listing.deliveryOptions.includes(m)), DELIVERY_METHODS);
-    this.validateDelivery(input, allowed);
+    await this.validateDelivery(input, allowed, r0.sellerId);
     const { r } = await this.transition(id, buyerId, {
       role: 'buyer',
       from: ['ACCEPTED'],
       to: 'WAITING_HANDOVER',
       data: {
         deliveryMethod: input.deliveryMethod,
+        recipient: input.recipient,
         deliveryPoint: input.deliveryPoint?.trim() || null,
         contactPhone: input.contactPhone?.trim() || null,
         buyerComment: commentOf(input.buyerComment),
@@ -640,7 +657,11 @@ export class RequestsService {
   async get(id: string, viewerId: string) {
     const r = await this.load(id, viewerId);
     const events = await this.prisma.buyRequestEvent.findMany({ where: { requestId: id }, orderBy: { at: 'asc' } });
-    return { ...this.serialize(r, viewerId), events: events.map((e) => ({ status: e.status, at: e.at, reason: e.reason, byMe: e.byUserId === viewerId })) };
+    return { ...this.serialize(r, viewerId),
+      recipient: viewerId === r.buyerId || CONTACTS_SHOWN.includes(r.status) ? r.recipient : null,
+      shipment: viewerId === r.sellerId ? r.shipment : null,
+      deliveryLog: r.deliveryLog,
+      events: events.map((e) => ({ status: e.status, at: e.at, reason: e.reason, byMe: e.byUserId === viewerId })) };
   }
 
   /** `all` (no filter chosen): every deal, the ones waiting for me first. */

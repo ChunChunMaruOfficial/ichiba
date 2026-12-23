@@ -1,3 +1,4 @@
+import { articlePipe } from '../common/article.js';
 import {
   Body,
   Controller,
@@ -60,7 +61,7 @@ export class ProductReviewsController {
   @Public()
   @Get('listings/:id/reviews')
   async product(
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param('id', articlePipe) id: string,
     @Query(new ZodPipe(filters)) q: z.infer<typeof filters>,
     @CurrentUser() user?: AuthUser,
   ) {

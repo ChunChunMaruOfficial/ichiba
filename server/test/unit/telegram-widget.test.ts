@@ -14,6 +14,7 @@ import { toView } from '../../src/telegram/widget-view.js';
 
 const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const ARTICLE = '100000001';
 const L1 = '11111111-2222-4333-8444-555555555555';
 const L2 = '99999999-2222-4333-8444-555555555555';
 const CHAT = 700_000_001;
@@ -257,7 +258,7 @@ test('deal cards only for the three types that wait for an answer, with https li
   assert.deepEqual(req.ctx, { k: 'r', id: L1 });
   assert.equal(req.state.u, `https://ichiba.by/deals/${L1}`);
   assert.match(req.caption, /@anya хочет купить «Плащ» за 120 BYN/);
-  assert.equal(noticeFor('offer_countered', { offerId: L1, by: 'shop', amount: 90, title: 'x', listingId: L2 })!.state.u, `https://ichiba.by/item/${L2}`);
+  assert.equal(noticeFor('offer_countered', { offerId: L1, by: 'shop', amount: 90, title: 'x', listingId: ARTICLE })!.state.u, `https://ichiba.by/item/${ARTICLE}`);
   assert.equal(noticeFor('request_new', { requestId: 'nope' }), null);
   assert.equal(noticeFor('price_drop', { listingId: L1 }), null);
   process.env.APP_URL = 'http://localhost:3000';
@@ -332,8 +333,8 @@ test('the bot’s text and keyboards become a card: heading, lines, links; only 
   assert.deepEqual(state.x, ['@anya <3 хочет купить «Плащ» за 120 BYN']);
   assert.deepEqual(state.l, [['Открыть', 'https://ichiba.by/deals/1']]);
   assert.deepEqual(state.c, [['✨ Мой магазин', 'W']]);
-  const item = htmlToCard(CHAT, 'x', [[{ text: '✨ Открыть вещь', callback_data: signed(CHAT, `W:${L1}`) }]]);
-  assert.equal(item.item, L1);
+  const item = htmlToCard(CHAT, 'x', [[{ text: '✨ Открыть вещь', callback_data: signed(CHAT, `W:${ARTICLE}`) }]]);
+  assert.equal(item.item, ARTICLE);
   assert.deepEqual(item.state.c, [['✨ Открыть вещь', 'Wv']]);
   assert.equal(htmlToCard(CHAT + 1, 'x', [[{ text: 'forged', callback_data: signed(CHAT, 'W') }]]).state.c, undefined, 'a button signed for another chat is dropped');
   const html = renderWith(CARD_HTML, htmlToCard(CHAT, '🏮 <b>Ichiba</b>\n\n<script>x</script>', kb).state);
@@ -442,14 +443,14 @@ test('«Подбор»: one photo message flipped in place; ♡ and «не мо�
   process.env.MEDIA_PUBLIC_URL = 'https://media.ichiba.by/media';
   process.env.APP_URL = 'https://ichiba.by';
   process.env.JWT_SECRET = 'test-secret-for-swipe';
-  const L3 = '33333333-2222-4333-8444-555555555555';
+  const L3 = '100000003';
   const listing = (id: string, title: string) => ({ id, status: 'PUBLISHED', title, price: 80, priceNegotiable: false, sizeValue: 'M', sellerId: B, seller: { username: 'shop', brandVerifiedAt: null, brandName: null }, photos: [{ key: `${id}.webp`, provider: 'LOCAL' }] });
-  const rows: Record<string, unknown> = { [L1]: listing(L1, 'Плащ <b>'), [L3]: listing(L3, 'Кеды') };
+  const rows: Record<string, unknown> = { [ARTICLE]: listing(ARTICLE, 'Плащ <b>'), [L3]: listing(L3, 'Кеды') };
   const prisma = { listing: { findUnique: async ({ where }: { where: { id: string } }) => rows[where.id] ?? null } };
   const svc = new TelegramSwipeService(prisma as never, { client: null } as never, {} as never, {} as never);
   const swiped: string[] = [];
   (svc as unknown as { swipe: unknown }).swipe = {
-    deck: async () => ({ items: [L1, L3].map((id) => ({ id, cover: { urls: { m: `https://media.ichiba.by/media/${id}.webp` } } })) }),
+    deck: async () => ({ items: [ARTICLE, L3].map((id) => ({ id, cover: { urls: { m: `https://media.ichiba.by/media/${id}.webp` } } })) }),
     swipe: async (_u: unknown, dto: { listingId: string; direction: string }) => void swiped.push(`${dto.direction} ${dto.listingId}`),
     undo: async () => ({ listingId: null }),
   };
@@ -459,10 +460,10 @@ test('«Подбор»: one photo message flipped in place; ♡ and «не мо�
   assert.match(String(first.body.caption), /Плащ &lt;b&gt;/, 'titles escaped');
   const kb = (first.body.reply_markup as { inline_keyboard: Array<Array<{ text: string; style?: string; callback_data?: string }>> }).inline_keyboard;
   assert.deepEqual(kb[0].map((b) => b.style), ['danger', 'success']);
-  assert.equal(verified(CHAT, kb[0][1].callback_data), `sw:r:${L1}`);
+  assert.equal(verified(CHAT, kb[0][1].callback_data), `sw:r:${ARTICLE}`);
   const answers: string[] = [];
-  await svc.button(CHAT, [A], `sw:r:${L1}`, async (t) => void answers.push(String(t)));
-  assert.deepEqual(swiped, [`right ${L1}`]);
+  await svc.button(CHAT, [A], `sw:r:${ARTICLE}`, async (t) => void answers.push(String(t)));
+  assert.deepEqual(swiped, [`right ${ARTICLE}`]);
   assert.match(answers[0], /избранное/);
   const edit = calls.find((c) => c.method === 'editMessageMedia');
   assert.ok(edit, 'the next card replaces the photo in the same message');

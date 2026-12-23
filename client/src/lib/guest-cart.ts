@@ -1,5 +1,6 @@
 "use client";
 
+import { api } from "./api";
 import { useSyncExternalStore } from "react";
 
 /**
@@ -38,7 +39,24 @@ function write(items: GuestCartItem[]) {
   for (const l of listeners) l();
 }
 
+async function resolveArticles() {
+  const ids = read().map(i => i.listingId).filter(id => /^[0-9a-f-]{36}$/i.test(id));
+  if (!ids.length) return read();
+  const map = await api<Record<string, string>>("/cart/redirects", { body: { ids } });
+  // Re-read in case the shopper added or removed a piece while the request was in flight.
+  const seen = new Set<string>();
+  const items = read().flatMap(item => {
+    const listingId = map[item.listingId] ?? item.listingId;
+    if (!/^[1-9]\d{8,9}$/.test(listingId) || seen.has(listingId)) return [];
+    seen.add(listingId);
+    return [{ ...item, listingId }];
+  });
+  write(items);
+  return items;
+}
+
 export const guestCart = {
+  resolveArticles,
   items: read,
   has: (listingId: string) => read().some((i) => i.listingId === listingId),
   add: (listingId: string, size?: string | null) => write([{ listingId, size: size ?? null }, ...read().filter((i) => i.listingId !== listingId)].slice(0, 50)),

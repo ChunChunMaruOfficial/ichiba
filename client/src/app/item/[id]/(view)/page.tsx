@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { after } from "next/server";
+import { productSizes, productSrcSet } from "@/lib/product-photo";
 import { notFound } from "next/navigation";
 import { preconnect, preload } from "react-dom";
 import { conditionLabel } from "@/lib/labels";
@@ -96,7 +98,7 @@ function productLd(l: ListingDetail, pages: ItemLandings) {
       "@type": "Product",
       name,
       url,
-      sku: l.id,
+      sku: String(l.article ?? l.id),
       image: l.photos.length ? l.photos.filter((p) => !p.isDefect).map((p) => p.urls.l) : undefined,
       description: l.description || l.seo?.description || undefined,
       category: [l.categoryLabel, l.subcategoryLabel].filter(Boolean).join(" > ") || undefined,
@@ -147,23 +149,38 @@ function productLd(l: ListingDetail, pages: ItemLandings) {
   ];
 }
 
+async function indexWithinBudget(index: Promise<LandingEntry[] | null | undefined>) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), 50); });
+  try {
+    return await Promise.race([index, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export default async function ItemPage({ params }: Props) {
   const segment = (await params).id;
-  const [l, landings] = await Promise.all([load(segment), serverFetch<LandingEntry[]>("/seo/landings", 900)]);
+  const index = serverFetch<LandingEntry[]>("/seo/landings", 900);
+  const l = await load(segment);
   // Unknown id → a real 404 status for crawlers; API trouble → the client shell retries on its own.
   if (l === null) notFound();
+  // A cold index can scan the whole catalog. Keep warming it for later requests, but
+  // let this page use the existing category/search links if the index is still busy.
+  const landings = await indexWithinBudget(index);
+  if (landings === undefined) after(async () => { await index; });
   const pages = itemLandings(landings, isDetail(l) ? l : { category: null, brand: null });
   // The first photo is the page's largest paint and lives on another origin (the API's media host): the connection and
-  // the file start from <head>. The gallery shows the same file (urls.l), so the browser reuses the preloaded copy.
+  // the file start from <head>. The gallery uses the same responsive candidates as the preload.
   const cover = isDetail(l) ? l.photos[0] : undefined;
   if (cover) {
     preconnect(new URL(cover.urls.l).origin);
-    preload(cover.urls.l, { as: "image", fetchPriority: "high" });
+    preload(cover.urls.l, { as: "image", fetchPriority: "high", imageSrcSet: productSrcSet(cover.urls), imageSizes: productSizes });
   }
   return (
     <>
       {isDetail(l) && <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(productLd(l, pages))} />}
-      <ItemView id={itemIdFrom(segment)!} initial={l} landings={pages} />
+      <ItemView id={l?.id ?? itemIdFrom(segment)!} initial={l} landings={pages} />
     </>
   );
 }

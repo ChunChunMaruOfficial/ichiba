@@ -1,3 +1,4 @@
+import { articlePipe } from '../common/article.js';
 import { Body, ConflictException, Controller, Delete, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { AuthUser, CurrentUser } from '../auth/auth.guard.js';
@@ -99,7 +100,7 @@ export class CollectionsController {
   }
 
   @Put(':id/items/:listingId')
-  async addItem(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Param('listingId', ParseUUIDPipe) listingId: string) {
+  async addItem(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Param('listingId', articlePipe) listingId: string) {
     await this.own(user.id, id);
     // Same rule as ♡: only items others can see (no drafts, hidden, blocked or deleted ones, no 500 on a wrong id).
     const listing = await this.prisma.listing.findUnique({ where: { id: listingId }, select: { status: true, hiddenByAdmin: true } });
@@ -120,7 +121,7 @@ export class CollectionsController {
   }
 
   @Delete(':id/items/:listingId')
-  async removeItem(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Param('listingId', ParseUUIDPipe) listingId: string) {
+  async removeItem(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Param('listingId', articlePipe) listingId: string) {
     await this.own(user.id, id);
     await this.prisma.collectionItem.deleteMany({ where: { collectionId: id, listingId } });
     return { ok: true };

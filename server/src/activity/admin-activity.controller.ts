@@ -99,7 +99,7 @@ export class AdminActivityController {
       ...(action ? { action: action === 'deal' ? { startsWith: 'deal_' } : action } : {}),
       ...(sellers ? { OR: [{ userId: { in: sellers.map((s) => s.id) } }, { sellerDisplayName: { contains: term, mode: 'insensitive' } }] } : {}),
       ...(since || until ? { at: { ...(since ? { gte: since } : {}), ...(until ? { lt: until } : {}) } } : {}),
-      ...(/^[0-9a-f-]{36}$/i.test(listingId) ? { listingId } : {}),
+      ...(/^[1-9]\d{8,9}$/.test(listingId) ? { listingId } : {}),
     };
     const skip = (Math.max(1, Number(page) || 1) - 1) * PAGE;
     const [total, rows, byAction, actors] = await Promise.all([

@@ -1,3 +1,4 @@
+import { articlePipe } from '../common/article.js';
 import {
   BadRequestException,
   Body,
@@ -81,7 +82,7 @@ export class ReportsController {
 
   /** "Обжаловать" for a blocked listing goes to the same moderation queue. */
   @Post('listings/:id/appeal')
-  async appeal(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ comment: z.string().trim().min(5, 'Опишите, почему блокировка ошибочна').max(1000) }))) dto: { comment: string }) {
+  async appeal(@CurrentUser() user: AuthUser, @Param('id', articlePipe) id: string, @Body(new ZodPipe(z.object({ comment: z.string().trim().min(5, 'Опишите, почему блокировка ошибочна').max(1000) }))) dto: { comment: string }) {
     const l = await this.prisma.listing.findUnique({ where: { id } });
     if (!l || l.sellerId !== user.id) throw new NotFoundException({ message: 'Такой вещи нет' });
     if (l.status !== 'BLOCKED') throw new BadRequestException({ message: 'Вещь не заблокирована' });
@@ -336,7 +337,7 @@ export class AdminController {  constructor(
    */
   @Post('listings/:id/market')
   @HttpCode(200)
-  async setMarket(@CurrentUser() admin: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(MarketDto)) dto: z.infer<typeof MarketDto>) {
+  async setMarket(@CurrentUser() admin: AuthUser, @Param('id', articlePipe) id: string, @Body(new ZodPipe(MarketDto)) dto: z.infer<typeof MarketDto>) {
     const l = await this.prisma.listing.findUnique({ where: { id }, select: { status: true, market: true, marketByAdmin: true } });
     if (!l || l.status === 'DELETED') throw new NotFoundException({ message: 'Такой вещи нет' });
     const market = dto.market === 'brands' ? 'CATALOG' : 'RESALE';
@@ -350,14 +351,14 @@ export class AdminController {  constructor(
 
   @Post('listings/:id/block')
   @HttpCode(200)
-  async block(@CurrentUser() admin: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(BlockDto)) dto: z.infer<typeof BlockDto>) {
+  async block(@CurrentUser() admin: AuthUser, @Param('id', articlePipe) id: string, @Body(new ZodPipe(BlockDto)) dto: z.infer<typeof BlockDto>) {
     await this.blockListing(admin.id, id, dto.reason);
     return { ok: true };
   }
 
   @Post('listings/:id/unblock')
   @HttpCode(200)
-  async unblock(@CurrentUser() admin: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+  async unblock(@CurrentUser() admin: AuthUser, @Param('id', articlePipe) id: string) {
     await this.unblockListing(admin.id, id, null);
     return { ok: true };
   }

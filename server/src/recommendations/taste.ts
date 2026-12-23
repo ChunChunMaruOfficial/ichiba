@@ -149,10 +149,10 @@ export const kindOf = (c: Pick<Traits, 'category' | 'subcategory'>) =>
  * or jeans every other card, looks like a dump, not a shop window), and never more than 3 in a row from one seller.
  * When the kinds left can't keep the gap, it narrows to «not side by side», then runs on.
  */
-export function spread<T extends Pick<Traits, 'category' | 'subcategory' | 'sellerId'>>(items: T[]): T[] {
+export function spread<T extends Pick<Traits, 'category' | 'subcategory' | 'sellerId'>>(items: T[], limit = items.length): T[] {
   const out: T[] = [];
   const pending = [...items];
-  while (pending.length) {
+  while (pending.length && out.length < limit) {
     const recent = out.slice(-KIND_GAP).map(kindOf);
     const tail = out.slice(-MAX_SAME_SELLER_IN_A_ROW);
     const blockedSeller = tail.length === MAX_SAME_SELLER_IN_A_ROW && tail.every((t) => t.sellerId === tail[0].sellerId) ? tail[0].sellerId : null;

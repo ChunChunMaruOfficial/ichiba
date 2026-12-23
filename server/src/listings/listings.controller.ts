@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Headers, HttpCode, Ip, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Article, articlePipe } from '../common/article.js';
+import { Body, Controller, Delete, Get, Headers, HttpCode, Ip, Param, Patch, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { AuthUser, CurrentUser, Public } from '../auth/auth.guard.js';
 import { POPULAR_BRANDS } from '../catalog/brands.js';
@@ -10,7 +11,7 @@ import { ListingsService } from './listings.service.js';
 
 const ScheduleDto = z.object({ at: z.coerce.date() });
 const EngagementDto = z.object({ ms: z.number().int().min(0).max(24 * 3600_000), photos: z.number().int().min(0).max(100) });
-const ImpressionsDto = z.object({ ids: z.array(z.string().uuid()).min(1).max(100) });
+const ImpressionsDto = z.object({ ids: z.array(Article).min(1).max(100) });
 const PageQuery = z.object({ offset: z.coerce.number().int().min(0).default(0), limit: z.coerce.number().int().min(1).max(48).default(24) });
 
 @Controller()
@@ -35,8 +36,8 @@ export class ListingsController {
 
   @Public()
   @Get('home')
-  home(@CurrentUser() user?: AuthUser) {
-    return this.listings.home(user?.id);
+  home(@CurrentUser() user?: AuthUser, @Query('compact') compact?: string) {
+    return this.listings.home(user?.id, compact === '1');
   }
 
   @Public()
@@ -67,7 +68,7 @@ export class ListingsController {
 
   @Public()
   @Get('listings/:id')
-  get(@Param('id', ParseUUIDPipe) id: string, @Ip() ip: string, @CurrentUser() user?: AuthUser, @Headers('x-ichiba-render') render?: string) {
+  get(@Param('id', new ZodPipe(z.union([z.uuid(), Article]))) id: string, @Ip() ip: string, @CurrentUser() user?: AuthUser, @Headers('x-ichiba-render') render?: string) {
     // Server-side renders (and crawlers hitting them) are not views; the browser's own request counts, once a day.
     return this.listings.get(id, user?.id, { trackView: render !== 'ssr', viewer: ip ? `ip:${ip}` : undefined });
   }
@@ -75,14 +76,14 @@ export class ListingsController {
   /** How a visit to the item page ended (sent as the page is left): time on it and photos looked at. */
   @Post('listings/:id/engagement')
   @HttpCode(204)
-  async engagement(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(EngagementDto)) dto: z.infer<typeof EngagementDto>) {
+  async engagement(@CurrentUser() user: AuthUser, @Param('id', articlePipe) id: string, @Body(new ZodPipe(EngagementDto)) dto: z.infer<typeof EngagementDto>) {
     await this.recs.engagement(user.id, id, dto.ms, dto.photos);
   }
 
   /** A photo of the item pinched open (feed card or item page): once per item per half hour. */
   @Post('listings/:id/zoom')
   @HttpCode(204)
-  async zoom(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+  async zoom(@CurrentUser() user: AuthUser, @Param('id', articlePipe) id: string) {
     await this.recs.recordOnce(user.id, 'zoom', id, 30 * 60_000);
   }
 
@@ -96,24 +97,24 @@ export class ListingsController {
   /** «Не интересно»: hide the item from this person's feeds and search (DELETE brings it back). */
   @Post('listings/:id/not-interested')
   @HttpCode(200)
-  notInterested(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+  notInterested(@CurrentUser() user: AuthUser, @Param('id', articlePipe) id: string) {
     return this.listings.setNotInterested(user.id, id, true);
   }
 
   @Delete('listings/:id/not-interested')
-  interestedAgain(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+  interestedAgain(@CurrentUser() user: AuthUser, @Param('id', articlePipe) id: string) {
     return this.listings.setNotInterested(user.id, id, false);
   }
 
   @Public()
   @Get('listings/:id/similar')
-  similar(@Param('id', ParseUUIDPipe) id: string, @Query(new ZodPipe(PageQuery)) q: z.infer<typeof PageQuery>, @CurrentUser() user?: AuthUser) {
+  similar(@Param('id', articlePipe) id: string, @Query(new ZodPipe(PageQuery)) q: z.infer<typeof PageQuery>, @CurrentUser() user?: AuthUser) {
     return this.listings.similar(id, q.offset, q.limit, user?.id);
   }
 
   @Public()
   @Get('listings/:id/related')
-  related(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user?: AuthUser) {
+  related(@Param('id', articlePipe) id: string, @CurrentUser() user?: AuthUser) {
     return this.listings.related(id, user?.id);
   }
 
@@ -123,30 +124,30 @@ export class ListingsController {
   }
 
   @Patch('listings/:id')
-  update(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(ListingInput)) dto: ListingInputT) {
+  update(@CurrentUser() user: AuthUser, @Param('id', articlePipe) id: string, @Body(new ZodPipe(ListingInput)) dto: ListingInputT) {
     return this.listings.update(user.id, id, dto);
   }
 
   @Post('listings/:id/publish')
   @HttpCode(200)
-  publish(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+  publish(@CurrentUser() user: AuthUser, @Param('id', articlePipe) id: string) {
     return this.listings.publish(user.id, id);
   }
 
   @Post('listings/:id/schedule')
   @HttpCode(200)
-  schedule(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(ScheduleDto)) dto: z.infer<typeof ScheduleDto>) {
+  schedule(@CurrentUser() user: AuthUser, @Param('id', articlePipe) id: string, @Body(new ZodPipe(ScheduleDto)) dto: z.infer<typeof ScheduleDto>) {
     return this.listings.schedule(user.id, id, dto.at);
   }
 
   @Delete('listings/:id/schedule')
-  unschedule(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+  unschedule(@CurrentUser() user: AuthUser, @Param('id', articlePipe) id: string) {
     return this.listings.unschedule(user.id, id);
   }
 
   @Post('listings/:id/bump')
   @HttpCode(200)
-  bump(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+  bump(@CurrentUser() user: AuthUser, @Param('id', articlePipe) id: string) {
     return this.listings.bump(user.id, id);
   }
 
@@ -159,18 +160,18 @@ export class ListingsController {
 
   @Post('listings/:id/hide')
   @HttpCode(200)
-  hide(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+  hide(@CurrentUser() user: AuthUser, @Param('id', articlePipe) id: string) {
     return this.listings.hide(user.id, id);
   }
 
   @Post('listings/:id/sold')
   @HttpCode(200)
-  sold(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+  sold(@CurrentUser() user: AuthUser, @Param('id', articlePipe) id: string) {
     return this.listings.markSold(user.id, id);
   }
 
   @Delete('listings/:id')
-  remove(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+  remove(@CurrentUser() user: AuthUser, @Param('id', articlePipe) id: string) {
     return this.listings.remove(user.id, id);
   }
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { CartButton } from "./cart-button";
 import { ItemPhoto } from "./item-photo";
 import clsx from "clsx";
 import Link from "next/link";
@@ -20,7 +21,7 @@ import { Hanko, IconHeart, Seal, StatusBadge } from "./ui";
 
 function BuyButton({ card, className }: { card: Card; className?: string }) {
   const router = useRouter();
-  const { me, requireAuth } = useSession();
+  const { me } = useSession();
   if (me?.id === card.seller.id || card.status === "SOLD") return null;
   if (card.auction) {
     return (
@@ -29,22 +30,12 @@ function BuyButton({ card, className }: { card: Card; className?: string }) {
       </Link>
     );
   }
-  const reserved = card.status === "RESERVED";
-  return (
-    <button
-      disabled={reserved}
-      onClick={(e) => {
-        e.preventDefault();
-        // A negotiable price or a size to pick is settled on the item page (offer, chat, size picker), not in the buy form.
-        if (card.priceNegotiable || card.multiSize) router.push(itemHref(card));
-        else requireAuth(() => router.push(`/buy/${card.id}`));
-      }}
-      className={clsx("btn-wa btn-wa-ink rounded-xl px-3 py-2 text-sm font-semibold disabled:bg-ink/10 disabled:text-ink-2", className)}
-    >
-      {/* An open price is asked for on the item page (a chat with the question ready), so the button says so. */}
-      {card.priceNegotiable ? "Узнать цену" : "Купить"}
-    </button>
-  );
+  const style = clsx("btn-wa btn-wa-ink rounded-xl px-3 py-2 text-sm font-semibold disabled:opacity-60", className);
+  if (card.status === "RESERVED") return <button disabled className={style}>В резерве</button>;
+  if (card.priceNegotiable || (card.multiSize && !card.stockSizes?.length)) {
+    return <button type="button" className={style} onClick={() => router.push(itemHref(card))}>{card.priceNegotiable ? "Узнать цену" : "Выбрать размер"}</button>;
+  }
+  return <CartButton items={[card]} className={style} />;
 }
 
 /** Round «Нравится» on the photo; the heart lands like a stamp and fills with cinnabar. */
@@ -84,7 +75,7 @@ const TILTS = [7, -4, 5, -6];
 /**
  * The seals the brand chose, in a row. In rows (`grid`) they are pressed over the photo's bottom-right corner and
  * hang past it; in the home feed they stay inside its top-right corner (clear of the price tag), stuck on askew with
- * faint tape. They step aside while the desktop hover panel / «Купить» covers the photo.
+ * faint tape. They step aside while the desktop hover panel / «В корзину» covers the photo.
  */
 function CardSeal({ card, stuck }: { card: Card; stuck?: boolean }) {
   const list = seals(card);
@@ -175,21 +166,15 @@ export function ItemCard({ card, source = "search", eager, uniform }: { card: Ca
           <StatusMark card={card} className="absolute left-3 top-3" />
         </Link>
         {/* Desktop hover / keyboard focus panel; on tablets (no hover) it is always shown, else Buy and ♡ are out of reach. */}
-        <div className="panel pointer-events-none absolute inset-x-2 bottom-2 hidden translate-y-1 rounded-[20px] p-3 opacity-0 transition-[opacity,transform] duration-200 group-focus-within:pointer-events-auto group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100 md:block [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:translate-y-0 [@media(hover:none)]:opacity-100">
-          {/* The title opens the item too: the panel covers the photo's lower part, and a click on the name did nothing.
-              Out of the tab order: the photo link above already is this card's link for keyboards and screen readers. */}
-          <Link href={itemHref(card)} tabIndex={-1} className="block truncate text-sm font-medium hover:underline hover:underline-offset-4">
-            {card.title}
-          </Link>
-          {negotiable ? (
-            <p className="mt-0.5 text-sm font-medium text-ink-2">{price}</p>
-          ) : (
-            <p className="tabular mt-0.5 text-lg font-bold">
-              <span className={reference ? "text-shu" : undefined}>{price}</span>
-              {reference && <s className="ml-2 text-sm font-normal text-muted">{referenceShown}</s>}
-            </p>
-          )}
-          <p className="truncate text-xs text-ink-2">
+        <div className="bg-[#fffaf2]/85 text-black shadow-lg backdrop-blur-md pointer-events-none absolute inset-x-2 bottom-2 hidden translate-y-1 rounded-[20px] p-3 opacity-0 transition-[opacity,transform] duration-200 group-focus-within:pointer-events-auto group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100 md:block [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:translate-y-0 [@media(hover:none)]:opacity-100">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+            <Link href={itemHref(card)} tabIndex={-1} className="min-w-0 flex-1 basis-20 truncate text-sm font-medium hover:underline">
+              {card.title}
+            </Link>
+            <span className={clsx("tabular whitespace-nowrap", negotiable ? "text-sm" : "text-lg font-bold")}>{price}</span>
+          </div>
+          <p className="truncate text-xs text-black/75">
+            {reference && <s className="mr-2">{referenceShown}</s>}
             {[size, card.condition && conditionLabel(card.condition, card.hasTags)].filter(Boolean).join(" · ")}
           </p>
           {mine ? (

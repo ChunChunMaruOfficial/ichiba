@@ -123,7 +123,7 @@ export class SeoService {
     const row = { ...l, seo: state as unknown as Prisma.JsonValue };
     const auction = l.auctions[0];
     const seo = seoOf(row, auction ? (auction.bids[0]?.amount ?? auction.startPrice) : null);
-    const page = isPublic ? fingerprint([l.status, seo.title, seo.description, seo.slug]) : 'gone';
+    const page = isPublic ? fingerprint([l.id, l.status, seo.title, seo.description, seo.slug]) : 'gone';
     let url: string | null = null;
     if (page !== prev?.page && !(page === 'gone' && !prev?.page)) {
       url = `${appUrl()}/item/${l.id}-${seo.slug}`;

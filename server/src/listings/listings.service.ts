@@ -147,8 +147,9 @@ export class ListingsService {
   }
 
   /** Loads listings by id and returns cards in the same order. */
-  private async cardsByIds(ids: string[], viewerId?: string) {
-    const rows = await this.prisma.listing.findMany({ where: { id: { in: ids } }, include: cardInclude });
+  private async cardsByIds(ids: string[], viewerId?: string, visible?: Prisma.ListingWhereInput) {
+    if (!ids.length) return [];
+    const rows = await this.prisma.listing.findMany({ where: { ...visible, id: { in: ids } }, include: cardInclude });
     const byId = new Map(rows.map((r) => [r.id, r]));
     return this.cards(ids.map((id) => byId.get(id)).filter((r): r is CardListing => !!r), viewerId);
   }
@@ -784,13 +785,18 @@ export class ListingsService {
   }
 
   /** `viewer`: who is looking when nobody is signed in (the IP), so a guest's reloads count once too. */
-  async get(id: string, viewerId?: string, opts: { trackView?: boolean; viewer?: string } = {}) {
+  async get(key: string, viewerId?: string, opts: { trackView?: boolean; viewer?: string } = {}) {
+    const article = key.includes('-')
+      ? (await this.prisma.listingRedirect.findUnique({ where: { legacyId: key.toLowerCase() } }))?.article
+      : key;
+    if (!article) throw new NotFoundException({ message: 'Такой вещи нет' });
     const listing = await this.prisma.listing.findUnique({
-      where: { id },
+      where: { id: article },
       include: { photos: { orderBy: { order: 'asc' } }, video: true, seller: { select: { id: true, username: true, city: true, createdAt: true, listingsHiddenAt: true, deletedAt: true } } },
     });
     if (!listing || listing.status === 'DELETED') throw new NotFoundException({ message: 'Такой вещи нет' });
 
+    const id = listing.id;
     const isOwner = viewerId === listing.sellerId;
     if (!isOwner) {
       if (listing.status === 'DRAFT') throw new NotFoundException({ message: 'Такой вещи нет' });
@@ -851,6 +857,8 @@ export class ListingsService {
     const seo = seoOf(listing, auction?.status === 'ACTIVE' ? (auction.currentBid ?? auction.startPrice) : null);
     return {
       id: listing.id,
+      article: listing.id,
+      season: listing.season,
       slug: seo.slug,
       seo,
       status: listing.status,
@@ -938,25 +946,34 @@ export class ListingsService {
    * A seller's 2×2 collage: their latest items, one of each kind (a hoodie, jeans, shoes, a cap — not four caps),
    * topped up with the latest others when they sell fewer kinds.
    */
-  async collage(sellerId: string) {
-    const latest = await this.prisma.listing.findMany({
-      where: { sellerId, status: 'PUBLISHED' },
-      include: { photos: { orderBy: [{ isCover: 'desc' }, { order: 'asc' }], take: 1 } },
-      orderBy: { publishedAt: 'desc' },
-      take: 60,
+  private async collages(sellerIds: string[]) {
+    const sellers = await this.prisma.user.findMany({
+      where: { id: { in: sellerIds } },
+      select: {
+        id: true,
+        listings: {
+          where: { status: 'PUBLISHED' },
+          select: { category: true, subcategory: true, photos: { ...cardInclude.photos, take: 1 } },
+          orderBy: { publishedAt: 'desc' },
+          take: 60,
+        },
+      },
     });
-    const picked: typeof latest = [];
-    const kinds = new Set<string>();
-    for (const l of latest) {
-      if (picked.length === 4 || kinds.has(kindOf(l))) continue;
-      kinds.add(kindOf(l));
-      picked.push(l);
-    }
-    for (const l of latest) if (picked.length < 4 && !picked.includes(l)) picked.push(l);
-    return picked.map((l) => {
-      const p = l.photos[0];
-      return p ? { width: p.width, height: p.height, urls: serializePhoto(p).urls } : null;
-    });
+    return new Map(sellers.map(({ id, listings }) => {
+      const picked: typeof listings = [];
+      const kinds = new Set<string>();
+      for (const l of listings) {
+        if (picked.length === 4) break;
+        if (kinds.has(kindOf(l))) continue;
+        kinds.add(kindOf(l));
+        picked.push(l);
+      }
+      for (const l of listings) if (picked.length < 4 && !picked.includes(l)) picked.push(l);
+      return [id, picked.map(l => {
+        const p = l.photos[0];
+        return p ? { width: p.width, height: p.height, urls: photoUrls(p) } : null;
+      })] as const;
+    }));
   }
 
   async sellerSummary(sellerId: string, viewerId?: string) {
@@ -967,15 +984,15 @@ export class ListingsService {
 
   /** Seller summaries for many sellers at once: one grouped query per metric, whatever the number of sellers. */
   async sellerSummaries(ids: string[], viewerId?: string) {
-    const [users, listingCounts, followers, following, deals, ratings, viewerFollows, shops, channels] = await Promise.all([
+    const [users, listingCounts, ratings, viewerFollows, shops, channels] = await Promise.all([
       this.prisma.user.findMany({
         where: { id: { in: ids } },
-        select: { id: true, username: true, city: true, bio: true, createdAt: true, bundleDiscounts: true, brandVerifiedAt: true, brandName: true, avatar: { select: { key: true, provider: true } } },
+        select: { id: true, username: true, city: true, bio: true, createdAt: true, bundleDiscounts: true, brandVerifiedAt: true, brandName: true,
+          avatar: { select: { key: true, provider: true } },
+          _count: { select: { followers: true, following: true, sales: { where: { status: 'COMPLETED' } } } },
+        },
       }),
       this.prisma.listing.groupBy({ by: ['sellerId', 'status'], where: { sellerId: { in: ids }, status: { in: [...VISIBLE_IN_FEED, 'SOLD'] } }, _count: { _all: true } }),
-      this.prisma.follow.groupBy({ by: ['sellerId'], where: { sellerId: { in: ids } }, _count: { _all: true } }),
-      this.prisma.follow.groupBy({ by: ['followerId'], where: { followerId: { in: ids } }, _count: { _all: true } }),
-      this.prisma.buyRequest.groupBy({ by: ['sellerId'], where: { sellerId: { in: ids }, status: 'COMPLETED' }, _count: { _all: true } }),
       this.prisma.review.groupBy({ by: ['sellerId'], where: { sellerId: { in: ids }, hidden: false }, _avg: { rating: true }, _count: { _all: true } }),
       viewerId ? this.prisma.follow.findMany({ where: { followerId: viewerId, sellerId: { in: ids } }, select: { sellerId: true } }) : [],
       // Accounts mirrored from the brand's own shop (shops/) or Telegram channel (tg/): the «живой каталог» plaque.
@@ -997,14 +1014,11 @@ export class ListingsService {
       const m = r.status === 'SOLD' ? sold : active;
       m.set(r.sellerId, (m.get(r.sellerId) ?? 0) + r._count._all);
     }
-    const followerCount = new Map(followers.map((r) => [r.sellerId, r._count._all]));
-    const followingCount = new Map(following.map((r) => [r.followerId, r._count._all]));
-    const dealCount = new Map(deals.map((r) => [r.sellerId, r._count._all]));
     const ratingOf = new Map(ratings.map((r) => [r.sellerId, r]));
     const followed = new Set(viewerFollows.map((f) => f.sellerId));
     return new Map(
       users.map((user) => {
-        const { bundleDiscounts, avatar, brandVerifiedAt, brandName, ...profile } = user;
+        const { bundleDiscounts, avatar, brandVerifiedAt, brandName, _count, ...profile } = user;
         const rating = ratingOf.get(user.id);
         const summary = {
           /** «Бренд» status: the brand's name, or null. */
@@ -1013,9 +1027,9 @@ export class ListingsService {
           avatar: avatar ? photoUrls(avatar) : null,
           activeCount: active.get(user.id) ?? 0,
           soldCount: sold.get(user.id) ?? 0,
-          followers: followerCount.get(user.id) ?? 0,
-          following: followingCount.get(user.id) ?? 0,
-          completedDeals: dealCount.get(user.id) ?? 0,
+          followers: _count.followers,
+          following: _count.following,
+          completedDeals: _count.sales,
           isFollowing: !!viewerId && viewerId !== user.id && followed.has(user.id),
           rating: rating?._count._all ? { avg: Math.round((rating._avg.rating ?? 0) * 10) / 10, count: rating._count._all } : null,
           bundleDiscounts: tiersOf(bundleDiscounts),
@@ -1042,7 +1056,11 @@ export class ListingsService {
         ...(viewerId ? { sellerId: { not: viewerId } } : {}),
         ...(listing.groupId ? { NOT: { groupId: listing.groupId } } : {}),
       },
-      include: { ...cardInclude, photos: { orderBy: [{ isCover: 'desc' }, { order: 'asc' }], take: 1 } },
+      // Rank lightweight candidates; fetch seller, media and auction data only for the selected page.
+      select: {
+        id: true, subcategory: true, brand: true, color: true, gender: true, sizeValue: true, price: true,
+        photos: { orderBy: cardInclude.photos.orderBy, take: 1, select: { dhash: true } },
+      },
       orderBy: { liftedAt: 'desc' },
       take: pool,
     });
@@ -1076,7 +1094,13 @@ export class ListingsService {
       }
       return { l, s };
     });
-    return scored.sort((a, b) => b.s - a.s).map((x) => x.l);
+    const ids = scored.sort((a, b) => b.s - a.s).map((x) => x.l.id);
+    return {
+      ids,
+      page: (offset: number, limit: number) => this.cardsByIds(ids.slice(offset, offset + limit), viewerId, {
+        status: { in: VISIBLE_IN_FEED }, market: listing.market,
+      }),
+    };
   }
 
   /**
@@ -1128,8 +1152,8 @@ export class ListingsService {
     const ranked = await this.rankSimilar(listing, viewerId);
     return {
       source: { id: listing.id, title: listing.title },
-      items: await this.cards(ranked.slice(offset, offset + limit), viewerId),
-      total: ranked.length,
+      items: await ranked.page(offset, limit),
+      total: ranked.ids.length,
     };
   }
 
@@ -1137,22 +1161,20 @@ export class ListingsService {
     const listing = await this.publicListing(id, viewerId);
     const base = { status: { in: VISIBLE_IN_FEED }, id: { not: id } };
 
-    const [ranked, fromSeller] = await Promise.all([
+    const [ranked, fromSeller, personalized] = await Promise.all([
       this.rankSimilar(listing, viewerId, 120),
       this.prisma.listing.findMany({ where: { ...base, sellerId: listing.sellerId }, include: cardInclude, orderBy: { publishedAt: 'desc' }, take: 8 }),
+      viewerId ? this.recs.hasProfile(viewerId) : false,
     ]);
-    const similar = ranked.slice(0, 8);
+    const [similar, sellerCards, recommendations] = await Promise.all([
+      ranked.page(0, 8),
+      this.cards(fromSeller, viewerId),
+      personalized && viewerId ? this.feed('for_you', 0, 16, viewerId, marketOf(listing), `item:${marketOf(listing)}`) : null,
+    ]);
 
-    let forYou: Awaited<ReturnType<ListingsService['cards']>> = [];
-    if (viewerId && (await this.recs.hasProfile(viewerId))) {
-      const exclude = new Set([id, ...similar.map((s) => s.id), ...fromSeller.map((s) => s.id)]);
-      forYou = (await this.feed('for_you', 0, 16, viewerId, marketOf(listing), `item:${marketOf(listing)}`)).items.filter((c) => !exclude.has(c.id)).slice(0, 8);
-    }
-    return {
-      similar: await this.cards(similar, viewerId),
-      fromSeller: await this.cards(fromSeller, viewerId),
-      forYou,
-    };
+    const exclude = new Set([id, ...similar.map(s => s.id), ...sellerCards.map(s => s.id)]);
+    const forYou = recommendations?.items.filter(c => !exclude.has(c.id)).slice(0, 8) ?? [];
+    return { similar, fromSeller: sellerCards, forYou };
   }
 
   // ---------- read: discovery ----------
@@ -1235,23 +1257,28 @@ export class ListingsService {
     // Cheaper or dearer first; otherwise newest first, but no two of a kind side by side.
     const priceOrder: Prisma.ListingOrderByWithRelationInput[] | null =
       order === 'cheap' ? [{ price: { sort: 'asc', nulls: 'last' } }] : order === 'expensive' ? [{ price: { sort: 'desc', nulls: 'last' } }] : null;
-    const [pool, total] = await Promise.all([
-      this.prisma.listing.findMany({ where, select: RANK_SELECT, orderBy: priceOrder ?? [{ liftedAt: { sort: 'desc', nulls: 'last' } }, { publishedAt: 'desc' }], take: CANDIDATE_POOL }),
-      this.prisma.listing.count({ where }),
-    ]);
-    const ids = (priceOrder ? pool.map((p) => p.id) : spread(pool).map((p) => p.id));
-    return { chip: effective, items: await this.cardsByIds(ids.slice(offset, offset + limit), viewerId), total: Math.min(total, ids.length) };
+    // This feed is capped at the candidate pool. Its length is already the capped count.
+    // Only the prefix through this page participates in the ordering.
+    const pool = await this.prisma.listing.findMany({
+      where,
+      select: { id: true, category: true, subcategory: true, sellerId: true },
+      orderBy: priceOrder ?? [{ liftedAt: { sort: 'desc', nulls: 'last' } }, { publishedAt: 'desc' }],
+      take: CANDIDATE_POOL,
+    });
+    const ordered = priceOrder ? pool : spread(pool, offset + limit);
+    const ids = ordered.slice(offset, offset + limit).map(p => p.id);
+    return { chip: effective, items: await this.cardsByIds(ids, viewerId), total: pool.length };
   }
 
   /**
    * Data for the home page, the brands' showcase: the feed above is market=brands, under it the brands themselves and
    * the categories. The second-hand market lives on its own page (/resale) and isn't mixed in here.
    */
-  async home(viewerId?: string) {
+  async home(viewerId?: string, compact = false) {
     // Counts and category tiles are the same for everyone: computed at most every two minutes. The brands block is
     // too for guests; a signed-in viewer gets their own (their brand left out, «Вы подписаны»).
     const [shared, brands] = await Promise.all([
-      this.cache.get('home', 120_000, () => this.homeShared()),
+      this.cache.get(compact ? 'home:compact' : 'home', 120_000, () => this.homeShared(compact)),
       viewerId ? this.topWardrobes(viewerId, 'brands') : this.cache.get('home:brands', 120_000, () => this.topWardrobes(undefined, 'brands')),
     ]);
     return { totalVisible: shared.totalVisible, brandsVisible: shared.brandsVisible, brands, categories: shared.categories, forYouAvailable: !!viewerId };
@@ -1262,11 +1289,11 @@ export class ListingsService {
     return this.cache.get('count', 60_000, async () => ({ total: await this.prisma.listing.count({ where: { status: { in: VISIBLE_IN_FEED } } }) }));
   }
 
-  private async homeShared() {
+  private async homeShared(compact: boolean) {
     const [totalVisible, brandsVisible, categoryCounts] = await Promise.all([
       this.prisma.listing.count({ where: { status: { in: VISIBLE_IN_FEED } } }),
       this.prisma.listing.count({ where: { status: { in: VISIBLE_IN_FEED }, ...marketWhere('brands') } }),
-      this.prisma.listing.groupBy({ by: ['category'], where: { status: 'PUBLISHED', ...marketWhere('brands') }, _count: true }),
+      compact ? [] : this.prisma.listing.groupBy({ by: ['category'], where: { status: 'PUBLISHED', ...marketWhere('brands') }, _count: true }),
     ]);
 
     const categories = await Promise.all(
@@ -1289,10 +1316,11 @@ export class ListingsService {
 
   /** Wardrobe cards (summary + collage) for these sellers, in this order; summaries are one batch. */
   private async wardrobeCards(sellerIds: string[], viewerId?: string) {
-    const [summaries, collages] = await Promise.all([this.sellerSummaries(sellerIds, viewerId), Promise.all(sellerIds.map((id) => this.collage(id)))]);
-    return sellerIds.flatMap((id, i) => {
+    if (!sellerIds.length) return [];
+    const [summaries, collages] = await Promise.all([this.sellerSummaries(sellerIds, viewerId), this.collages(sellerIds)]);
+    return sellerIds.flatMap((id) => {
       const s = summaries.get(id);
-      return s ? [{ ...s, collage: collages[i] }] : [];
+      return s ? [{ ...s, collage: collages.get(id) ?? [] }] : [];
     });
   }
 
@@ -1423,7 +1451,9 @@ export class ListingsService {
   private searchWhere(q: SearchQueryT): Prisma.ListingWhereInput {
     const and: Prisma.ListingWhereInput[] = [];
     if (q.ids) and.push({ id: { in: q.ids } });
-    if (q.q) {
+    if (q.q && /^[1-9]\d{8,9}$/.test(q.q.trim())) {
+      and.push({ id: q.q.trim() });
+    } else if (q.q) {
       for (const token of q.q.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6)) {
         // Crude Russian stemming: match on the word without its last 1–2 letters ("куртки" → "курт").
         const stem = token.length > 5 ? token.slice(0, -2) : token.length > 3 ? token.slice(0, -1) : token;

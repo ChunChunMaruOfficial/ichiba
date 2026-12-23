@@ -9,6 +9,10 @@ import { Masonry, MasonrySkeleton } from "@/components/masonry";
 import { SectionHeader, WardrobeCards } from "@/components/sections";
 import { useSession } from "@/components/session";
 import { Noren } from "@/components/shop/noren";
+import Link from "next/link";
+import { CartButton, cartItems } from "@/components/cart-button";
+import { LookCollage } from "@/components/looks";
+import { useMoney } from "@/lib/money";
 import { DragRow } from "@/components/drag-row";
 import { PhotoResults, SearchResults, SwipeDeck } from "@/components/search-results-lazy";
 import { DEFAULT_SORT, FeedToolbar, MySizeChip, useSearching } from "@/components/search-view";
@@ -16,15 +20,13 @@ import { ButtonLink, EmptyState, ErrorState } from "@/components/ui";
 import { useInfiniteCards, useSentinel } from "@/lib/hooks";
 import { HOME_REFRESH } from "@/lib/glide";
 import { FIRST_SCREEN, homeChip, homeFeedKey, previewBrands } from "@/lib/home-feed";
-import type { Card, Cover, SellerSummary } from "@/lib/types";
+import type { Card, Cover, Look, SellerSummary } from "@/lib/types";
 
 interface HomeData {
   totalVisible: number;
   brandsVisible: number;
   /** The brands with the most on sale, as wardrobe cards. */
   brands: Array<SellerSummary & { collage: (Cover | null)[] }>;
-  categories: Array<{ slug: string; label: string; count: number; cover: Cover | null }>;
-  forYouAvailable: boolean;
 }
 
 // The home feed is the brands' showcase; ordering lives in the search's sort menu («Для вас» first).
@@ -36,13 +38,12 @@ const CHIPS = [
   ["popular", "Популярное"],
 ] as const;
 
-function HomeFeed() {
+function HomeFeed({ signedIn }: { signedIn: boolean }) {
   const router = useRouter();
   const params = useSearchParams();
-  const { loading: sessionLoading } = useSession();
-  // The cookie goes with the request, so /home needn't wait for /auth/me: one round trip less before the first photo.
-  const home = useSWR<HomeData>("/home");
-  const forYou = !!home.data?.forYouAvailable;
+  const { me, loading: sessionLoading } = useSession();
+  // Choose the first feed immediately, then follow login and logout in this tab.
+  const forYou = sessionLoading ? signedIn : !!me;
   // Default order: «Для вас» for returning users, «Новое» for new ones (frame 06).
   const chip = homeChip(params.get("chip"), forYou);
   // A search in the address (components/search-view.tsx) takes the feed's place; a search by photo the whole page.
@@ -50,7 +51,8 @@ function HomeFeed() {
   const photo = params.get("photo");
   // The sort menu beside «Фильтры» orders the feed itself; the default order is the chip's own.
   const sort = params.get("sort") ?? DEFAULT_SORT;
-  const feed = useInfiniteCards<{ items: Card[]; total: number; chip: string }>((offset) => (!home.data || searching || photo ? null : homeFeedKey(chip, offset, sort === DEFAULT_SORT ? null : sort)));
+  const feed = useInfiniteCards<{ items: Card[]; total: number; chip: string }>((offset) => (searching || photo ? null : homeFeedKey(chip, offset, sort === DEFAULT_SORT ? null : sort)));
+  const home = useSWR<HomeData>(feed.data && !searching && !photo && params.get("mode") !== "swipe" ? "/home?compact=1" : null);
   const sentinel = useSentinel(feed.loadMore, !feed.done);
   // A second tap on «Главная» (BottomNav): the page is at its top by now; the feed starts again from its first
   // page with whatever is new, and fades a little while it loads so the tap visibly did something.
@@ -68,13 +70,16 @@ function HomeFeed() {
   }, [reloadHome, setSize]);
 
   const isDefaultChip = !CHIPS.some(([key]) => key === params.get("chip"));
-  const smallCatalog = (previewBrands ? feed.items.length : home.data?.totalVisible ?? 0) < 8;
+  const smallCatalog = previewBrands ? feed.items.length < 8 : !!home.data && home.data.totalVisible < 8;
+  const money = useMoney();
+  const looks = useSWR<{ items: Look[] }>(isDefaultChip && feed.items.length > FIRST_SCREEN ? "/looks/featured" : null);
+  const featured = looks.data?.items ?? [];
   const [first, rest] = [feed.items.slice(0, FIRST_SCREEN), feed.items.slice(FIRST_SCREEN)];
 
   // «Свайп» mode (decision D2): one item at a time, right = ♡, left = не моё.
   const setMode = (mode: "feed" | "swipe") => router.replace(mode === "swipe" ? "/?mode=swipe" : "/", { scroll: false });
   // Nothing left to swipe: the switch disappears and only the feed stays.
-  const swipeProbe = useSWR<{ items: Card[] }>(sessionLoading ? null : "/swipe/deck?context=swipe_mode&market=brands&limit=1", { revalidateOnFocus: false });
+  const swipeProbe = useSWR<{ items: Card[] }>(sessionLoading || !feed.data || searching || photo || params.get("mode") === "swipe" ? null : "/swipe/deck?context=swipe_mode&market=brands&limit=1", { revalidateOnFocus: false });
   const [swipeEmpty, setSwipeEmpty] = useState(false);
   const noSwipe = swipeEmpty || swipeProbe.data?.items.length === 0;
   const swipeMode = params.get("mode") === "swipe" && !noSwipe;
@@ -132,7 +137,7 @@ function HomeFeed() {
         </ModeSwap>
       ) : searching ? (
         <SearchResults key={params.toString()} />
-      ) : home.error || feed.error ? (
+      ) : feed.error && !feed.data ? (
         <ErrorState message="Не удалось загрузить вещи" onRetry={() => (home.mutate(), feed.mutate())} />
       ) : !feed.data ? (
         <div className="pt-2">
@@ -181,7 +186,32 @@ function HomeFeed() {
             <div className={isDefaultChip && home.data && !smallCatalog ? "pt-16 md:pt-24" : "pt-4"}>
               {/* The heading sits right on its grid; the gap above separates it from the sections. */}
               {isDefaultChip && home.data && !smallCatalog && <SectionHeader kanji="品々" title="Ещё вещи" />}
-              <Masonry items={rest} source="feed" eager={false} pending={feed.loadingMore ? "row" : 0} />
+              <Masonry items={featured.length ? rest.slice(0, FIRST_SCREEN) : rest} source="feed" eager={false} pending={!featured.length && feed.loadingMore ? "row" : 0} />
+              {featured.length > 0 && (
+                <>
+                  <section className="reveal my-16 md:my-24">
+                    <SectionHeader kanji="装い" title="Образы" />
+                    <DragRow snap viewportClassName="-mx-4 md:-mx-6" className="gap-4 px-4 pb-2 md:px-6">
+                      {featured.map((look) => (
+                        <div key={look.id} className="w-64 rounded-[22px] bg-surface p-2.5 shadow-[inset_0_0_0_1px_var(--line)] transition-shadow hover:shadow-[var(--shadow-paper)]">
+                          <Link href={"/looks/" + look.id} className="block">
+                            <LookCollage covers={look.items.map((item) => item.cover)} className="aspect-square w-full" />
+                            <span className="mt-3 block truncate px-1 font-semibold">{look.title}</span>
+                            <span className="flex justify-between px-1 py-1 text-sm text-ink-2">
+                              <span>Вещей в образе — {look.available}</span>
+                              <b className="tabular">{money.format(look.total)}</b>
+                            </span>
+                          </Link>
+                          {cartItems(look.items, me?.id).length === look.items.length && (
+                            <CartButton items={look.items} className="btn-wa btn-wa-ink mt-2 w-full rounded-xl py-2 text-sm font-semibold" />
+                          )}
+                        </div>
+                      ))}
+                    </DragRow>
+                  </section>
+                  <Masonry items={rest.slice(FIRST_SCREEN)} source="feed" eager={false} pending={feed.loadingMore ? "row" : 0} />
+                </>
+              )}
             </div>
           )}
           <div ref={sentinel} className="h-24" />
@@ -192,10 +222,10 @@ function HomeFeed() {
   );
 }
 
-export default function HomePage() {
+export default function HomePage({ signedIn }: { signedIn: boolean }) {
   return (
     <Suspense fallback={<FeedShell />}>
-      <HomeFeed />
+      <HomeFeed signedIn={signedIn} />
     </Suspense>
   );
 }

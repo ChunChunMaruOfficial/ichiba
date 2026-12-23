@@ -173,12 +173,15 @@ export interface Card {
   previews?: string[];
   id: string;
   /** URL words after the id (lib/item-path.ts). */
+  article?: string;
   slug?: string;
   title: string;
   price: number | null;
   /** «Цена договорная»: no price, bought through an offer or a chat. */
   priceNegotiable?: boolean;
   /** «Несколько размеров»: a size is picked on the item page. */
+  sizeSystem?: SizeSystem | null;
+  stockSizes?: string[];
   multiSize?: boolean;
   /** «Новое»: с биркой (true) или без (false). */
   hasTags?: boolean | null;
@@ -305,6 +308,7 @@ export interface ListingSeo {
 export interface ListingDetail {
   id: string;
   /** URL words after the id (lib/item-path.ts). */
+  article?: string;
   slug?: string;
   /** Search snippet built by the API from the listing's facts and the seller's text (server/src/seo). */
   seo?: ListingSeo;
@@ -335,6 +339,7 @@ export interface ListingDetail {
   defectsDescription: string | null;
   brand: string | null;
   color: string | null;
+  season?: string | null;
   material: string | null;
   measurements: Partial<Record<MeasurementKey, number | null>> | null;
   description: string | null;

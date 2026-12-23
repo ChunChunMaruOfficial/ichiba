@@ -83,6 +83,13 @@ export function DealActions({ deal, onChange, compact }: { deal: Deal; onChange:
       </Button>,
     );
   }
+  if (deal.deliveryMethod === "DELIVERY" && deal.status !== "ACCEPTED") {
+    buttons.unshift(
+      <ButtonLink key="shipping" size={size} variant="secondary" href={`/shipping/${deal.id}`}>
+        {seller && deal.status === "WAITING_HANDOVER" ? "Подготовить отправление" : "Доставка"}
+      </ButtonLink>,
+    );
+  }
   const canCancel = (deal.status === "PENDING_SELLER" && !seller) || deal.status === "WAITING_HANDOVER" || deal.status === "ACCEPTED";
   if (canCancel && !compact) {
     buttons.push(
@@ -135,7 +142,7 @@ export function DealActions({ deal, onChange, compact }: { deal: Deal; onChange:
             void run("tracking", "tracking", { trackingNumber: tracking }, "Трек-номер отправлен покупателю");
           }}
         >
-          <Field label="Номер отправления" htmlFor="tracking" error={fieldError} hint="Покупатель увидит его в переписке">
+          <Field label="Номер отправления" htmlFor="tracking" error={fieldError} hint="Введите после передачи посылки службе. Покупатель получит уведомление.">
             <Input id="tracking" value={tracking} onChange={(e) => setTracking(e.target.value)} error={fieldError} />
           </Field>
           <Button type="submit" block className="mt-6" loading={busy === "tracking"}>

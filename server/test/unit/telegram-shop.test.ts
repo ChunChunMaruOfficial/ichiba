@@ -10,7 +10,7 @@ import { TelegramBotService } from '../../src/telegram/telegram.js';
 
 const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-const L = '11111111-2222-4333-8444-555555555555';
+const L = '100000001';
 const CHAT = 700_000_001;
 
 // ---------- Bot API stand-in: every call is recorded, every answer is ok ----------

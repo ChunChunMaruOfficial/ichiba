@@ -28,6 +28,7 @@ export interface ListingValues {
   defectsDescription: string;
   brand: string;
   color: string | null;
+  season: string | null;
   material: string | null;
   measurements: Partial<Record<MeasurementKey, string>>;
   description: string;
@@ -74,6 +75,7 @@ export const emptyValues = (city: string | null): ListingValues => ({
   defectsDescription: "",
   brand: "",
   color: null,
+  season: null,
   material: null,
   measurements: {},
   description: "",
@@ -116,6 +118,7 @@ export function valuesFromListing(l: ListingDetail): ListingValues {
     defectsDescription: l.defectsDescription ?? "",
     brand: l.brand ?? "",
     color: l.color,
+    season: l.season ?? null,
     material: l.material,
     measurements: Object.fromEntries(Object.entries(l.measurements ?? {}).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)])),
     description: l.description ?? "",
@@ -258,6 +261,7 @@ export function toPayload(values: ListingValues, photos: PhotoDraft[], ai: AiSta
     defectsDescription: values.defectsPresent ? values.defectsDescription.trim() : null,
     brand: values.brand.trim() || null,
     color: values.color,
+    season: values.season,
     material: values.material,
     measurements: Object.values(measurements).some((v) => v) ? measurements : null,
     description: values.description.trim() || null,

@@ -1,0 +1,261 @@
+"use client";
+import { useId, useState } from "react";
+import useSWR from "swr";
+import Link from "next/link";
+import { api } from "@/lib/api";
+import { Points, Estimate } from "./shipping-services";
+import { Field, Input } from "./ui";
+
+export const carriers = { BELPOST: "Белпочта", EUROPOST: "Европочта", CDEK: "СДЭК" };
+export type Carrier = keyof typeof carriers;
+export const codes = Object.keys(carriers) as Carrier[];
+export type Origin = { name: string; phone: string; city: string; address: string };
+export type Recipient = Origin & { pointCode?: string; carrier: Carrier; kind: "POINT" | "DOOR"; postalCode: string };
+export type Parcel = { name: string; weight: number; length: number; width: number; height: number };
+export type Dispatch = { origin: Origin; carriers: Carrier[]; templates: Parcel[] };
+export type Profile = { revision: number; addresses: Recipient[]; dispatch: Dispatch | null };
+export const blank = (phone = "", carrier: Carrier = "BELPOST"): Recipient => ({
+  name: "",
+  phone,
+  city: "",
+  address: "",
+  postalCode: "",
+  carrier,
+  kind: "POINT",
+});
+export const box: Parcel = { name: "Пакет", weight: 500, length: 35, width: 25, height: 5 };
+export const card = "rounded-3xl border border-line bg-surface p-5 shadow-[var(--shadow-paper)] sm:p-6";
+export const chip = (on: boolean) =>
+  "rounded-full border px-3 py-2 text-sm transition " +
+  (on ? "border-indigo bg-indigo text-white" : "border-line hover:border-indigo");
+export const route = (c: Carrier) => carriers[c] + " · " + (c === "CDEK" ? "Россия" : "Беларусь");
+export const formatBox = (p: Parcel) => p.length + " × " + p.width + " × " + p.height + " см · " + p.weight + " г";
+export const formatAddress = (a: Recipient) =>
+  [route(a.carrier), a.kind === "POINT" ? "Пункт выдачи" : "До двери", a.city, a.address, a.postalCode, a.name, a.phone]
+    .filter(Boolean)
+    .join(", ");
+export function useShippingProfile(id?: string) {
+  return useSWR<Profile>(id ? ["/shipping/profile", id] : null, () => api<Profile>("/shipping/profile"));
+}
+export function ContactFields({
+  value,
+  onChange,
+  point = false,
+  sender = false,
+}: {
+  value: Origin;
+  onChange: (o: Origin) => void;
+  point?: boolean;
+  sender?: boolean;
+}) {
+  const id = useId();
+  return (
+    <div className="grid gap-3">
+      {(["name", "phone", "city", "address"] as const).map((k) => {
+        const label = {
+          name: sender ? "Отправитель" : "ФИО получателя",
+          phone: "Телефон",
+          city: "Город",
+          address: sender ? "Адрес отправления" : point ? "Номер и адрес отделения" : "Улица, дом, квартира",
+        }[k];
+        return (
+          <Field key={k} label={label} htmlFor={id + k} required>
+            <Input
+              id={id + k}
+              required
+              minLength={k === "city" ? 1 : 2}
+              maxLength={{ name: 100, phone: 30, city: 60, address: 120 }[k]}
+              type={k === "phone" ? "tel" : "text"}
+              value={value[k]}
+              onChange={(e) => onChange({ ...value, [k]: e.target.value })}
+            />
+          </Field>
+        );
+      })}
+    </div>
+  );
+}
+export function RecipientFields({
+  value: a,
+  onChange: set,
+  sellerId,
+  options = codes,
+}: {
+  value: Recipient;
+  onChange: (v: Recipient) => void;
+  sellerId?: string;
+  options?: Carrier[];
+}) {
+  const id = useId();
+  return (
+    <div className="grid gap-4">
+      <div className="flex flex-wrap gap-2">
+        {options.map((c) => (
+          <button
+            type="button"
+            key={c}
+            className={chip(c === a.carrier)}
+            aria-pressed={c === a.carrier}
+            onClick={() => {
+              if (c !== a.carrier)
+                set({
+                  ...a,
+                  carrier: c,
+                  pointCode: undefined,
+                  city: (c === "CDEK") !== (a.carrier === "CDEK") ? "" : a.city,
+                  address: "",
+                  postalCode: "",
+                });
+            }}
+          >
+            {carriers[c]}
+          </button>
+        ))}
+      </div>
+      <p className="text-sm text-ink-2">
+        {a.carrier === "CDEK" ? "Россия" : "Беларусь"} · Условия и стоимость уточните у продавца
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {(["POINT", "DOOR"] as const).map((k) => (
+          <button
+            type="button"
+            className={chip(a.kind === k)}
+            aria-pressed={a.kind === k}
+            key={k}
+            onClick={() => k !== a.kind && set({ ...a, kind: k, address: "", pointCode: undefined })}
+          >
+            {k === "POINT" ? "В отделение" : "До двери"}
+          </button>
+        ))}
+      </div>
+      <ContactFields
+        value={a}
+        point={a.kind === "POINT"}
+        onChange={(o) =>
+          set({ ...a, ...o, pointCode: o.city === a.city && o.address === a.address ? a.pointCode : undefined })
+        }
+      />
+      {a.kind === "POINT" && <Points key={a.carrier} a={a} change={set} sellerId={sellerId} />}
+      <Field label="Индекс" htmlFor={id} required={a.carrier === "BELPOST"}>
+        <Input
+          id={id}
+          required={a.carrier === "BELPOST"}
+          inputMode="numeric"
+          pattern="[0-9]{6}"
+          maxLength={6}
+          placeholder="6 цифр"
+          value={a.postalCode}
+          onChange={(e) => set({ ...a, postalCode: e.target.value })}
+        />
+      </Field>
+    </div>
+  );
+}
+export function ParcelFields({ value: p, onChange: set }: { value: Parcel; onChange: (p: Parcel) => void }) {
+  const id = useId();
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <Field label="Упаковка" htmlFor={id}>
+        <Input id={id} required maxLength={50} value={p.name} onChange={(e) => set({ ...p, name: e.target.value })} />
+      </Field>
+      {(["weight", "length", "width", "height"] as const).map((k) => (
+        <Field
+          key={k}
+          label={{ weight: "Вес, г", length: "Длина, см", width: "Ширина, см", height: "Высота, см" }[k]}
+          htmlFor={id + k}
+        >
+          <Input
+            id={id + k}
+            required
+            type="number"
+            min={1}
+            max={k === "weight" ? 100000 : 300}
+            value={p[k] || ""}
+            onChange={(e) => set({ ...p, [k]: Number(e.target.value) })}
+          />
+        </Field>
+      ))}
+    </div>
+  );
+}
+export function useCheckoutShipping(id: string | undefined, ids: string[], phone: string) {
+  const profile = useShippingProfile(id);
+  const options = useSWR(id && ids.length ? ["/shipping/options", ids] : null, () =>
+    api<Record<string, Carrier[]>>("/shipping/options", { body: { ids } }),
+  );
+  const [editing, edit] = useState<Record<string, boolean>>({});
+  const [edits, set] = useState<Record<string, Recipient>>({});
+  function selection(s: string) {
+    const allowed = options.data?.[s] ?? codes;
+    const saved = profile.data?.addresses.filter((a) => allowed.includes(a.carrier)) ?? [];
+    const current = allowed.includes(edits[s]?.carrier) ? edits[s] : (saved[0] ?? blank(phone, allowed[0]));
+    return { allowed, saved, current };
+  }
+  return {
+    recipient: (s: string) => selection(s).current,
+    ready: !!options.data && !!(profile.data || profile.error),
+    render(s: string) {
+      if (options.error)
+        return (
+          <button type="button" onClick={() => void options.mutate()}>
+            Не удалось загрузить службы. Повторить
+          </button>
+        );
+      if (!options.data || profile.isLoading) return <p>Загружаем адреса…</p>;
+      const { allowed, saved, current } = selection(s);
+      const change = (v: Recipient) => set((prev) => ({ ...prev, [s]: v }));
+      return (
+        <div className="mt-4 grid min-w-0 gap-3 border-t border-line pt-4">
+          {saved.map((a, i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={() => {
+                change(a);
+                edit((prev) => ({ ...prev, [s]: false }));
+              }}
+              className={
+                "rounded-2xl border p-3 text-left text-sm break-words " +
+                (JSON.stringify(a) === JSON.stringify(current) ? "border-indigo bg-indigo/5" : "border-line")
+              }
+            >
+              <b>
+                {carriers[a.carrier]} · {a.city}
+              </b>
+              <br />
+              {a.address} · {a.name}
+            </button>
+          ))}
+          {saved.length > 0 && (
+            <button
+              type="button"
+              className="text-left text-sm text-indigo underline"
+              onClick={() => change(blank(phone, allowed[0]))}
+            >
+              Другой адрес
+            </button>
+          )}
+          {!editing[s] && saved.some((a) => JSON.stringify(a) === JSON.stringify(current)) ? (
+            <>
+              <p className="text-sm break-words">{formatAddress(current)}</p>
+              <button
+                type="button"
+                className="text-left text-sm underline"
+                onClick={() => edit((prev) => ({ ...prev, [s]: true }))}
+              >
+                Изменить адрес для заказа
+              </button>
+            </>
+          ) : (
+            <RecipientFields sellerId={s} value={current} options={allowed} onChange={change} />
+          )}
+          <Estimate a={current} sellerId={s} key={JSON.stringify(current)} />
+          <Link href="/settings/shipping" target="_blank" className="text-sm text-indigo underline underline-offset-4">
+            Мои адреса ↗
+          </Link>
+          <p className="text-xs text-ink-2">Контакты получателя увидит продавец после подтверждения сделки.</p>
+        </div>
+      );
+    },
+  };
+}

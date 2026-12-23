@@ -17,6 +17,7 @@ export interface NotificationRow {
     newPrice?: number;
     oldPrice?: number;
     trackingNumber?: string;
+    deliveryTitle?: string;
     auto?: boolean;
     confirmed?: boolean;
     buyNow?: boolean;
@@ -57,6 +58,7 @@ const NOTIFICATION_TEXT: Record<string, (p: NotificationRow["payload"]) => strin
   request_reminder: (p) => `Запрос на «${p.title}» ждёт ответа — осталось ${p.hours ?? 24} ч`,
   dispute_opened: (p) => `${p.by === "buyer" ? "Покупатель" : "Продавец"} открыл спор по «${p.title}»${p.reason ? `: ${p.reason}` : ""} — сделка заморожена до решения администратора`,
   deal_handed_over: (p) => `Продавец отметил «${p.title}» как переданную — подтвердите получение`,
+  deal_delivery: (p) => p.title + " · " + p.deliveryTitle,
   deal_in_transit: (p) => `«${p.title}» в пути${p.trackingNumber ? `, трек ${p.trackingNumber}` : ""}`,
   brand_approved: (p) => `Статус бренда «${p.brand}» подтверждён — печать «Бренд» уже на ваших вещах`,
   brand_rejected: (p) => `Заявка на статус бренда «${p.brand}» отклонена${p.note ? `: ${p.note}` : ""}`,
@@ -111,6 +113,7 @@ export const notificationHref = (n: Pick<NotificationRow, "type" | "payload">) =
   if (n.type === "journal_published" && p.slug) return `/journal/${p.slug}`;
   if (n.type === "journal_rejected") return "/journal/mine";
   if (n.type === "telegram_linked") return "/settings#telegram";
+  if (n.type === "deal_delivery" && p.requestId) return "/shipping/" + p.requestId;
   if (p.requestId) return `/deals/${p.requestId}`;
   if (p.listingId) return `/item/${p.listingId}`;
   return "/notifications";

@@ -22,7 +22,7 @@ export interface SimilarSource {
 /** "Похожие" (as on Wildberries): items most like this one, best matches first. */
 export default function SimilarPage({ source: src }: { source: SimilarSource | null }) {
   const param = useParams<{ id: string }>().id;
-  const id = itemIdFrom(param) ?? param;
+  const id = src?.item.id ?? itemIdFrom(param) ?? param;
   const list = useInfiniteCards<{ items: Card[]; total: number; source: { id: string; title: string } }>((offset) => `/listings/${encodeURIComponent(id)}/similar?offset=${offset}&limit=24`);
   const sentinel = useSentinel(list.loadMore, !list.done);
   const source = list.pages[0]?.source;

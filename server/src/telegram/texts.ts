@@ -93,6 +93,7 @@ const TEXT: Record<string, (p: P) => [string, string, string]> = {
   dispute_opened: (p) => ['⚠️', 'Открыт спор', `${p.by === 'buyer' ? 'Покупатель' : 'Продавец'} открыл спор по ${t(p)}${p.reason ? `: ${s(p.reason)}` : ''} — сделка заморожена до решения администратора`],
   dispute_resolved: (p) => ['⚖️', 'Спор решён', `Спор по ${t(p)} решён: ${p.outcome === 'complete' ? 'сделка завершена' : 'сделка отменена'}${p.reason ? ` — ${s(p.reason)}` : ''}`],
   deal_handed_over: (p) => ['📦', 'Вещь передана', `Продавец отметил ${t(p)} как переданную — подтвердите получение`],
+  deal_delivery: (p) => ['📦', 'Доставка', s(p.title) + ' · ' + s(p.deliveryTitle)],
   deal_in_transit: (p) => ['🚚', 'В пути', `${t(p)} в пути${p.trackingNumber ? `, трек <code>${s(p.trackingNumber)}</code>` : ''}`],
   deal_completed: (p) => ['🎉', 'Сделка завершена', `Сделка по ${t(p)} завершена${Array.isArray(p.sizes) && p.sizes.length ? ` · продан размер ${s(p.sizes.join(', '))} — уберите его из наличия` : ''}`],
   telegram_linked: (p) => ['🔐', 'Подключён Telegram', `К аккаунту подключён Telegram${p.tgUsername ? ` @${s(p.tgUsername)}` : ''}: теперь через бота приходят уведомления. Не вы? Отключите его в настройках и смените пароль`],

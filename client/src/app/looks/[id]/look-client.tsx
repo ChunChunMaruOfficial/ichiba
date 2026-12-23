@@ -7,6 +7,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import useSWR from "swr";
 import { Avatar } from "@/components/avatar";
+import { CartButton, cartItems } from "@/components/cart-button";
 import { LookEditor } from "@/components/looks";
 import { useSession } from "@/components/session";
 import { useToast } from "@/components/toast";
@@ -27,10 +28,9 @@ export default function LookPage() {
   const router = useRouter();
   const toast = useToast();
   const { confirm } = useDialog();
-  const { requireAuth, refresh } = useSession();
+  const { me } = useSession();
   const { data, error, mutate } = useSWR<Look>(`/looks/${encodeURIComponent(id)}`);
   const [editing, setEditing] = useState(false);
-  const [adding, setAdding] = useState(false);
 
   if (error) {
     return error instanceof ApiError && error.status === 404 ? <EmptyState title="Образ не найден" hint="Возможно, его удалили" /> : <ErrorState message="Не удалось открыть образ" onRetry={() => mutate()} />;
@@ -48,19 +48,8 @@ export default function LookPage() {
     );
   }
 
-  const addAll = () =>
-    requireAuth(async () => {
-      setAdding(true);
-      const onSale = data.items.filter((i) => i.status === "PUBLISHED");
-      const results = await Promise.allSettled(onSale.map((i) => api(`/cart/${i.id}`, { method: "POST" })));
-      setAdding(false);
-      void refresh();
-      const ok = results.filter((r) => r.status === "fulfilled").length;
-      toast(ok ? `В корзине: ${ok} ${ok === 1 ? "вещь" : ok < 5 ? "вещи" : "вещей"} из образа` : "Не получилось добавить в корзину", {
-        tone: ok ? "default" : "error",
-        action: ok ? { label: "Открыть корзину", onClick: () => router.push("/cart") } : undefined,
-      });
-    });
+  const available = cartItems(data.items, me?.id);
+  const total = available.reduce((sum, c) => sum + (c.price ?? 0), 0);
 
   const remove = async () => {
     if (!(await confirm({ title: "Удалить образ?", message: "Вещи останутся в гардеробе.", confirmLabel: "Удалить", danger: true }))) return;
@@ -111,17 +100,15 @@ export default function LookPage() {
         ))}
       </ul>
 
-      {data.available > 0 && !data.isOwner && (
+      {available.length > 0 && (
         <div className="sticky bottom-[calc(84px+env(safe-area-inset-bottom))] mt-10 flex items-center gap-4 rounded-2xl bg-surface p-4 shadow-[var(--shadow-float)] md:bottom-6">
           <span className="min-w-0 flex-1">
             <span className="block text-sm text-muted">
-              {data.available === data.items.length ? "Весь образ" : `Доступно ${data.available} из ${data.items.length}`}
+              {available.length === data.items.length ? "Весь образ" : `Доступно ${available.length} из ${data.items.length}`}
             </span>
-            <span className="block text-xl font-bold tabular">{money.format(data.total)}</span>
+            <span className="block text-xl font-bold tabular">{money.format(total)}</span>
           </span>
-          <Button loading={adding} onClick={addAll}>
-            Всё в корзину
-          </Button>
+          <CartButton items={available} label={available.length === data.items.length ? "Всё в корзину" : "В корзину"} className="btn-wa btn-wa-ink rounded-xl px-5 py-3 font-semibold" />
         </div>
       )}
 

@@ -47,7 +47,7 @@ export function htmlToCard(chatId: string | number, html: string, keyboard: Keyb
     if (b.url && httpsLink(b.url)) (state.l ??= []).push([b.text, b.url]);
     else if (b.callback_data) {
       const data = verified(chatId, b.callback_data);
-      const m = data ? /^W(?::([0-9a-f-]{36}))?$/.exec(data) : null;
+      const m = data ? /^W(?::([1-9]\d{8,9}))?$/.exec(data) : null;
       if (!m) continue;
       if (m[1]) item = m[1];
       (state.c ??= []).push([b.text, m[1] ? 'Wv' : 'W']);

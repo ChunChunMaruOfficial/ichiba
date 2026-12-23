@@ -1,6 +1,7 @@
 "use client";
 
 import { ProductReviews } from "@/components/product-reviews";
+import { SizeChart, SizeLabel } from "@/components/size-chart";
 import { guestCart, useGuestCart } from "@/lib/guest-cart";
 import clsx from "clsx";
 import Link from "next/link";
@@ -28,7 +29,7 @@ import { Badge, Button, ButtonLink, DealBadge, EmptyState, ErrorState, Field, Ic
 import { api } from "@/lib/api";
 import { ApiError } from "@/lib/api";
 import { reportZoom, useItemEngagement } from "@/lib/engagement";
-import { useFavorite } from "@/lib/hooks";
+import { useFavorite, useSentinel } from "@/lib/hooks";
 import { conditionLabel, deliveryWays, listingPrice, plural, PRICE_ON_REQUEST, shownSize, timeAgo } from "@/lib/labels";
 import { useMoney } from "@/lib/money";
 import { useListingActions } from "@/lib/listing-actions";
@@ -72,7 +73,6 @@ export function ItemView({ id, initial, landings }: { id: string; initial?: List
   const live = useSWR<ListingResponse>(`/listings/${encodeURIComponent(id)}`);
   const { error, mutate } = live;
   const data = live.data ?? initial ?? undefined;
-  const related = useSWR<{ similar: Card[]; fromSeller: Card[]; forYou: Card[] }>(data && !("unavailable" in data) ? `/listings/${encodeURIComponent(id)}/related` : null);
 
   if (error) {
     if (error instanceof ApiError && error.status === 404) {
@@ -101,10 +101,16 @@ export function ItemView({ id, initial, landings }: { id: string; initial?: List
   }
 
   // The server-rendered copy is anonymous; the viewer's own copy, when it arrives, updates the page in place.
-  return <Product listing={data} related={related.data} refresh={() => mutate()} landings={landings} />;
+  return <Product key={data.id} listing={data} refresh={() => mutate()} landings={landings} />;
 }
 
-function Product({ listing: l, related, refresh, landings }: { listing: ListingDetail; related?: { similar: Card[]; fromSeller: Card[]; forYou: Card[] }; refresh: () => void; landings?: ItemLandings }) {
+function Product({ listing: l, refresh, landings }: { listing: ListingDetail; refresh: () => void; landings?: ItemLandings }) {
+  // Start recommendations as the seller section approaches, after the product itself.
+  const [nearSeller, setNearSeller] = useState(false);
+  const sellerStart = useSentinel<HTMLElement>(() => setNearSeller(true), !nearSeller);
+  const { data: related } = useSWR<{ similar: Card[]; fromSeller: Card[]; forYou: Card[] }>(
+    nearSeller ? "/listings/" + l.id + "/related" : null,
+  );
   const money = useMoney();
   const zone = l.market ?? (l.seller.brand ? "brands" : "resale");
   const router = useRouter();
@@ -270,13 +276,14 @@ function Product({ listing: l, related, refresh, landings }: { listing: ListingD
   const discount = l.originalPrice && l.price && l.originalPrice > l.price ? Math.round((1 - l.price / l.originalPrice) * 100) : 0;
   const params: Array<[string, React.ReactNode]> = [
     ["Размер", l.size ? (
-      <span>
+      <div>
+        <SizeChart system={l.sizeSystem} />
         {multiSize ? (
           // One listing, several sizes in stock: the buyer picks one here.
           <span role={l.isOwner ? undefined : "radiogroup"} aria-label="Размер" className={clsx("inline-flex flex-wrap gap-1.5 rounded-lg align-middle transition-shadow", sizeNudge && !pickedSize && "shadow-[0_0_0_2px_var(--danger)]")}>
             {stock.map((s) =>
               l.isOwner || sold ? (
-                <b key={s} className="rounded-lg border border-line-strong px-2.5 py-0.5 font-medium">{s}</b>
+                <b key={s} className="rounded-lg border border-line-strong px-2.5 py-0.5 font-medium"><SizeLabel system={l.sizeSystem} value={s} /></b>
               ) : (
                 <button
                   key={s}
@@ -286,7 +293,7 @@ function Product({ listing: l, related, refresh, landings }: { listing: ListingD
                   onClick={() => (setPickedSize(pickedSize === s ? null : s), setSizeNudge(false))}
                   className={clsx("ink-choice rounded-lg border px-2.5 py-0.5 transition-colors", pickedSize === s ? "border-ink text-accent-ink" : "border-line-strong hover:border-ink")}
                 >
-                  {s}
+                  <SizeLabel system={l.sizeSystem} value={s} />
                 </button>
               ),
             )}
@@ -296,16 +303,16 @@ function Product({ listing: l, related, refresh, landings }: { listing: ListingD
           <span className="inline-flex flex-wrap gap-1.5 align-middle">
             {l.sizes.map((s) =>
               s.current ? (
-                <b key={s.id} className="rounded-lg bg-ink px-2.5 py-0.5 text-accent-ink">{s.size}</b>
+                <b key={s.id} className="rounded-lg bg-ink px-2.5 py-0.5 text-accent-ink"><SizeLabel system={l.sizeSystem} value={s.size} /></b>
               ) : (
                 <Link key={s.id} href={`/item/${s.id}`} className={clsx("rounded-lg border px-2.5 py-0.5", s.available ? "border-line-strong hover:border-ink" : "border-line text-muted line-through")}>
-                  {s.size}
+                  <SizeLabel system={l.sizeSystem} value={s.size} />
                 </Link>
               ),
             )}
           </span>
         ) : shownSize(l.size) ? (
-          <b>{l.size}</b>
+          <b className="inline-block rounded-xl border border-line-strong px-3 align-middle"><SizeLabel system={l.sizeSystem} value={l.size} /></b>
         ) : (
           // An import that found no size wrote «Уточняйте»: say who to ask instead.
           <span className="text-ink-2">уточните у продавца</span>
@@ -317,7 +324,7 @@ function Product({ listing: l, related, refresh, landings }: { listing: ListingD
             Замеры
           </button>
         )}
-      </span>
+      </div>
     ) : null],
     // The Russian spelling beside a Latin brand («Carhartt (Кархарт)»): people search both ways.
     ["Бренд", l.brand && (
@@ -331,6 +338,7 @@ function Product({ listing: l, related, refresh, landings }: { listing: ListingD
     ["Состояние", l.condition && conditionLabel(l.condition, l.hasTags)],
     ["Цвет", color?.label],
     ["Материал", l.material],
+    ["Сезон", l.season],
     ["Категория", (l.subcategoryLabel ?? l.categoryLabel) && (
       <>
         {/* Клик ведёт в каталог этой категории: лендинг, когда он есть (индексируемый), иначе поиск по фильтру. */}
@@ -346,6 +354,16 @@ function Product({ listing: l, related, refresh, landings }: { listing: ListingD
           (l.subcategoryLabel ?? l.categoryLabel)
         )}
       </>
+    )],
+    ["Артикул", l.article && (
+      <button type="button" className="select-all tabular underline decoration-dotted underline-offset-4 hover:text-accent" title="Скопировать артикул" onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(String(l.article));
+          toast("Артикул скопирован");
+        } catch {
+          toast("Скопируйте артикул вручную", { tone: "error" });
+        }
+      }}>{l.article}</button>
     )],
   ];
 
@@ -670,7 +688,7 @@ function Product({ listing: l, related, refresh, landings }: { listing: ListingD
       </div>
 
       {/* The seller as a little profile card: photo, counts and their wardrobe in one piece, like opening their profile. */}
-      <section className="mt-16 overflow-hidden rounded-[28px] bg-surface shadow-[var(--shadow-paper)] ring-1 ring-line md:mt-24">
+      <section ref={sellerStart} className="mt-16 overflow-hidden rounded-[28px] bg-surface shadow-[var(--shadow-paper)] ring-1 ring-line md:mt-24">
         <div className="flex items-center gap-4 p-5 md:gap-6 md:p-7">
           <Link href={`/u/${seller.username}`} aria-label={seller.brand ? `Профиль бренда ${seller.brand}` : `Профиль @${seller.username}`} className="shrink-0 transition hover:brightness-95">
             <Avatar username={seller.username} avatar={seller.avatar} className="size-24 md:size-36" />
@@ -747,7 +765,7 @@ function Product({ listing: l, related, refresh, landings }: { listing: ListingD
       </section>
 
       {/* Отзывы — сразу под продавцом: прочитал, кто продаёт, — читает, что говорят купившие. */}
-      <ProductReviews id={l.id} />
+      {nearSeller && <ProductReviews id={l.id} />}
 
       {related && related.similar.length > 0 && (
         <section className="mt-16">

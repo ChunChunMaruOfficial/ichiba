@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { articlePipe } from '../common/article.js';
+import { Body, Controller, Delete, Get, NotFoundException, Param, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { AuthUser, CurrentUser } from '../auth/auth.guard.js';
 import { ZodPipe } from '../common/zod.js';
@@ -38,7 +39,7 @@ export class FavoritesController {
   }
 
   @Post(':listingId')
-  async save(@CurrentUser() user: AuthUser, @Param('listingId', ParseUUIDPipe) listingId: string, @Body(new ZodPipe(SaveDto)) dto: z.infer<typeof SaveDto>) {
+  async save(@CurrentUser() user: AuthUser, @Param('listingId', articlePipe) listingId: string, @Body(new ZodPipe(SaveDto)) dto: z.infer<typeof SaveDto>) {
     // Only listings others can see: no ♡ on drafts, hidden or deleted items (and no 500 on a wrong id).
     const listing = await this.prisma.listing.findUnique({ where: { id: listingId }, select: { status: true } });
     if (!listing || !['PUBLISHED', 'RESERVED', 'SOLD'].includes(listing.status)) throw new NotFoundException({ message: 'Такой вещи нет' });
@@ -56,7 +57,7 @@ export class FavoritesController {
   }
 
   @Delete(':listingId')
-  async remove(@CurrentUser() user: AuthUser, @Param('listingId', ParseUUIDPipe) listingId: string) {
+  async remove(@CurrentUser() user: AuthUser, @Param('listingId', articlePipe) listingId: string) {
     const { count } = await this.prisma.favorite.deleteMany({ where: { userId: user.id, listingId } });
     if (count) await this.prisma.listing.update({ where: { id: listingId }, data: { favoritesCount: { decrement: 1 } } });
     return { isFavorite: false };

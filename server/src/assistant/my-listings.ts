@@ -1,3 +1,4 @@
+import { Article } from '../common/article.js';
 import { z } from 'zod';
 import { CATEGORIES, CATEGORY_SLUGS } from '../catalog/catalog.js';
 import type { ListingStatus, Prisma } from '../generated/prisma/client.js';
@@ -21,7 +22,7 @@ const STATUS: Record<string, ListingStatus[]> = {
 
 export const ListingFilter = z
   .object({
-    ids: z.array(z.uuid()).max(MAX_ITEMS).optional().describe('конкретные вещи по id (из my_listings)'),
+    ids: z.array(Article).max(MAX_ITEMS).optional().describe('конкретные вещи по id (из my_listings)'),
     status: z.enum(['on_sale', 'hidden', 'draft', 'reserved', 'sold', 'any']).optional().describe('по умолчанию on_sale'),
     category: z.enum(CATEGORY_SLUGS as [string, ...string[]]).optional(),
     words: z.array(z.string().min(2).max(30)).max(8).optional().describe('слова из названия, бренда или описания, в любой форме: вещь подходит, если есть хотя бы одно'),

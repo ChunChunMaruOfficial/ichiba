@@ -180,6 +180,7 @@ function Settings({ me }: { me: Me }) {
           ["privacy", "隠", "Приватность профиля"],
           ["appearance", "装", "Карточки вещей"],
           ["phone", "電", "Телефон"],
+          ["shipping", "便", "Доставка"],
           ["sizes", "寸", "Мои размеры"],
           ...(me.isSeller ? ([["bundle", "組", "Скидка за комплект"]] as const) : []),
           ...(me.isSeller || me.isBrand ? ([["notify", "便", "Уведомления на почту"]] as const) : []),
@@ -193,6 +194,9 @@ function Settings({ me }: { me: Me }) {
       <AppearanceSection me={me} />
       <CurrencySection />
       <PhoneSection me={me} />
+      <Section id="shipping" title="Доставка" hint="Выберите основной адрес для следующих покупок.">
+        <Link className="font-medium text-indigo underline underline-offset-4" href="/settings/shipping">{me.isBrand ? "Адреса и настройки отправки" : "Мои адреса"} →</Link>
+      </Section>
       <SizesSection me={me} />
       {me.isSeller && <BundleSection me={me} />}
       {(me.isSeller || me.isBrand) && <NotifyEmailSection me={me} Section={Section} />}

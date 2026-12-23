@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Breadcrumbs, itemCrumbs } from "@/components/breadcrumbs";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
+import { useCheckoutShipping } from "@/components/shipping";
 import useSWR from "swr";
 import { RequireAuth } from "@/components/require-auth";
 import { Furoshiki } from "@/components/shop/furoshiki";
@@ -41,7 +42,7 @@ function BuyRequest({ id, me }: { id: string; me: Me }) {
   const [sewChoice, setSewChoice] = useState(params.get("sewn") === "1");
   const { data: agreed, error: agreedError, mutate: mutateAgreed } = useSWR<Deal>(requestId ? `/requests/${encodeURIComponent(requestId)}` : null);
   const [method, setMethod] = useState<DeliveryWay | null>(null);
-  const [point, setPoint] = useState("");
+  const shipping = useCheckoutShipping(me.id, data && !("unavailable" in data) ? [data.seller.id] : [], me.phone ?? "");
   const [phone, setPhone] = useState(me.phone ?? "");
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
@@ -134,7 +135,7 @@ function BuyRequest({ id, me }: { id: string; me: Me }) {
     setFields({});
     setError(null);
     try {
-      const body = { deliveryMethod: chosen, deliveryPoint: chosen === "DELIVERY" ? point : null, contactPhone: phone || null, buyerComment: comment || null };
+      const body = { deliveryMethod: chosen, recipient: chosen === "DELIVERY" ? shipping.recipient(l.seller.id) : undefined, contactPhone: phone || null, buyerComment: comment || null };
       if (confirming) {
         const deal = await api<Deal>(`/requests/${agreed.id}/confirm-delivery`, { body });
         router.push(deal.threadId ? `/messages/${deal.threadId}` : `/deals/${deal.id}`);
@@ -148,7 +149,7 @@ function BuyRequest({ id, me }: { id: string; me: Me }) {
     } catch (e) {
       if (e instanceof ApiError) {
         setFields(e.fields);
-        setError({ message: e.message, code: e.code, requestId: e.data.requestId as string | undefined });
+        setError({ message: Object.values(e.fields)[0] || e.message, code: e.code, requestId: e.data.requestId as string | undefined });
         if (e.code === "PRICE_CHANGED") void mutate();
       } else setError({ message: "Не удалось отправить запрос. Проверьте соединение" });
     } finally {
@@ -240,19 +241,13 @@ function BuyRequest({ id, me }: { id: string; me: Me }) {
                   ))}
                 </div>
               )}
-              {chosen === "DELIVERY" && (
-                <div className="rise mt-4">
-                  <Field label="Город и адрес доставки" htmlFor="point" required error={fields.deliveryPoint}>
-                    <Input id="point" value={point} onChange={(e) => setPoint(e.target.value)} placeholder="Минск, ул. Притыцкого, 29, кв. 12" error={fields.deliveryPoint} />
-                  </Field>
-                </div>
-              )}
+              {chosen === "DELIVERY" && shipping.render(l.seller.id)}
             </fieldset>
 
             <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
-              <Field label="Телефон для связи" htmlFor="phone" hint="Покажем продавцу только после подтверждения">
+              {chosen !== "DELIVERY" && <Field label="Телефон для связи" htmlFor="phone" hint="Покажем продавцу только после подтверждения">
                 <Input id="phone" type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+375 29 …" />
-              </Field>
+              </Field>}
               <Field label="Комментарий продавцу" htmlFor="comment" error={fields.buyerComment} hint={`Придёт продавцу первым сообщением в чате · ${comment.length}/300`}>
                 <Textarea id="comment" maxLength={300} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Могу забрать сегодня после 18:00" className="min-h-11" />
               </Field>
@@ -285,7 +280,7 @@ function BuyRequest({ id, me }: { id: string; me: Me }) {
           </Link>
           {!reserved && (
             <div className="flex flex-col gap-3">
-              {error && !Object.keys(fields).length && (
+              {error && !fields.buyerComment && (
                 <div role="alert" className="rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger">
                   {error.message}
                   {error.requestId && (
@@ -301,7 +296,7 @@ function BuyRequest({ id, me }: { id: string; me: Me }) {
                 </div>
               )}
               <div data-chrome="action-bar" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:static lg:border-0 lg:bg-transparent lg:p-0">
-                <Button type="submit" size="lg" block loading={busy} disabled={!chosen || (sewn && !measured)}>
+                <Button type="submit" size="lg" block loading={busy} disabled={!chosen || (chosen === "DELIVERY" && !shipping.ready) || (sewn && !measured)}>
                   {busy ? "Отправляем…" : confirming ? "Подтвердить способ получения" : sewn ? "Заказать пошив" : "Отправить запрос"}
                 </Button>
               </div>

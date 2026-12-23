@@ -1,3 +1,4 @@
+import { Article } from '../common/article.js';
 import { BadRequestException, Body, Controller, Get, HttpCode, Logger, Post, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
@@ -30,7 +31,7 @@ const DescribeDto = z.object({
   material: field(z.string().max(60)),
 });
 const PriceDto = z.object({
-  listingId: z.uuid().nullish(),
+  listingId: Article.nullish(),
   title: z.string().max(80).nullish(),
   category: z.enum(CATEGORY_SLUGS as [string, ...string[]]),
   subcategory: z.string().max(40).nullish(),

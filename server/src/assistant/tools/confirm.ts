@@ -1,3 +1,4 @@
+import { Article } from '../../common/article.js';
 import { z } from 'zod';
 import { byn, clip, findMyListings, lines, ListingFilter, things, type MyListing } from '../my-listings.js';
 import { Refusal, type Tool, type ToolCtx } from '../types.js';
@@ -54,7 +55,7 @@ export const deleteListing: Tool<OnlyFilterT> = {
   },
 };
 
-const LikersArgs = z.object({ id: z.uuid().describe('id вещи'), amount: z.number().int().min(1).max(100_000).describe('цена со скидкой, BYN') }).strict();
+const LikersArgs = z.object({ id: Article.describe('артикул вещи'), amount: z.number().int().min(1).max(100_000).describe('цена со скидкой, BYN') }).strict();
 type LikersArgsT = z.infer<typeof LikersArgs>;
 
 export const offerLikers: Tool<LikersArgsT> = {
@@ -75,7 +76,7 @@ export const offerLikers: Tool<LikersArgsT> = {
   },
 };
 
-const AuctionArgs = z.object({ id: z.uuid().describe('id вещи на аукционе') }).strict();
+const AuctionArgs = z.object({ id: Article.describe('артикул вещи на аукционе') }).strict();
 type AuctionArgsT = z.infer<typeof AuctionArgs>;
 const liveAuction = async (ctx: ToolCtx, listingId: string) => {
   const a = await ctx.prisma.auction.findFirst({ where: { listingId, status: 'ACTIVE', listing: { sellerId: ctx.userId } }, select: { id: true, listing: { select: { title: true } }, _count: { select: { bids: true } } } });

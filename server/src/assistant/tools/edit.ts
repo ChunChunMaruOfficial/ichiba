@@ -1,3 +1,4 @@
+import { Article } from '../../common/article.js';
 import { z } from 'zod';
 import { byn, clip, findMyListings, lines, ListingFilter, things, type MyListing } from '../my-listings.js';
 import { Refusal, type Tool } from '../types.js';
@@ -63,7 +64,7 @@ export const setBargaining: Tool<BargainArgsT> = {
 
 const TextArgs = z
   .object({
-    id: z.uuid().describe('id вещи из my_listings'),
+    id: Article.describe('артикул вещи из my_listings'),
     title: z.string().trim().min(1).max(80).optional(),
     description: z.string().trim().max(2000).optional(),
     condition: z.enum(['NEW_WITH_TAGS', 'LIKE_NEW', 'GOOD', 'VISIBLE_WEAR']).optional(),

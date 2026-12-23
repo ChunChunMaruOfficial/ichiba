@@ -144,9 +144,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   // Signed in with things in the guest cart: they move into the account (sizes too), then the cart is emptied.
   useEffect(() => {
     if (!userId) return;
-    const items = guestCart.items();
-    if (!items.length) return;
+    if (!guestCart.items().length) return;
     void (async () => {
+      const items = await guestCart.resolveArticles().catch(() => null);
+      if (!items) return;
       for (const i of [...items].reverse()) {
         await api(`/cart/${i.listingId}`, { body: { size: i.size ?? undefined } }).catch(() => undefined);
       }

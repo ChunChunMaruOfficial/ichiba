@@ -203,7 +203,7 @@ export class TelegramShopService {
     }
     const o = v as Record<string, unknown> | null;
     const id = new RegExp(`^${UUID}$`);
-    if (o?.k === 'price' && typeof o.lid === 'string' && id.test(o.lid)) return { k: 'price', lid: o.lid };
+    if (o?.k === 'price' && typeof o.lid === 'string' && /^[1-9]\d{8,9}$/.test(o.lid)) return { k: 'price', lid: o.lid };
     if (o?.k === 'search' && typeof o.acc === 'string' && id.test(o.acc)) return { k: 'search', acc: o.acc };
     if (o?.k === 'tracking' && typeof o.rid === 'string' && id.test(o.rid)) return { k: 'tracking', rid: o.rid };
     if (o?.k === 'chat' && typeof o.tid === 'string' && id.test(o.tid)) return { k: 'chat', tid: o.tid };
@@ -858,10 +858,10 @@ export class TelegramShopService {
     if ((m = new RegExp(`^dt:(${U}):([01])$`).exec(data))) return this.setDigest(ctx, m[1], 'time', Number(m[2])).then(() => true);
     if ((m = new RegExp(`^df:(${U}):([01])$`).exec(data))) return this.setDigest(ctx, m[1], 'freq', Number(m[2])).then(() => true);
     if ((m = new RegExp(`^([rw]):(${U})$`).exec(data))) return this.deal(ctx, m[1] as 'r' | 'w', m[2]).then(() => true);
-    if ((m = new RegExp(`^P:(${U}):(\\d{1,6})$`).exec(data))) return this.setPrice(ctx, m[1], Number(m[2])).then(() => true);
-    if ((m = new RegExp(`^y:(${U}):(\\d{1,2})$`).exec(data))) return this.confirmSize(ctx, m[1], Number(m[2])).then(() => true);
-    if ((m = new RegExp(`^Y:(${U}):(\\d{1,2}):([0-9a-f]{6})$`).exec(data))) return this.removeSize(ctx, m[1], Number(m[2]), m[3]).then(() => true);
-    if (!(m = new RegExp(`^([vpbhHsSuoz]):(${U})$`).exec(data))) return false;
+    if ((m = new RegExp(`^P:([1-9][0-9]{8,9}):(\\d{1,6})$`).exec(data))) return this.setPrice(ctx, m[1], Number(m[2])).then(() => true);
+    if ((m = new RegExp(`^y:([1-9][0-9]{8,9}):(\\d{1,2})$`).exec(data))) return this.confirmSize(ctx, m[1], Number(m[2])).then(() => true);
+    if ((m = new RegExp(`^Y:([1-9][0-9]{8,9}):(\\d{1,2}):([0-9a-f]{6})$`).exec(data))) return this.removeSize(ctx, m[1], Number(m[2]), m[3]).then(() => true);
+    if (!(m = new RegExp(`^([vpbhHsSuoz]):([1-9][0-9]{8,9})$`).exec(data))) return false;
 
     const [, op, id] = m;
     switch (op) {

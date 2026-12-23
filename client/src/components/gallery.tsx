@@ -1,5 +1,6 @@
 "use client";
 
+import { productSizes, productSrcSet } from "@/lib/product-photo";
 import { BlurBackdrop } from "./blur-backdrop";
 import useEmblaCarousel from "embla-carousel-react";
 import clsx from "clsx";
@@ -11,7 +12,7 @@ import type { Photo, VideoView } from "@/lib/types";
 import { IconChevronLeft, IconChevronRight, IconExpand, IconX, useModalFocus } from "./ui";
 
 function VideoSlide({ video, className, style }: { video: VideoView; className?: string; style?: React.CSSProperties }) {
-  return <video src={video.url} poster={video.poster} controls playsInline preload="metadata" className={clsx("bg-black object-contain", className)} style={style} />;
+  return <video src={video.url} poster={video.poster} controls playsInline preload="none" className={clsx("bg-black object-contain", className)} style={style} />;
 }
 
 function PlayBadge() {
@@ -126,7 +127,7 @@ export function Gallery({ photos, video, title, index, onIndex, overlay, onZoom 
             <StripSlide key={p.id} frame={frame} onOpen={() => setFullscreen(true)} onZoom={onZoom} label={`Фото ${i + 1} из ${count}, открыть во весь экран`}>
               <BlurBackdrop src={p.urls.s} />
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={p.urls.l} alt={photoAlt(title, i)} className="relative size-full object-contain" loading={i === 0 ? "eager" : "lazy"} fetchPriority={i === 0 ? "high" : undefined} {...(i === 0 && flyProps(p))} />
+              <img src={p.urls.l} srcSet={productSrcSet(p.urls)} sizes={productSizes} alt={photoAlt(title, i)} className="relative size-full object-contain" loading={i === 0 ? "eager" : "lazy"} fetchPriority={i === 0 ? "high" : undefined} {...(i === 0 && flyProps(p))} />
             </StripSlide>
           ))}
           {video && (
@@ -155,7 +156,7 @@ export function Gallery({ photos, video, title, index, onIndex, overlay, onZoom 
             <button className="absolute inset-0 block cursor-zoom-in" onClick={() => setFullscreen(true)} aria-label="Открыть во весь экран">
               <BlurBackdrop key={`b-${current.id}`} src={current.urls.s} />
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img key={current.id} src={current.urls.l} alt={photoAlt(title, index)} className="fade-in relative size-full object-contain" fetchPriority={index === 0 ? "high" : undefined} {...(index === 0 && flyProps(current))} />
+              <img key={current.id} src={current.urls.l} srcSet={productSrcSet(current.urls)} sizes={productSizes} alt={photoAlt(title, index)} className="fade-in relative size-full object-contain" fetchPriority={index === 0 ? "high" : undefined} {...(index === 0 && flyProps(current))} />
             </button>
           )}
           {overlay}
@@ -188,7 +189,7 @@ export function Gallery({ photos, video, title, index, onIndex, overlay, onZoom 
                 className={clsx("relative aspect-square min-w-0 max-w-18 flex-[1_0_3rem] overflow-hidden rounded-xl border-2", i === index ? "border-ink" : "border-transparent opacity-80 hover:opacity-100")}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={p.urls.s} alt="" className="size-full object-contain" />
+                <img src={p.urls.s} alt="" loading="lazy" decoding="async" fetchPriority="low" className="size-full object-contain" />
                 {p.isDefect && <span className="absolute inset-x-0 bottom-0 bg-warn-soft py-0.5 text-[10px] font-semibold text-warn">дефект</span>}
               </button>
             ))}
@@ -200,7 +201,7 @@ export function Gallery({ photos, video, title, index, onIndex, overlay, onZoom 
                 className={clsx("relative aspect-square min-w-0 max-w-18 flex-[1_0_3rem] overflow-hidden rounded-xl border-2", onVideo ? "border-ink" : "border-transparent opacity-80 hover:opacity-100")}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={video.poster} alt="" className="size-full object-contain" />
+                <img src={video.poster} alt="" loading="lazy" fetchPriority="low" className="size-full object-contain" />
                 <PlayBadge />
               </button>
             )}

@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Article, articlePipe } from '../common/article.js';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { AuthUser, CurrentUser, Public } from '../auth/auth.guard.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -18,7 +19,7 @@ const CART_MAX = 100;
 
 // No body at all is the same as {}: «Добавить образ в корзину» (looks/[id]) posts without one, and was refused with 400.
 const AddDto = z.object({ size: z.string().trim().min(1).max(20).optional() }).default({});
-const PreviewDto = z.object({ items: z.array(z.object({ listingId: z.uuid(), size: z.string().trim().max(20).nullish() })).max(50) });
+const PreviewDto = z.object({ items: z.array(z.object({ listingId: Article, size: z.string().trim().max(20).nullish() })).max(50) });
 const CART_INCLUDE = { ...cardInclude, seller: { select: { id: true, username: true, city: true, bundleDiscounts: true, brandVerifiedAt: true, brandName: true, avatar: { select: { key: true, provider: true } } } } } satisfies Prisma.ListingInclude;
 
 /**
@@ -32,6 +33,15 @@ export class CartController {
     private readonly recs: RecommendationsService,
     private readonly stats: StatsService,
   ) {}
+
+  /** Resolve pre-migration localStorage entries once, before preview or sign-in. */
+  @Public()
+  @Post('redirects')
+  @HttpCode(200)
+  async redirects(@Body(new ZodPipe(z.object({ ids: z.array(z.uuid()).max(50) }))) dto: { ids: string[] }) {
+    const rows = await this.prisma.listingRedirect.findMany({ where: { legacyId: { in: dto.ids } } });
+    return Object.fromEntries(rows.map(r => [r.legacyId, r.article]));
+  }
 
   @Get()
   async list(@CurrentUser() user: AuthUser) {
@@ -91,7 +101,7 @@ export class CartController {
   }
 
   @Post(':listingId')
-  async add(@CurrentUser() user: AuthUser, @Param('listingId', ParseUUIDPipe) listingId: string, @Body(new ZodPipe(AddDto)) dto: z.infer<typeof AddDto>) {
+  async add(@CurrentUser() user: AuthUser, @Param('listingId', articlePipe) listingId: string, @Body(new ZodPipe(AddDto)) dto: z.infer<typeof AddDto>) {
     const listing = await this.prisma.listing.findUnique({ where: { id: listingId } });
     if (!listing || listing.status === 'DELETED') throw new NotFoundException({ message: 'Такой вещи нет' });
     if (listing.sellerId === user.id) throw new BadRequestException({ message: 'Это ваша вещь' });
@@ -113,7 +123,7 @@ export class CartController {
   }
 
   @Delete(':listingId')
-  async remove(@CurrentUser() user: AuthUser, @Param('listingId', ParseUUIDPipe) listingId: string) {
+  async remove(@CurrentUser() user: AuthUser, @Param('listingId', articlePipe) listingId: string) {
     await this.prisma.cartItem.deleteMany({ where: { userId: user.id, listingId } });
     return { inCart: false, count: await this.prisma.cartItem.count({ where: { userId: user.id } }) };
   }

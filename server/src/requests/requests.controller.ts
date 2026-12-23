@@ -1,3 +1,4 @@
+import { Article } from '../common/article.js';
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
@@ -5,7 +6,9 @@ import { AuthUser, CurrentUser } from '../auth/auth.guard.js';
 import { ZodPipe } from '../common/zod.js';
 import { RequestsService } from './requests.service.js';
 
+import { recipient } from '../shipping/providers.js';
 const DeliveryDto = z.object({
+  recipient: recipient.optional(),
   deliveryMethod: z.enum(['IN_PERSON', 'DELIVERY']),
   deliveryPoint: z.string().max(200).nullish(),
   contactPhone: z.string().max(30).nullish(),
@@ -13,8 +16,8 @@ const DeliveryDto = z.object({
 });
 /** `listingId` for "Купить", `listingIds` for cart checkout (one seller). */
 const CreateDto = DeliveryDto.extend({
-  listingId: z.uuid().optional(),
-  listingIds: z.array(z.uuid()).min(1).max(20).optional(),
+  listingId: Article.optional(),
+  listingIds: z.array(Article).min(1).max(20).optional(),
   /** «Купить» on a listing with several sizes: the size picked. */
   size: z.string().trim().min(1).max(20).optional(),
   /** «Сшить по моим меркам» on a brand's made-to-measure item: the buyer's measurements go with the request. */

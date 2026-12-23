@@ -35,7 +35,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const key = homeFeedKey(homeChip(typeof params.chip === "string" ? params.chip : null, false), 0, sort);
   // Campaign tags leave the same guest feed visible, including its preloaded cover.
   const searching = Object.keys(params).some((k) => k !== "chip" && k !== "sort" && !k.startsWith("utm_"));
-  const [home, feed] = guest && !searching ? await Promise.all([serverFetch("/home"), serverFetch<{ items?: Card[] }>(key)]) : [null, null];
+  // The brand rail starts after the first 24 items and must not block the cover.
+  const feed = guest && !searching ? await serverFetch<{ items?: Card[] }>(key) : null;
   // The first card's photo is the page's largest paint: the connection to the photo host (another origin) and the
   // photo itself start from <head>, before the browser reaches the card. Same srcset and sizes as the card, so the
   // browser takes the preloaded file for it.
@@ -51,7 +52,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   }
   const content = (
     <Suspense fallback={<FeedShell />}>
-      <HomeClient />
+      <HomeClient signedIn={!guest} />
     </Suspense>
   );
   return (
@@ -60,8 +61,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           without scripts, and the consent screen's app name has to match the homepage. The descriptive words live in
           the meta description and the footer's paragraphs. */}
       <h1 className="sr-only">ichiba</h1>
-      {home && feed ? (
-        <SwrFallback data={{ "/home": home }} pages={{ [key]: feed }}>
+      {feed ? (
+        <SwrFallback pages={{ [key]: feed }}>
           {content}
         </SwrFallback>
       ) : (

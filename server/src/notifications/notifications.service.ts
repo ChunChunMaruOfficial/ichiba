@@ -16,6 +16,7 @@ export type NotificationType =
   | 'request_expired'
   | 'request_reminder'
   | 'deal_handed_over'
+  | 'deal_delivery'
   | 'deal_in_transit'
   | 'deal_completed'
   | 'price_drop'

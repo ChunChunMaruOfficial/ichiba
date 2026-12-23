@@ -174,7 +174,7 @@ export class TelegramSwipeService {
   async button(chatId: number, linked: string[], data: string, answer: (text?: string) => Promise<unknown>) {
     const d = await this.load(chatId);
     if (!d || !linked.includes(d.acc)) return answer('Подбор устарел — откройте его из меню');
-    const m = /^sw:([lr]):([0-9a-f-]{36})$/.exec(data);
+    const m = /^sw:([lr]):([1-9]\d{8,9})$/.exec(data);
     if (m) {
       await this.swipe.swipe({ id: d.acc } as never, { listingId: m[2], direction: m[1] === 'r' ? 'right' : 'left', context: 'swipe_mode' }).catch(() => undefined);
       await answer(m[1] === 'r' ? 'Сохранили в избранное' : 'Больше такого не покажем');

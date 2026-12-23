@@ -1,3 +1,4 @@
+import { Article, articlePipe } from '../common/article.js';
 import {
   BadRequestException,
   Body,
@@ -426,7 +427,7 @@ export class OffersService {
 }
 
 const AmountDto = z.object({ amount: z.coerce.number().int('Целое число').min(1, 'Введите сумму').max(MAX_AMOUNT, 'Слишком большая сумма') });
-const CreateDto = AmountDto.extend({ listingId: z.uuid(), size: z.string().trim().min(1).max(20).optional() });
+const CreateDto = AmountDto.extend({ listingId: Article, size: z.string().trim().min(1).max(20).optional() });
 
 @Controller('offers')
 export class OffersController {
@@ -444,24 +445,24 @@ export class OffersController {
   }
 
   @Get('likers/:listingId')
-  likersInfo(@CurrentUser() user: AuthUser, @Param('listingId', ParseUUIDPipe) listingId: string) {
+  likersInfo(@CurrentUser() user: AuthUser, @Param('listingId', articlePipe) listingId: string) {
     return this.offers.likersInfo(user.id, listingId);
   }
 
   @Post('likers/:listingId')
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  offerLikers(@CurrentUser() user: AuthUser, @Param('listingId', ParseUUIDPipe) listingId: string, @Body(new ZodPipe(AmountDto)) dto: z.infer<typeof AmountDto>) {
+  offerLikers(@CurrentUser() user: AuthUser, @Param('listingId', articlePipe) listingId: string, @Body(new ZodPipe(AmountDto)) dto: z.infer<typeof AmountDto>) {
     return this.offers.offerLikers(user.id, listingId, dto.amount);
   }
 
   @Get('listing/:listingId')
-  forListing(@CurrentUser() user: AuthUser, @Param('listingId', ParseUUIDPipe) listingId: string) {
+  forListing(@CurrentUser() user: AuthUser, @Param('listingId', articlePipe) listingId: string) {
     return this.offers.forListing(listingId, user.id);
   }
 
   @Get('opening/:listingId')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
-  opening(@CurrentUser() user: AuthUser, @Param('listingId', ParseUUIDPipe) listingId: string) {
+  opening(@CurrentUser() user: AuthUser, @Param('listingId', articlePipe) listingId: string) {
     return this.offers.opening(user.id, listingId);
   }
 

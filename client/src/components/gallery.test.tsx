@@ -35,10 +35,14 @@ test.each([2, 4])("fullscreen keeps %i slides mounted across rapid reversals", (
   }));
   const onIndex = vi.fn();
   render(<Gallery title="Test" photos={photos} index={1} onIndex={onIndex} />);
+  const cover = screen.getByAltText("Test");
+  expect(cover.getAttribute("srcset")).toBe("/medium 640w, /large-0 1280w");
+  expect(cover.getAttribute("fetchpriority")).toBe("high");
   fireEvent.click(screen.getByRole("button", { name: /^Открыть во весь экран$/ }));
   const dialog = screen.getByRole("dialog");
   const images = dialog.querySelectorAll("img");
   expect(images[0].getAttribute("loading")).toBe("eager");
+  expect(images[0].getAttribute("src")).toBe("/large-0");
   const next = within(dialog).getByRole("button", { name: "Следующее фото" });
   fireEvent.click(next);
   fireEvent.click(next);

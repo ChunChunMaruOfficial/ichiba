@@ -1,4 +1,5 @@
-import { Controller, Get, Injectable, Logger, NotFoundException, Param, ParseUUIDPipe, Query } from '@nestjs/common';
+import { articlePipe } from '../common/article.js';
+import { Controller, Get, Injectable, Logger, NotFoundException, Param, Query } from '@nestjs/common';
 import { AuthUser, CurrentUser } from '../auth/auth.guard.js';
 import { median, nicePrice } from '../ai/ensemble/aggregate.js';
 import type { Listing, Prisma } from '../generated/prisma/client.js';
@@ -231,7 +232,7 @@ export class StatsController {
   }
 
   @Get('listings/:id')
-  listing(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+  listing(@CurrentUser() user: AuthUser, @Param('id', articlePipe) id: string) {
     return this.stats.listing(user.id, id);
   }
 }

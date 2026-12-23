@@ -20,7 +20,7 @@ import { navigationStarts, rememberScroll, rememberScrollOf, restoreScroll, star
  */
 
 /** An item page (not its /edit or /similar): /item/<id> or /item/<id>-<slug> (lib/item-path.ts). */
-const ITEM = /^\/item\/([0-9a-f-]{36})(?:-[^/]*)?$/i;
+const ITEM = /^\/item\/([1-9]\d{8,9}|[0-9a-f-]{36})(?:-[^/]*)?$/i;
 const isItemPage = (path: string, id: string) => ITEM.exec(path)?.[1] === id;
 const DURATION = 300;
 const SETTLE = 200;

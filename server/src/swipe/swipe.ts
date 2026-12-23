@@ -1,3 +1,4 @@
+import { Article } from '../common/article.js';
 import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { AuthUser, CurrentUser, Public } from '../auth/auth.guard.js';
@@ -11,7 +12,7 @@ import { RANK_SELECT, RecommendationsService } from '../recommendations/recommen
 const DAY = 24 * 3600 * 1000;
 
 const SwipeDto = z.object({
-  listingId: z.uuid(),
+  listingId: Article,
   direction: z.enum(['right', 'left']),
   context: z.enum(['onboarding', 'swipe_mode']).default('swipe_mode'),
 });
@@ -45,7 +46,7 @@ export class SwipeController {
     // Brands unless the second-hand market is asked for: the two are never shuffled into one deck.
     const market = marketRaw === 'resale' ? 'resale' : 'brands';
     const limit = Math.min(Math.max(1, Math.floor(Number(limitRaw)) || 20), 40);
-    const skip = skipRaw.split(',').filter((id) => /^[0-9a-f-]{36}$/.test(id)).slice(0, 300);
+    const skip = skipRaw.split(',').filter((id) => Article.safeParse(id).success).slice(0, 300);
     let exclude = skip;
     if (user) {
       const [swiped, favs] = await Promise.all([
