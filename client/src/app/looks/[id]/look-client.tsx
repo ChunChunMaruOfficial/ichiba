@@ -33,7 +33,7 @@ export default function LookPage() {
   const [editing, setEditing] = useState(false);
 
   if (error) {
-    return error instanceof ApiError && error.status === 404 ? <EmptyState title="Образ не найден" hint="Возможно, его удалили" /> : <ErrorState message="Не удалось открыть образ" onRetry={() => mutate()} />;
+    return error instanceof ApiError && error.status === 404 ? <EmptyState title="Подборка не найдена" hint="Возможно, его удалили" /> : <ErrorState message="Не удалось открыть подборку" onRetry={() => mutate()} />;
   }
   if (!data) {
     return (
@@ -52,9 +52,9 @@ export default function LookPage() {
   const total = available.reduce((sum, c) => sum + (c.price ?? 0), 0);
 
   const remove = async () => {
-    if (!(await confirm({ title: "Удалить образ?", message: "Вещи останутся в гардеробе.", confirmLabel: "Удалить", danger: true }))) return;
+    if (!(await confirm({ title: data.isCollection ? "Удалить коллекцию?" : "Удалить образ?", message: "Вещи останутся в гардеробе.", confirmLabel: "Удалить", danger: true }))) return;
     await api(`/looks/${encodeURIComponent(id)}`, { method: "DELETE" });
-    toast("Образ удалён");
+    toast(data.isCollection ? "Коллекция удалена" : "Образ удалён");
     router.push(data.owner ? `/u/${data.owner.username}` : "/");
   };
 
@@ -65,7 +65,7 @@ export default function LookPage() {
           <Link href={`/u/${data.owner.username}`} className="flex items-center gap-2.5 text-sm text-ink-2 hover:text-ink">
             <Avatar username={data.owner.username} avatar={data.owner.avatar} ring className="size-11" />
             <span>
-              <span className="block text-xs uppercase tracking-[0.12em] text-muted">Образ</span>@{data.owner.username}
+              <span className="block text-xs uppercase tracking-[0.12em] text-muted">{data.isCollection ? "Коллекция" : "Образ"}</span>{(data.isCollection && data.items[0]?.seller.brand) || `@${data.owner.username}`}
             </span>
           </Link>
         )}
@@ -84,11 +84,11 @@ export default function LookPage() {
 
       <ul className="mt-8 grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-3 md:gap-x-8 md:gap-y-12">
         {data.items.map((c, i) => (
-          <li key={c.id} className="pop" style={{ animationDelay: `${i * 60}ms` }}>
+          <li key={c.id} className="pop" style={{ animationDelay: `${Math.min(i, 5) * 60}ms` }}>
             <Link href={itemHref(c)} className="group block">
               <span
                 className="block overflow-hidden rounded-2xl bg-skeleton shadow-[var(--shadow-paper)] transition duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:brightness-95"
-                style={{ rotate: `${TILT[i % TILT.length]}deg`, aspectRatio: "4 / 5" }}
+                style={{ rotate: data.isCollection ? undefined : `${TILT[i % TILT.length]}deg`, aspectRatio: "4 / 5" }}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {c.cover && <img src={c.cover.urls.m} alt={c.title} className={clsx("size-full object-cover", c.status !== "PUBLISHED" && "opacity-60")} />}
@@ -100,7 +100,7 @@ export default function LookPage() {
         ))}
       </ul>
 
-      {available.length > 0 && (
+      {!data.isCollection && available.length > 0 && (
         <div className="sticky bottom-[calc(84px+env(safe-area-inset-bottom))] mt-10 flex items-center gap-4 rounded-2xl bg-surface p-4 shadow-[var(--shadow-float)] md:bottom-6">
           <span className="min-w-0 flex-1">
             <span className="block text-sm text-muted">
@@ -112,7 +112,7 @@ export default function LookPage() {
         </div>
       )}
 
-      {data.isOwner && data.owner && <LookEditor username={data.owner.username} open={editing} onClose={() => setEditing(false)} look={data} onSaved={(l) => void mutate({ ...data, ...l }, { revalidate: true })} />}
+      {editing && data.isOwner && data.owner && <LookEditor username={data.owner.username} open={editing} onClose={() => setEditing(false)} look={data} onSaved={(l) => void mutate({ ...data, ...l }, { revalidate: true })} />}
     </div>
   );
 }

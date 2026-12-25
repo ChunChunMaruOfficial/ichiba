@@ -375,6 +375,9 @@ export function Header() {
   const pathname = usePathname();
   // The phone search row under the header: on the brands' catalogue and on «Вторичка», each searching its own market.
   const embedded = useTelegramShop();
+  const indicator = me?.purchaseIndicator && (
+    <span aria-hidden className={clsx("absolute bottom-1.5 right-1.5 size-2.5 rounded-full ring-2 ring-paper", me.purchaseIndicator === "action" ? "bg-shu" : "bg-indigo")} />
+  );
   const showMobileSearch = pathname === "/" || pathname === "/resale";
   const resaleZone = pathname.startsWith("/resale") || pathname.startsWith("/wardrobes");
   const header = useRef<HTMLElement>(null);
@@ -386,7 +389,7 @@ export function Header() {
     return <header ref={header} data-chrome="app-bar" className="bg-washi sticky top-0 z-40 border-b border-line">
       <div className="mx-auto flex h-14 max-w-2xl items-center gap-2 px-4">
         <Logo /><Link href="/telegram" className="font-display text-xl text-muted">pocket</Link>
-        <Link href="/cart" aria-label="Корзина" className="ml-auto grid size-11 place-items-center"><IconBag/></Link>
+        <Link href="/cart" aria-label="Корзина" className="relative ml-auto grid size-11 place-items-center"><IconBag/>{indicator}</Link>
         <Link href="/notifications" aria-label="Уведомления" className="grid size-11 place-items-center"><IconBell/></Link>
         <Link href="/settings" aria-label="Настройки" className="grid size-11 place-items-center"><IconSettings/></Link>
       </div>
@@ -466,6 +469,7 @@ export function Header() {
               </div>
               <Link href="/cart" aria-label={me.cartCount ? `Корзина, вещей: ${me.cartCount}` : "Корзина"} className="relative grid size-11 place-items-center rounded-full hover:bg-ink/5">
                 <IconBag />
+                {indicator}
                 {me.cartCount > 0 && <span className="absolute right-1 top-1.5 grid min-w-4.5 place-items-center rounded-full bg-ink px-1 text-[11px] font-semibold leading-[18px] text-accent-ink"><span className="badge-digit" key={me.cartCount}>{me.cartCount}</span></span>}
               </Link>
             </>

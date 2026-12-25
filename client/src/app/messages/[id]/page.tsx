@@ -11,6 +11,7 @@ import { MediaViewer } from "@/components/chat/media-viewer";
 import { type MenuAction, type MenuAnchor, MessageMenu } from "@/components/chat/message-menu";
 import { MessageBubble } from "@/components/chat/message-bubble";
 import { PinnedBar } from "@/components/chat/pinned-bar";
+import { SellerRating } from "@/components/chat/seller-rating";
 import { DealPanel } from "@/components/deal-panel";
 import { RequireAuth } from "@/components/require-auth";
 import {
@@ -301,6 +302,11 @@ function Thread({ id }: { id: string }) {
   useLayoutEffect(() => {
     if (loaded) scrollToBottom(false);
   }, [loaded, scrollToBottom]);
+
+  const completed = deal.data?.status === "COMPLETED" && deal.data.role === "buyer";
+  useLayoutEffect(() => {
+    if (completed && atBottom) scrollToBottom(false);
+  }, [completed, atBottom, scrollToBottom]);
 
   // A new message at the bottom: follow it if I'm at the bottom or sent it, otherwise count it.
   const last = messages[messages.length - 1];
@@ -750,6 +756,7 @@ function Thread({ id }: { id: string }) {
         {heard?.text}
       </div>
       <div ref={list} onScroll={onScroll} className="relative flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-2 py-3 sm:px-4" aria-busy={loadingOlder}>
+        <div className="flex min-h-full flex-col [&>*]:shrink-0">
         {hasMore && (
           <div className="flex justify-center py-2 text-muted">
             {loadingOlder ? (
@@ -762,7 +769,7 @@ function Thread({ id }: { id: string }) {
           </div>
         )}
         {/* Until the seller accepts a deal, the server hides contacts in messages: say so before anyone tries. */}
-        {!(deal.data && CONTACTS_OPEN.includes(deal.data.status)) && (
+        {deal.data?.status !== "COMPLETED" && !(deal.data && CONTACTS_OPEN.includes(deal.data.status)) && (
           <p className="mx-auto mb-2 max-w-sm rounded-xl bg-ink/5 px-3 py-2 text-center text-xs leading-snug text-muted">
             До сделки телефоны, ники и ссылки в чате не видны собеседнику.{" "}
             {t.role === "seller" ? "Когда покупатель оформит покупку и вы её подтвердите, контакты откроются." : "Когда продавец подтвердит покупку, контакты откроются, а у сделки будут спор через ichiba и отзыв."}
@@ -796,6 +803,10 @@ function Thread({ id }: { id: string }) {
             );
           })}
         </ol>
+        {completed && deal.data && (
+          <div className="mt-auto"><SellerRating key={deal.data.id} deal={deal.data} onSaved={() => void deal.mutate()} /></div>
+        )}
+        </div>
       </div>
 
       {!atBottom && (

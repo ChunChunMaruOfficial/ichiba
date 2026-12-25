@@ -363,13 +363,14 @@ function CurrencySection() {
 
 /**
  * Profile: the photo, the nickname, the city and the «о себе» line — the fields the wardrobe page used to edit
- * inline with little pencils. One section, one «Сохранить»; brands keep their verified name.
+ * inline with little pencils. One section, one «Сохранить»; verified brands can edit their public name too.
  */
 function ProfileSection({ me }: { me: Me }) {
   const meta = useMeta();
   const { saving, fields, save } = useSave();
   const toast = useToast();
   const [username, setUsername] = useState(me.username);
+  const [brandName, setBrandName] = useState(me.brandName ?? "");
   const [city, setCity] = useState(me.city ?? "");
   const [bio, setBio] = useState(me.bio ?? "");
   const [src, setSrc] = useState<string | null>(null);
@@ -392,20 +393,21 @@ function ProfileSection({ me }: { me: Me }) {
   };
   const submit = async () => {
     const nick = username.trim().toLowerCase().replace(/[^a-z0-9_]/g, "");
-    if (!me.isBrand && nick !== me.username && !/^[a-z0-9_]{3,24}$/.test(nick)) {
+    if (nick !== me.username && !/^[a-z0-9_]{3,24}$/.test(nick)) {
       toast("Ник — латиница, цифры и _, от 3 до 24 символов", { tone: "error" });
       return;
     }
     await save(
       {
-        ...(!me.isBrand && nick !== me.username ? { username: nick } : {}),
+        ...(me.isBrand && brandName.trim() !== (me.brandName ?? "") ? { brandName: brandName.trim() } : {}),
+        ...(nick !== me.username ? { username: nick } : {}),
         city: city.trim() || null,
         bio: bio.trim() || null,
       },
       "Профиль сохранён",
     );
   };
-  const dirty = username !== me.username || city !== (me.city ?? "") || bio !== (me.bio ?? "");
+  const dirty = (me.isBrand && brandName.trim() !== (me.brandName ?? "")) || username !== me.username || city !== (me.city ?? "") || bio !== (me.bio ?? "");
   return (
     <Section
       id="profile"
@@ -445,11 +447,16 @@ function ProfileSection({ me }: { me: Me }) {
       <div className="flex flex-col gap-5">
         <form className="flex flex-col gap-5" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
           <div className="grid grid-cols-2 gap-4">
-            {!me.isBrand && (
-              <Field label="Ник" htmlFor="profile-username" hint="Латиница, цифры и _ — по нему вас находят" error={fields.username}>
-                <Input id="profile-username" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))} maxLength={24} autoComplete="username" spellCheck={false} />
-              </Field>
+            {me.isBrand && (
+              <div className="col-span-2">
+                <Field label="Название бренда" htmlFor="profile-brand" error={fields.brandName}>
+                  <Input id="profile-brand" value={brandName} required minLength={2} maxLength={60} onChange={(e) => setBrandName(e.target.value)} />
+                </Field>
+              </div>
             )}
+            <Field label="Ник" htmlFor="profile-username" hint="Латиница, цифры и _ — по нему вас находят" error={fields.username}>
+              <Input id="profile-username" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))} maxLength={24} autoComplete="username" spellCheck={false} />
+            </Field>
             <Field label="Город" htmlFor="profile-city" hint="Показываем рядом с именем">
               <Select
                 id="profile-city"

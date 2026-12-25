@@ -10,6 +10,7 @@ import { useSyncExternalStore } from "react";
 export interface GuestCartItem {
   listingId: string;
   size?: string | null;
+  extraSizes?: string[];
 }
 
 const KEY = "ichiba.guestCart";
@@ -59,7 +60,7 @@ export const guestCart = {
   resolveArticles,
   items: read,
   has: (listingId: string) => read().some((i) => i.listingId === listingId),
-  add: (listingId: string, size?: string | null) => write([{ listingId, size: size ?? null }, ...read().filter((i) => i.listingId !== listingId)].slice(0, 50)),
+  add: (listingId: string, size?: string | null, extraSizes?: string[]) => write([{ listingId, extraSizes, size: size ?? null }, ...read().filter((i) => i.listingId !== listingId)].slice(0, 50)),
   remove: (listingId: string) => write(read().filter((i) => i.listingId !== listingId)),
   clear: () => write([]),
 };

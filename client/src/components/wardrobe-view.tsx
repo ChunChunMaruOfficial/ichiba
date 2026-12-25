@@ -27,7 +27,7 @@ import { useWardrobeView, ViewSwitch, WardrobeList, type WardrobeView } from "./
 import { FollowButton } from "./sections";
 import { useSession } from "./session";
 import { useToast } from "./toast";
-import { Button, ButtonLink, Chip, EmptyState, ErrorState, IconMore, IconPlus, IconSettings, IconShare, IconX, Modal, SheetHandle, Skeleton, Spinner, useSheetDrag } from "./ui";
+import { BrandSeal, Button, ButtonLink, Chip, EmptyState, ErrorState, IconMore, IconPlus, IconSettings, IconShare, IconX, Modal, SheetHandle, Skeleton, Spinner, useSheetDrag } from "./ui";
 import { SortSelect } from "./select";
 
 export interface WardrobeData {
@@ -211,7 +211,7 @@ export function WardrobeView({ username, initial }: { username: string; initial?
   const router = useRouter();
   const [people, setPeople] = useState<"followers" | "following" | null>(null);
   const [view, setView] = useWardrobeView();
-  const [creatingLook, setCreatingLook] = useState(false);
+  const [creatingLook, setCreatingLook] = useState<"look" | "collection" | null>(null);
   /** The mobile sections sheet (like the main catalog's filters). */
   const [filterOpen, setFilterOpen] = useState(false);
   const { mutate: globalMutate } = useSWRConfig();
@@ -335,10 +335,11 @@ export function WardrobeView({ username, initial }: { username: string; initial?
                 {/* A brand is named as a brand: «MIRARWEAR», the account's nickname only small under it. The name,
                     the city and the «о себе» line are plain text here: the owner edits them in the settings. */}
                 {/* A brand mirrored from its own shop or channel carries the 連 «синхрон» seal right after its name. */}
-                <div className="flex min-w-0 items-center gap-4 md:gap-6">
+                <div className="flex min-w-0 items-center gap-2 md:gap-4">
                   <h1 title={name} className={clsx("min-w-0 font-bold leading-[1.05] [overflow-wrap:anywhere] md:text-6xl", name.length > 12 ? "text-xl" : name.length > 8 ? "text-2xl" : "text-3xl")}>
                     <span className="block md:truncate">{name}</span>
                   </h1>
+                  {s.brand && <BrandSeal className="shrink-0" />}
                   <SyncSeal sync={s.sync} />
                 </div>
                 <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-ink-2" title={`На ichiba с ${sinceLabel(s.createdAt)}`}>
@@ -409,10 +410,10 @@ export function WardrobeView({ username, initial }: { username: string; initial?
       )}
       {s && (
         <div className="mt-6">
-          <LookHighlights username={s.username} owner={owner} onCreate={() => setCreatingLook(true)} />
+          <LookHighlights username={s.username} owner={owner} onCreate={() => setCreatingLook("look")} onCollection={s.brand ? () => setCreatingLook("collection") : undefined} />
         </div>
       )}
-      {owner && creatingLook && s && <LookEditor username={s.username} open onClose={() => setCreatingLook(false)} onSaved={() => void globalMutate(`/users/${s.username}/looks`)} />}
+      {owner && creatingLook && s && <LookEditor username={s.username} open collection={creatingLook === "collection"} onClose={() => setCreatingLook(null)} onSaved={() => void globalMutate(`/users/${s.username}/looks`)} />}
       {s && <PeopleModal username={s.username} list={people} onClose={() => setPeople(null)} />}
 
       {s && !owner && s.bundleDiscounts.length > 0 && <BundleNote tiers={s.bundleDiscounts} username={s.username} className="mt-6 max-w-2xl" />}

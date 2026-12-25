@@ -44,3 +44,13 @@ test("layering is allowed and removing a second jacket clears the warning", () =
   fireEvent.click(screen.getByRole("button", { name: /Убрать «outerwear\/parka/ }));
   expect(screen.queryByText("В образе есть похожие вещи")).toBeNull();
 });
+
+test("brand collections keep the selected order and only offer the seller's wardrobe", async () => {
+  const initial = ["red", "blue"].map((id) => ({ id, title: id } as Card));
+  render(<LookEditor collection username="spring" open initial={initial} onClose={vi.fn()} onSaved={vi.fn()} />);
+  expect(screen.queryByText("Весь сайт")).toBeNull();
+  expect(screen.queryByText("Избранное")).toBeNull();
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "Весна" } });
+  fireEvent.click(screen.getByText("Создать коллекцию"));
+  await waitFor(() => expect(api).toHaveBeenCalledWith("/looks", { body: { isCollection: true, title: "Весна", listingIds: ["red", "blue"] } }));
+});

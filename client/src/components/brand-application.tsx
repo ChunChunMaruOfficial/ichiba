@@ -2,7 +2,8 @@
 
 import clsx from "clsx";
 import Link from "next/link";
-import { useState } from "react";
+import { AvatarCropper } from "./avatar-cropper";
+import { useEffect, useState } from "react";
 import useSWR from "swr";
 import { api, ApiError, type PhotoUrls } from "@/lib/api";
 import type { Me } from "@/lib/types";
@@ -403,6 +404,8 @@ function Form({
     if (defaultLogoId && me.avatar) return { id: defaultLogoId, url: me.avatar.m };
     return null;
   });
+  const [crop, setCrop] = useState<string | null>(null);
+  useEffect(() => () => { if (crop) URL.revokeObjectURL(crop); }, [crop]);
   const [logoBusy, setLogoBusy] = useState(false);
   const [logoError, setLogoError] = useState<string | null>(null);
   const [docs, setDocs] = useState<File[]>([]);
@@ -413,7 +416,7 @@ function Form({
   const setLink = (i: number, value: string) => set({ links: v.links.map((l, j) => (j === i ? value : l)) });
 
   /** Логотип: загрузка через обычный media-флоу (POST /media?for=avatar), в заявку идёт его id. */
-  const pickLogo = async (file: File | undefined) => {
+  const pickLogo = (file: File | undefined) => {
     if (!file || busy || logoBusy) return;
     setLogoError(null);
     if (!file.size || !LOGO_TYPES.includes(file.type)) {
@@ -424,6 +427,10 @@ function Form({
       setLogoError("Логотип больше 10 МБ");
       return;
     }
+    setCrop(URL.createObjectURL(file));
+  };
+  const uploadLogo = async (file: File) => {
+    setCrop(null);
     setLogoBusy(true);
     try {
       const photo = await uploadPhoto(file, undefined, undefined, "avatar");
@@ -487,6 +494,8 @@ function Form({
   };
 
   return (
+    <>
+    {crop && <AvatarCropper key={crop} src={crop} open onClose={() => setCrop(null)} onSave={uploadLogo} />}
     <form
       className="flex flex-col gap-8"
       onSubmit={(e) => {
@@ -531,9 +540,9 @@ function Form({
         <p className="text-sm font-medium text-ink-2">Логотип бренда</p>
         <div className="mt-2 flex flex-wrap items-center gap-4">
           {logo?.url ? (
-            <img src={logo.url} alt="Логотип бренда" className="size-20 rounded-2xl object-cover shadow-[inset_0_0_0_1px_var(--line)]" />
+            <img src={logo.url} alt="Логотип бренда" className="size-20 rounded-full object-cover shadow-[inset_0_0_0_1px_var(--line)]" />
           ) : (
-            <span className="grid size-20 place-items-center rounded-2xl bg-surface text-xs text-muted shadow-[inset_0_0_0_1px_var(--line)]">нет</span>
+            <span className="grid size-20 place-items-center rounded-full bg-surface text-xs text-muted shadow-[inset_0_0_0_1px_var(--line)]">нет</span>
           )}
           <div className="flex flex-col gap-1.5">
             <label className="inline-flex cursor-pointer items-center gap-2 self-start rounded-xl border border-line-strong px-4 py-2 text-sm font-medium hover:border-ink">
@@ -653,7 +662,7 @@ function Form({
 
       <div className="flex flex-col gap-3 border-t border-line pt-6 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-ink-2">
-          Проверим за пару дней. После одобрения на профиле и вещах появится печать «Бренд».{" "}
+          Проверим за пару дней. {!shop && "После одобрения на профиле и вещах появится печать «Бренд»."} {!shop && logo && "Логотип станет фото профиля."}{" "}
           <Link href="/rules" className="underline underline-offset-4">
             Правила
           </Link>
@@ -663,5 +672,6 @@ function Form({
         </Button>
       </div>
     </form>
+    </>
   );
 }

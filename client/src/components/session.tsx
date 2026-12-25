@@ -157,7 +157,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       const items = await guestCart.resolveArticles().catch(() => null);
       if (!items) return;
       for (const i of [...items].reverse()) {
-        await api(`/cart/${i.listingId}`, { body: { size: i.size ?? undefined } }).catch(() => undefined);
+        await api(`/cart/${i.listingId}`, { body: { size: i.size ?? undefined, extraSizes: i.extraSizes } }).catch(() => undefined);
       }
       guestCart.clear();
       void mutate();

@@ -161,6 +161,16 @@ export function Seal({ kind, className, tilt, stuck }: { kind: SealKind; classNa
   );
 }
 
+/** Small stamped mark for dense product rows. */
+export function BrandMark() {
+  return (
+    <svg role="img" aria-label="Подтверждённый бренд" viewBox="0 0 16 16" className="size-3.5 shrink-0 -rotate-6 text-shu">
+      <rect x="1" y="1" width="14" height="14" rx="3" fill="currentColor" />
+      <path d="m4.5 8 2.3 2.3 4.7-4.8" fill="none" stroke="#fffaf1" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 /** «Бренд» on a profile, the brand application and the brands' band. */
 export function BrandSeal({ className }: { className?: string }) {
   return <Seal kind="brand" className={className} />;

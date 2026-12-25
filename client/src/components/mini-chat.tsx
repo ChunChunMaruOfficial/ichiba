@@ -221,7 +221,7 @@ function MiniChatCard({ id, closing, onClose }: { id: string; closing: boolean; 
     >
       {/* Phones: grab the top and swipe down to close. */}
       <div
-        className="flex touch-none justify-center pt-2 md:hidden"
+        className="flex h-6 touch-none items-center justify-center md:hidden"
         onPointerDown={(e) => {
           start.current = e.clientY;
           setDragging(true);
@@ -245,7 +245,22 @@ function MiniChatCard({ id, closing, onClose }: { id: string; closing: boolean; 
         <span className="h-1 w-10 rounded-full bg-ink/15" />
       </div>
 
-      <header className="flex items-center gap-3 px-4 pb-3 pt-2 md:pt-4">
+      {t && (
+        <header className="flex items-center gap-3 border-b border-line px-4 pb-2 pt-1 md:hidden">
+          <Link href={`/item/${t.listing.id}`} onClick={() => onClose()} aria-label={t.listing.title} className="h-12 w-10 shrink-0 overflow-hidden rounded-lg bg-paper">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {t.listing.cover && <img src={t.listing.cover.urls.s} alt="" className="size-full object-contain" />}
+          </Link>
+          <Link href={`/messages/${id}`} onClick={() => onClose()} className="min-w-0 flex-1">
+            <span className="block truncate font-semibold">@{t.counterpart.username}</span>
+            <span className="flex gap-1 text-sm text-ink-2">
+              <span className="truncate">{typing ? "печатает…" : t.listing.title}</span>
+              <span className="shrink-0">· {money.format(t.listing.price)}</span>
+            </span>
+          </Link>
+        </header>
+      )}
+      <header className="hidden items-center gap-3 px-4 pb-3 pt-4 md:flex">
         {t ? (
           <>
             <span aria-hidden className="grid size-10 shrink-0 -rotate-3 place-items-center rounded-lg bg-shu text-lg font-bold uppercase text-on-shu">
@@ -271,7 +286,7 @@ function MiniChatCard({ id, closing, onClose }: { id: string; closing: boolean; 
       </header>
 
       {t && (
-        <Link href={`/item/${t.listing.id}`} onClick={() => onClose()} className="mx-4 flex items-center gap-3 rounded-2xl bg-paper p-2 pr-3 transition-colors hover:bg-surface-sunk">
+        <Link href={`/item/${t.listing.id}`} onClick={() => onClose()} className="mx-4 hidden items-center gap-3 rounded-2xl bg-paper md:flex p-2 pr-3 transition-colors hover:bg-surface-sunk">
           <span className="w-10 shrink-0 overflow-hidden rounded-lg bg-skeleton" style={{ aspectRatio: "4 / 5" }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {t.listing.cover && <img src={t.listing.cover.urls.s} alt="" width={40} height={50} className="size-full object-contain" />}

@@ -73,7 +73,7 @@ export function PhotoManager({
       )
       .catch((e) =>
         onChange((prev) =>
-          prev.map((p) => (p.key === key ? { ...p, status: "error", error: e instanceof ApiError ? (e.code === "TOO_SMALL" ? "Фото слишком маленькое" : e.message) : "Не загрузилось" } : p)),
+          prev.map((p) => (p.key === key ? { ...p, status: "error", error: e instanceof ApiError ? e.message : "Не загрузилось" } : p)),
         ),
       );
 

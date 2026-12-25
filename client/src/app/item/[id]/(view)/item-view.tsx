@@ -21,6 +21,7 @@ import { useToast } from "@/components/toast";
 import { AuctionPanel } from "@/components/auction";
 import { AddToCollection } from "@/components/collections";
 import { AddToLook, LooksWithItem } from "@/components/looks";
+import { BrandSeal } from "@/components/ui";
 import { Avatar } from "@/components/avatar";
 import { OfferSheet, OfferStatusPanel } from "@/components/offer";
 import { ReportModal } from "@/components/report-modal";
@@ -695,8 +696,9 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
           </Link>
           <div className="min-w-0 flex-1">
             {/* A brand by its name, the nickname small beside the city; zero counts are left out (see the wardrobe cover). */}
-            <Link href={`/u/${seller.username}`} className="block truncate text-xl font-bold hover:underline md:text-2xl">
-              {seller.brand || seller.username}
+            <Link href={`/u/${seller.username}`} className="flex items-center gap-2 text-xl font-bold hover:underline md:text-2xl">
+              <span className="truncate">{seller.brand || seller.username}</span>
+              {seller.brand && <BrandSeal className="shrink-0" />}
             </Link>
             <p className="text-sm text-muted">
               {[

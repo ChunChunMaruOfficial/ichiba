@@ -29,12 +29,43 @@ export function LookCollage({ covers, className, round }: { covers: (Cover | nul
 }
 
 /** A person's looks as round highlights on their profile; the owner gets «Новый образ» first. */
-export function LookHighlights({ username, owner, onCreate }: { username: string; owner: boolean; onCreate: () => void }) {
+export function LookHighlights({ username, owner, onCreate, onCollection }: { onCollection?: () => void; username: string; owner: boolean; onCreate: () => void }) {
   const { data } = useSWR<{ items: Look[] }>(`/users/${username}/looks`);
   if (!data) return owner ? <div className="h-[92px]" /> : null;
-  if (!data.items.length && !owner) return null;
+  const collections = data.items.filter((l) => l.isCollection);
+  const looks = data.items.filter((l) => !l.isCollection);
   return (
-    <DragRow role="navigation" aria-label="Образы" viewportClassName="-mx-4 md:mx-0" className="gap-4 px-4 pb-1 md:px-0">
+    <>
+    {onCollection && (owner || collections.length > 0) && (
+      <section className="mb-6">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="text-xl font-bold">Коллекции</h2>
+          {owner && <button type="button" onClick={onCollection} className="inline-flex min-h-10 items-center gap-1 text-sm font-medium text-indigo hover:underline">
+            <IconPlus className="size-4" /> Создать коллекцию
+          </button>}
+        </div>
+        {!collections.length && <p className="text-sm text-ink-2">Соберите вещи одного сезона или серии. Первая вещь станет обложкой.</p>}
+        {!!collections.length && <DragRow role="navigation" aria-label="Коллекции" className="gap-3">
+          {collections.map((l) => (
+            <Link key={l.id} href={`/looks/${l.id}`} className="group w-52 shrink-0 md:w-64">
+              <span className="grid aspect-[3/2] grid-cols-[2fr_1fr] grid-rows-2 gap-0.5 overflow-hidden rounded-2xl bg-skeleton">
+                {l.items.slice(0, 3).map((item, i) => (
+                  <span key={item.id} className={clsx("overflow-hidden", (i === 0 || l.items.length === 2) && "row-span-2", l.items.length === 1 && "col-span-2")}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    {item.cover && <img src={item.cover.urls.m} alt="" loading="lazy" className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />}
+                  </span>
+                ))}
+              </span>
+              <span className="mt-2 flex items-baseline justify-between gap-2">
+                <span className="truncate font-semibold">{l.title}</span>
+                <span className="text-xs tabular text-muted">{l.items.length} шт.</span>
+              </span>
+            </Link>
+          ))}
+        </DragRow>}
+      </section>
+    )}
+    {(owner || looks.length > 0) && <DragRow role="navigation" aria-label="Образы" viewportClassName="-mx-4 md:mx-0" className="gap-4 px-4 pb-1 md:px-0">
       {owner && (
         <button type="button" onClick={onCreate} className="flex w-[76px] shrink-0 flex-col items-center gap-1.5 text-center">
           <span className="grid size-[68px] place-items-center rounded-full border-2 border-dashed border-line-strong text-ink-2 transition-colors hover:border-shu hover:text-shu">
@@ -43,7 +74,7 @@ export function LookHighlights({ username, owner, onCreate }: { username: string
           <span className="w-full truncate text-[11px] text-ink-2">Новый образ</span>
         </button>
       )}
-      {data.items.map((l) => (
+      {looks.map((l) => (
         <Link key={l.id} href={`/looks/${l.id}`} className="group flex w-[76px] shrink-0 flex-col items-center gap-1.5 text-center">
           <span className="block size-[68px] rounded-full bg-[conic-gradient(from_200deg,var(--shu),var(--amber),var(--shu))] p-[2.5px] transition group-hover:brightness-95">
             <span className="block size-full rounded-full bg-paper p-[2.5px]">
@@ -53,7 +84,8 @@ export function LookHighlights({ username, owner, onCreate }: { username: string
           <span className="w-full truncate text-[11px]">{l.title}</span>
         </Link>
       ))}
-    </DragRow>
+    </DragRow>}
+    </>
   );
 }
 
@@ -75,17 +107,20 @@ function repeatedPieces(items: Card[]) {
 }
 
 /** Create or edit a look: a name and 2–8 items from anywhere on the site (favourites, own wardrobe, search). */
-export function LookEditor({ username, open, onClose, look, initial, onSaved }: { username: string; open: boolean; onClose: () => void; look?: Look; initial?: Card[]; onSaved: (l: Look) => void }) {
+export function LookEditor({ username, open, onClose, look, initial, onSaved, collection = !!look?.isCollection }: { collection?: boolean; username: string; open: boolean; onClose: () => void; look?: Look; initial?: Card[]; onSaved: (l: Look) => void }) {
   const toast = useToast();
   const router = useRouter();
   const [title, setTitle] = useState(look?.title ?? "");
   const titleRef = useRef<HTMLInputElement>(null);
   const [attempted, setAttempted] = useState(false);
-  const titleError = attempted && !title.trim() ? "Введите название образа" : undefined;
+  const limit = collection ? 24 : 8;
+  const [pages, setPages] = useState([0]);
+  const offset = pages[pages.length - 1];
+  const titleError = attempted && !title.trim() ? (collection ? "Введите название коллекции" : "Введите название образа") : undefined;
   // Picked items in the order they were tapped, with their cards so they stay visible across tabs.
   const [picked, setPicked] = useState<Card[]>(look?.items ?? initial ?? []);
-  const repeats = repeatedPieces(picked);
-  const [source, setSource] = useState<"favorites" | "mine" | "search">("favorites");
+  const repeats = collection ? [] : repeatedPieces(picked);
+  const [source, setSource] = useState<"favorites" | "mine" | "search">(collection ? "mine" : "favorites");
   const [q, setQ] = useState("");
   const query = useDebounced(q.trim());
   const [busy, setBusy] = useState(false);
@@ -95,13 +130,13 @@ export function LookEditor({ username, open, onClose, look, initial, onSaved }: 
     : source === "favorites"
       ? "/favorites?sort=recent"
       : source === "mine"
-        ? `/wardrobes/${username}?section=all&sort=new`
+        ? `/wardrobes/${username}?section=${collection ? "selling" : "all"}&sort=new&offset=${offset}`
         : query
           ? `/search?q=${encodeURIComponent(query)}&limit=36&market=all`
           : "/feed?chip=new&limit=36&market=all";
-  const { data } = useSWR<{ items?: Card[]; groups?: Array<{ items: Card[] }> }>(key);
+  const { data, error: loadError, mutate: reload } = useSWR<{ nextOffset?: number | null; items?: Card[]; groups?: Array<{ items: Card[] }> }>(key);
   const items = (data?.items ?? data?.groups?.flatMap((g) => g.items) ?? []).filter((c) => c.status === "PUBLISHED" || c.status === "RESERVED" || c.status === "SOLD" || (source === "mine" && c.status === "HIDDEN"));
-  const toggle = (c: Card) => setPicked((p) => (p.some((x) => x.id === c.id) ? p.filter((x) => x.id !== c.id) : p.length >= 8 ? p : [...p, c]));
+  const toggle = (c: Card) => setPicked((p) => (p.some((x) => x.id === c.id) ? p.filter((x) => x.id !== c.id) : p.length >= limit ? p : [...p, c]));
 
   const save = async () => {
     setAttempted(true);
@@ -113,9 +148,9 @@ export function LookEditor({ username, open, onClose, look, initial, onSaved }: 
     if (picked.length < 2 || busy) return;
     setBusy(true);
     try {
-      const body = { title: title.trim(), listingIds: picked.map((c) => c.id) };
+      const body = { ...(collection ? { isCollection: true } : {}), title: title.trim(), listingIds: picked.map((c) => c.id) };
       const saved = look ? await api<Look>(`/looks/${look.id}`, { method: "PATCH", body }) : await api<Look>("/looks", { body });
-      toast(look ? "Образ сохранён" : "Образ создан", look ? undefined : { action: { label: "Открыть", onClick: () => router.push(`/looks/${saved.id}`) } });
+      toast(collection ? (look ? "Коллекция сохранена" : "Коллекция создана") : look ? "Образ сохранён" : "Образ создан", look ? undefined : { action: { label: "Открыть", onClick: () => router.push(`/looks/${saved.id}`) } });
       onSaved(saved);
       onClose();
     } catch (e) {
@@ -126,12 +161,13 @@ export function LookEditor({ username, open, onClose, look, initial, onSaved }: 
   };
 
   return (
-    <Modal open={open} onClose={onClose} title={look ? "Изменить образ" : "Новый образ"} width="max-w-2xl">
+    <Modal open={open} onClose={onClose} title={collection ? (look ? "Изменить коллекцию" : "Новая коллекция") : look ? "Изменить образ" : "Новый образ"} width="max-w-2xl">
       <div className="flex flex-col gap-4">
         <Field label="Название" htmlFor="look-title" required error={titleError}>
           <Input ref={titleRef} id="look-title" error={titleError} value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} placeholder="Например: «Осень в городе»" />
         </Field>
 
+        {collection && <p className="text-sm text-ink-2">Выберите от 2 до 24 вещей в порядке показа. Первая станет обложкой коллекции.</p>}
         {/* What's in the look so far; a tap takes a piece out. */}
         {picked.length > 0 && (
           <div>
@@ -150,7 +186,7 @@ export function LookEditor({ username, open, onClose, look, initial, onSaved }: 
         )}
 
         <div className="flex flex-wrap items-center gap-2">
-          {(
+          {!collection && (
             [
               ["favorites", "Избранное"],
               ["mine", "Мой гардероб"],
@@ -163,11 +199,11 @@ export function LookEditor({ username, open, onClose, look, initial, onSaved }: 
           ))}
           {source === "search" && <Input plain aria-label="Поиск вещей" placeholder="Что ищем? Например, «джинсы»" value={q} onChange={(e) => setQ(e.target.value)} className="h-9 min-w-0 flex-1 basis-48" />}
           <span className="ml-auto shrink-0 tabular text-sm text-muted" aria-live="polite">
-            {picked.length} из 8
+            {picked.length} из {limit}
           </span>
         </div>
 
-        {!data ? (
+        {loadError ? <button type="button" className="text-sm underline" onClick={() => void reload()}>Не удалось загрузить вещи. Повторить</button> : !data ? (
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
             {Array.from({ length: 8 }, (_, i) => (
               <Skeleton key={i} className="aspect-[4/5] rounded-xl" />
@@ -181,7 +217,7 @@ export function LookEditor({ username, open, onClose, look, initial, onSaved }: 
               const n = picked.findIndex((x) => x.id === c.id);
               return (
                 <li key={c.id}>
-                  <button type="button" aria-pressed={n >= 0} onClick={() => toggle(c)} title={c.title} className="relative block aspect-[4/5] w-full rounded-xl bg-skeleton p-1 transition-opacity hover:opacity-90 focus-visible:-outline-offset-2">
+                  <button type="button" aria-pressed={n >= 0} disabled={n < 0 && picked.length >= limit} onClick={() => toggle(c)} title={c.title} className="relative block aspect-[4/5] w-full rounded-xl bg-skeleton p-1 transition-opacity hover:opacity-90 disabled:opacity-50 focus-visible:-outline-offset-2">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     {c.cover && <img src={c.cover.urls.s} alt={c.title} className="size-full object-contain" />}
                     {n >= 0 && <span className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded-full bg-ink text-xs font-bold text-accent-ink">{n + 1}</span>}
@@ -193,6 +229,12 @@ export function LookEditor({ username, open, onClose, look, initial, onSaved }: 
           </ul>
         )}
 
+        {source === "mine" && (offset > 0 || data?.nextOffset != null) && (
+          <div className="flex justify-between">
+            <Button variant="ghost" disabled={!offset} onClick={() => setPages(pages.slice(0, -1))}>Назад</Button>
+            <Button variant="ghost" disabled={data?.nextOffset == null} onClick={() => setPages([...pages, data?.nextOffset ?? offset])}>Далее</Button>
+          </div>
+        )}
         {repeats.length > 0 && (
           <div role="status" className="rounded-2xl bg-amber/10 px-4 py-3 text-sm leading-relaxed text-ink-2">
             <p className="font-semibold text-ink">В образе есть похожие вещи</p>
@@ -207,7 +249,7 @@ export function LookEditor({ username, open, onClose, look, initial, onSaved }: 
             Отмена
           </Button>
           <Button loading={busy} onClick={save}>
-            {look ? "Сохранить" : "Создать образ"}
+            {look ? "Сохранить" : collection ? "Создать коллекцию" : "Создать образ"}
           </Button>
         </div>
       </div>
@@ -278,7 +320,7 @@ export function LooksWithItem({ listingId }: { listingId: string }) {
   if (!data?.items.length) return null;
   return (
     <section className="mt-6">
-      <p className="mb-2 text-sm font-medium text-ink-2">Входит в образ</p>
+      <p className="mb-2 text-sm font-medium text-ink-2">{data.items.some((l) => l.isCollection) ? "В подборках" : "Входит в образ"}</p>
       <ul className="flex flex-col gap-2">
         {data.items.map((l) => (
           <li key={l.id}>
@@ -287,8 +329,8 @@ export function LooksWithItem({ listingId }: { listingId: string }) {
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-semibold">{l.title}</span>
                 <span className="block text-sm text-muted">
-                  {l.items.length} {l.items.length < 5 ? "вещи" : "вещей"}
-                  {l.available > 0 && ` · ${money.format(l.total)}`}
+                  {l.isCollection ? "Коллекция · " : ""}{l.items.length} шт.
+                  {!l.isCollection && l.available > 0 && ` · ${money.format(l.total)}`}
                 </span>
               </span>
               <span className="text-sm font-medium text-ink-2">Смотреть →</span>

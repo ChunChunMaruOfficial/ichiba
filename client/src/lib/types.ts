@@ -106,6 +106,7 @@ export interface Me {
   pendingSales: number;
   pendingOffers: number;
   cartCount: number;
+  purchaseIndicator?: "active" | "action" | null;
   unreadMessages: number;
   /** Has listed anything: seller tools are shown only then. */
   isSeller: boolean;
@@ -181,6 +182,8 @@ export interface Card {
   priceNegotiable?: boolean;
   /** «Несколько размеров»: a size is picked on the item page. */
   sizeSystem?: SizeSystem | null;
+  cartSizes?: string[];
+  deliveryOptions?: DeliveryMethod[];
   stockSizes?: string[];
   multiSize?: boolean;
   /** «Новое»: с биркой (true) или без (false). */
@@ -271,6 +274,7 @@ export interface SellerSummary {
 
 /** «Образ»: an outfit a seller put together from their own items. */
 export interface Look {
+  isCollection?: boolean;
   id: string;
   title: string;
   createdAt: string;
@@ -392,6 +396,7 @@ export interface ListingDetail {
 export type ListingResponse = ListingDetail | { unavailable: "hidden" | "blocked"; id: string; seller: { username: string } };
 
 export interface Deal {
+  sellerRating?: number | null;
   id: string;
   number: number;
   role: "buyer" | "seller";

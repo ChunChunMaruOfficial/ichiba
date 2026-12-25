@@ -39,7 +39,6 @@ function steps(deal: Deal): Array<{ status: RequestStatus[]; label: string }> {
 }
 
 function Tracker({ deal }: { deal: Deal }) {
-  const money = useMoney();
   const events = deal.events ?? [];
   const all = steps(deal);
   const failed = ["DECLINED", "CANCELLED", "DISPUTED"].includes(deal.status);
@@ -123,10 +122,10 @@ export function DealPanel({ deal, onChange }: { deal: Deal; onChange: (d?: Deal)
   // deal has loaded in the browser, so reading the hash here is safe.
   const [open, setOpen] = useState(() => typeof window !== "undefined" && window.location.hash === "#review");
   const [dispute, setDispute] = useState(false);
-  const next = whatNext(deal);
+  const next = deal.status === "COMPLETED" ? null : whatNext(deal);
   const item = deal.items[0];
   const negotiated = deal.priceTotal < deal.listPriceTotal;
-  const wantsReview = deal.canReview;
+
 
   return (
     <section aria-label="Сделка" className="border-b border-line bg-surface/70">
@@ -146,15 +145,10 @@ export function DealPanel({ deal, onChange }: { deal: Deal; onChange: (d?: Deal)
           <IconChevronDown className={clsx("size-4 transition-transform", open && "rotate-180")} />
         </button>
       </div>
-      {!open && (
+      {!open && deal.status !== "COMPLETED" && (
         <div className="flex flex-col gap-2 px-4 pb-3 empty:hidden">
           {next && <p className="text-sm text-ink-2 sm:hidden">{next}</p>}
           <DealActions deal={deal} onChange={onChange} compact />
-          {wantsReview && (
-            <button type="button" onClick={() => setOpen(true)} className="self-start text-sm font-semibold underline underline-offset-4">
-              Оставить отзыв
-            </button>
-          )}
         </div>
       )}
       {open && (
@@ -166,13 +160,13 @@ export function DealPanel({ deal, onChange }: { deal: Deal; onChange: (d?: Deal)
             {deal.items.length > 1 ? (
               <ul className="flex flex-col divide-y divide-line border-y border-line">
                 {deal.items.map((it) => (
-                  <li key={it.id} className="flex items-center gap-3 py-2">
+                  <li key={it.orderItemId} className="flex items-center gap-3 py-2">
                     <Link href={`/item/${it.id}`} className="w-9 shrink-0 overflow-hidden rounded-md bg-skeleton" style={{ aspectRatio: "4 / 5" }}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       {it.cover && <img src={it.cover.urls.s} alt="" className="size-full object-contain" />}
                     </Link>
                     <Link href={`/item/${it.id}`} className="min-w-0 flex-1 truncate hover:underline">
-                      {it.title}
+                      {it.title}{it.size && ` · ${it.size}`}
                     </Link>
                     <span className="tabular shrink-0">{money.format(it.dealPrice)}</span>
                   </li>
@@ -193,7 +187,7 @@ export function DealPanel({ deal, onChange }: { deal: Deal; onChange: (d?: Deal)
           </div>
 
           {deal.items.filter((it) => it.sewnTo).map((it) => (
-            <div key={it.id} className="rounded-2xl bg-surface-sunk px-4 py-3 text-sm">
+            <div key={it.orderItemId} className="rounded-2xl bg-surface-sunk px-4 py-3 text-sm">
               <p className="font-semibold">
                 <span aria-hidden className="mr-1.5 font-display">仕</span>
                 {deal.role === "seller" ? "Сшить по меркам покупателя" : "Шьют по вашим меркам"}

@@ -30,6 +30,7 @@ export function Receipt({
   footerLines,
   sum,
   note,
+  buyLabel = "Купить всё",
   onBuy,
   busy,
   /** Bare minimum: no header, no positions, no barcode — a floating bar on a phone. */
@@ -48,6 +49,7 @@ export function Receipt({
   /** Small caps line under the sum (thing count); doubles as the barcode row's label. */
   note?: string;
   /** When set, the whole bottom block (totals + sum + note + barcode) is the buy button. */
+  buyLabel?: string;
   onBuy?: () => void;
   busy?: boolean;
   compact?: boolean;
@@ -65,7 +67,7 @@ export function Receipt({
         </span>
       ))}
       <span className="relative flex items-baseline justify-between gap-3 px-5 pb-2 pt-1.5">
-        <span className="text-[15px] font-semibold tracking-tight">{busy ? "Отправляем…" : "Купить всё"}</span>
+        <span className="text-[15px] font-semibold tracking-tight">{busy ? "Отправляем…" : buyLabel}</span>
         <span className="tabular text-right text-[21px] font-bold leading-tight">{sum}</span>
       </span>
       {note && !compact && (
@@ -110,12 +112,12 @@ export function Receipt({
               type="button"
               onClick={onBuy}
               disabled={busy}
-              aria-label={`Купить всё · ${sum}`}
+              aria-label={`${buyLabel} · ${sum}`}
               className="block w-full text-left transition-transform duration-200 motion-reduce:transition-none active:scale-[0.99] disabled:cursor-default"
             >
               <span className="relative flex items-end justify-between gap-3 px-5 pb-3 pt-3">
                 <span className="min-w-0 text-left">
-                  <span className="block font-display text-[16px] font-bold leading-tight tracking-tight">{busy ? "Отправляем…" : "Купить всё"}</span>
+                  <span className="block font-display text-[16px] font-bold leading-tight tracking-tight">{busy ? "Отправляем…" : buyLabel}</span>
                   {note && <span className="mt-0.5 block text-[9px] font-medium uppercase tracking-[0.18em] opacity-60">{note}</span>}
                 </span>
                 <span aria-hidden className="mb-1.5 min-w-4 flex-1 border-b border-dotted" style={{ borderColor: FAINT }} />
@@ -156,7 +158,7 @@ export function Receipt({
 
               {/* Totals and, wrapped in a button, the buy block down to the barcode. */}
               {onBuy ? (
-                <button type="button" onClick={onBuy} disabled={busy} aria-label={`Купить всё · ${sum}`} className="block w-full text-left transition-transform duration-200 motion-reduce:transition-none hover:opacity-95 active:scale-[0.99] disabled:cursor-default">
+                <button type="button" onClick={onBuy} disabled={busy} aria-label={`${buyLabel} · ${sum}`} className="block w-full text-left transition-transform duration-200 motion-reduce:transition-none hover:opacity-95 active:scale-[0.99] disabled:cursor-default">
                   {totals}
                 </button>
               ) : (

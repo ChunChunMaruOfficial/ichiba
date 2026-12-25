@@ -1,10 +1,12 @@
 "use client";
 
+import { ActiveOrders, PastOrders, SizePicker, Suggestions } from "./cart-rows";
+import { quantity, selectCart, selectedSizes } from "@/lib/cart-selection";
 import { RollingNumber } from "@/components/live-count";
 import { TitleWithKanji } from "@/components/sections";
 import clsx from "clsx";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useCheckoutShipping } from "@/components/shipping";
 import useSWR from "swr";
 import { guestCart, useGuestCart } from "@/lib/guest-cart";
@@ -51,34 +53,75 @@ function Cart({ me }: { me: Me | null }) {
   const data = me ? loaded : guestItems.length ? loaded : { groups: [], count: 0 };
   const { requireAuth, refresh } = useSession();
   const toast = useToast();
+  const active = useSWR<{ items: Deal[]; counts: { active: number; completed: number } }>(me ? "/purchases?tab=active" : null);
+  const past = useSWR<{ items: Deal[] }>(me && active.data?.counts.completed ? "/purchases?tab=completed" : null);
+  const orders = active.data?.items ?? [];
+  const history = past.data?.items ?? [];
+  const [excluded, setExcluded] = useState<Set<string>>(new Set());
+  const [sizing, setSizing] = useState<Card | null>(null);
   const [sent, setSent] = useState<Deal[]>([]);
   const [checkout, setCheckout] = useState(false);
+  useEffect(() => {
+    if (checkout && window.matchMedia("(max-width: 1023px)").matches) document.getElementById("mobile-checkout")?.scrollIntoView({ block: "start" });
+  }, [checkout]);
+
   const [methods, setMethods] = useState<Record<string, DeliveryWay>>({});
   const [editedPhone, setPhone] = useState<string>();
   const phone = editedPhone ?? me?.phone ?? "";
   const [comment, setComment] = useState("");
-  const shipping = useCheckoutShipping(checkout ? me?.id : undefined, data?.groups.map(g => g.seller.id) ?? [], phone);
+  const groups = data?.groups ?? [];
+  const buyable = selectCart(groups, excluded);
+  const shipping = useCheckoutShipping(checkout ? me?.id : undefined, buyable.map(({ g }) => g.seller.id), phone);
   const [fails, setFails] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
 
+  const toggle = (items: Card[], checked: boolean) => {
+    setCheckout(false);
+    const next = new Set(excluded);
+    for (const i of items) {
+      if (checked) next.delete(i.id);
+      else next.add(i.id);
+    }
+    setExcluded(next);
+  };
+
+  const saveSizes = async ([size, ...extraSizes]: string[]) => {
+    if (!sizing || busy) return;
+    setBusy(true);
+    try {
+      if (!me) guestCart.add(sizing.id, size, extraSizes);
+      else {
+        await api(`/cart/${sizing.id}`, { body: { size, extraSizes } });
+        await mutate();
+      }
+      setSizing(null);
+      setCheckout(false);
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Не удалось сохранить размер", { tone: "error" });
+    } finally { setBusy(false); }
+  };
+
   const remove = async (listingId: string) => {
     // Размер нужен, чтобы «Вернуть» положило вещь обратно ровно как была.
-    const size = data?.groups.flatMap((g) => g.items).find((i) => i.id === listingId)?.size ?? null;
+    setCheckout(false);
+    const item = groups.flatMap(g => g.items).find(i => i.id === listingId);
+    const [size, ...extraSizes] = item ? selectedSizes(item) : [];
     if (!me) {
       guestCart.remove(listingId);
-      toast("Товар убран из корзины", { action: { label: "Вернуть", onClick: () => guestCart.add(listingId, size) } });
+      toast("Товар убран из корзины", { action: { label: "Вернуть", onClick: () => guestCart.add(listingId, size, extraSizes) } });
       return;
     }
     await mutate((d) => d && { ...d, groups: d.groups.map((g) => ({ ...g, items: g.items.filter((i) => i.id !== listingId) })).filter((g) => g.items.length) }, { revalidate: false });
     try {
       await api(`/cart/${listingId}`, { method: "DELETE" });
+      void mutate();
       void refresh();
       toast("Товар убран из корзины", {
         action: {
           label: "Вернуть",
           onClick: () => {
-            void api(`/cart/${listingId}`, { body: { size: size ?? undefined } }).then(() => {
+            void api(`/cart/${listingId}`, { body: { size, extraSizes } }).then(() => {
               void mutate();
               void refresh();
             }).catch(() => toast("Не удалось вернуть", { tone: "error" }));
@@ -93,9 +136,12 @@ function Cart({ me }: { me: Me | null }) {
 
   if (error) return <ErrorState message="Не удалось загрузить корзину" onRetry={() => mutate()} />;
 
-  // Groups whose items can be bought right now: they make the total and the buy button.
-  const buyable = (data?.groups ?? []).map((g) => ({ g, items: g.items.filter((i) => i.status === "PUBLISHED") })).filter((x) => x.items.length);
-  const totalCount = buyable.reduce((s, x) => s + x.items.length, 0);
+  const totalCount = buyable.reduce((s, x) => s + x.g.availableCount, 0);
+  const available = groups.flatMap(g => g.items.filter(i => i.status === "PUBLISHED"));
+  const all = available.every(i => !excluded.has(i.id));
+  const buyLabel = all ? "Купить всё" : "Купить выбранное";
+  const invalid = buyable.find(({ g }) => !deliveryWays(g.deliveryOptions).length || g.availableCount > 20);
+  const discount = buyable.reduce((n, { g }) => n + g.discount, 0);
   const grand = buyable.reduce((s, x) => s + x.g.total, 0);
   const allNegotiable = buyable.length > 0 && buyable.every(({ items }) => items.every((i) => i.price == null));
   const anyNegotiable = buyable.some(({ items }) => items.some((i) => i.price == null));
@@ -105,13 +151,15 @@ function Cart({ me }: { me: Me | null }) {
   const cards: Card[] = (data?.groups ?? []).flatMap((g) => g.items);
 
   function wayOf(g: CartGroup) {
-    return methods[g.seller.id] ?? deliveryWays(g.deliveryOptions)[0];
+    const ways = deliveryWays(g.deliveryOptions);
+    return ways.includes(methods[g.seller.id]) ? methods[g.seller.id] : ways[0];
   }
 
   const buy = () => (me ? setCheckout(true) : requireAuth(() => setCheckout(true)));
 
   const submitAll = async () => {
-    const targets = buyable.filter(({ g }) => deliveryWays(g.deliveryOptions).length > 0);
+    if (busy || invalid || !me || guestItems.length) return;
+    const targets = buyable;
     if (!targets.length) return;
     if (anyDelivery && !shipping.ready) return;
     setBusy(true);
@@ -142,21 +190,20 @@ function Cart({ me }: { me: Me | null }) {
         }
       }),
     );
-    setBusy(false);
     setFails(errors);
     if (priceChanged) void mutate();
     if (deals.length) {
       setSent((s) => [...s, ...deals]);
-      if (!Object.keys(errors).length) {
-        setCheckout(false);
-        void mutate();
-        void refresh();
-      }
+      void active.mutate();
+      void refresh();
+      await mutate().catch(() => undefined);
+      if (!Object.keys(errors).length) setCheckout(false);
     }
+    setBusy(false);
   };
 
   const checkoutForm = (idp: string, wide: boolean) =>
-    checkout && (
+    checkout && buyable.length > 0 && !invalid && (
       <form
         className="flex flex-col gap-4 border-t border-line pt-4"
         onSubmit={(e) => {
@@ -181,7 +228,7 @@ function Cart({ me }: { me: Me | null }) {
                 <span className="font-medium text-ink-2">
                   Получение у{" "}
                   <Link href={`/u/${g.seller.username}`} className="inline-flex items-center gap-1.5 align-middle hover:underline">
-                    <Avatar username={g.seller.username} avatar={g.seller.avatar} className="size-5" />@{g.seller.username}
+                    <Avatar username={g.seller.username} avatar={g.seller.avatar} className="size-5" />{g.items[0].seller.brand || "@" + g.seller.username}
                   </Link>
                 </span>
                 <Nefuda className="tabular text-[15px] font-bold"><RollingNumber value={g.total} format={money.format} /></Nefuda>
@@ -212,7 +259,7 @@ function Cart({ me }: { me: Me | null }) {
           </span>
           <Nefuda className="tabular ml-4 text-[26px] font-bold leading-tight">{anyNegotiable || !buyable.length ? grandLabel : <RollingNumber value={grand} format={money.format} />}</Nefuda>
         </div>
-        <Button type="submit" size="lg" block loading={busy} disabled={anyDelivery && !shipping.ready}>
+        <Button type="submit" size="lg" block loading={busy} disabled={!me || !!guestItems.length || (anyDelivery && !shipping.ready)}>
           {busy ? "Отправляем запрос…" : buyable.length > 1 ? "Отправить запросы продавцам" : "Отправить запрос продавцу"}
         </Button>
         <p className="text-xs text-muted">
@@ -228,10 +275,13 @@ function Cart({ me }: { me: Me | null }) {
     <div className="mx-auto max-w-[1440px] px-4 py-6 md:px-6 md:py-10">
       <TitleWithKanji kanji="買物籠">
         <h1 className="rise text-3xl font-bold tracking-tight md:text-4xl">
-          Корзина{data && data.count > 0 && <span className="ml-2 text-xl font-normal text-muted">· {itemsLabel(data.count)}</span>}
+          Корзина{data && data.count > 0 && <span className="ml-2 text-xl font-normal text-muted">· {itemsLabel(cards.reduce((n, i) => n + quantity(i), 0))}</span>}
         </h1>
       </TitleWithKanji>
-      {sent.length > 0 && (
+      {sizing && <SizePicker item={sizing} busy={busy} close={() => setSizing(null)} save={saveSizes} />}
+      {!checkout && <ActiveOrders orders={orders} count={active.data?.counts.active ?? orders.length} />}
+      {me && !orders.length && <Link href="/purchases" className="mt-3 inline-block text-sm text-indigo underline underline-offset-4">Мои покупки →</Link>}
+      {sent.length > 0 && !orders.length && (
         <div className="mt-6 rounded-2xl bg-ok-soft p-4 text-sm text-ok">
           {sent.length === 1 ? "Запрос отправлен продавцу." : `Отправлено запросов: ${sent.length}.`} Мы сообщим, когда продавец ответит.{" "}
           {sent.length === 1 ? (
@@ -252,7 +302,9 @@ function Cart({ me }: { me: Me | null }) {
             <Skeleton key={i} className="h-56 rounded-3xl" />
           ))}
         </div>
-      ) : data.groups.length === 0 ? (
+      ) : data.groups.length === 0 ? orders.length || history.length ? (
+        <ButtonLink href="/" variant="secondary" className="mt-6">Смотреть вещи</ButtonLink>
+      ) : (
         <div className="mt-8">
           <EmptyState art={<ManekiNeko className="mb-2 h-44" />} title="Корзина пуста" hint="Собирайте вещи одного продавца в один запрос — так проще договориться о передаче">
             <ButtonLink href="/">Смотреть вещи</ButtonLink>
@@ -264,26 +316,43 @@ function Cart({ me }: { me: Me | null }) {
               The cards, exactly as the feed lays them out — Pinterest masonry, photos keep their proportions;
               ✕ on hover lifts the item out of the cart. Two columns on phones, three from tablet width up. */}
           <div className="min-w-0 flex-1">
-            <div className="lg:hidden">{checkoutForm("m", true)}</div>
-            <Masonry
-              items={cards}
-              source="search"
-              breakpoints={[
-                [0, 2],
-                [720, 3],
-              ]}
-              overlayPos="tl"
-              overlay={(card) => (
-                <button
-                  type="button"
-                  aria-label={`Убрать «${card.title}» из корзины`}
-                  onClick={() => void remove(card.id)}
-                  className="grid size-8 place-items-center rounded-full bg-surface/90 text-ink shadow-md backdrop-blur transition-opacity duration-200 hover:bg-surface hover:opacity-100 md:opacity-0 [.relative:focus-within_&]:opacity-100 [.relative:hover_&]:opacity-100"
-                >
-                  <IconX className="size-4" />
-                </button>
-              )}
-            />
+            <div id="mobile-checkout" className="scroll-mt-24 lg:hidden">{checkoutForm("m", true)}</div>
+            {available.length > 0 && <div className="my-4 flex items-center justify-between gap-2 text-sm">
+              <label className="flex min-h-10 cursor-pointer items-center gap-2 font-medium">
+                <input type="checkbox" className="size-5 accent-indigo" disabled={busy} checked={all} onChange={e => toggle(available, e.target.checked)} />
+                Выбрать всё
+              </label>
+              <span className="text-muted" aria-live="polite">Выбрано: {totalCount}</span>
+            </div>}
+            {invalid && <p role="alert" className="mb-4 text-sm text-danger">{invalid.g.availableCount > 20 ? "Выберите до 20 вещей одного продавца" : "У выбранных вещей нет общего способа получения. Оформите их отдельно."}</p>}
+            {groups.map(group => {
+              const live = group.items.filter(i => i.status === "PUBLISHED");
+              const selected = buyable.find(x => x.g.seller.id === group.seller.id)?.g;
+              const seller = group.seller;
+              return (
+                <section key={seller.id} className="mb-7">
+                  <div className="mb-3 flex min-h-10 items-center gap-2 border-t border-line pt-3">
+                    {groups.length > 1 && !!live.length && <input type="checkbox" aria-label={`Все вещи @${seller.username}`} checked={live.every(i => !excluded.has(i.id))} disabled={busy} className="size-5 shrink-0 accent-indigo" onChange={e => toggle(live, e.target.checked)} />}
+                    <Avatar username={seller.username} avatar={seller.avatar} className="size-7" />
+                    <Link href={`/u/${seller.username}`} className="truncate font-semibold hover:underline">{group.items[0].seller.brand || `@${seller.username}`}</Link>
+                    {!!selected?.discount && <span className="ml-auto shrink-0 text-sm text-ok">−{selected.discountPercent}% · {money.format(selected.discount)}</span>}
+                  </div>
+                  <Masonry items={group.items} source="search" breakpoints={[[0, 2], [720, 3]]} overlayPos="tl" overlay={card => (
+                    <div className="flex flex-col items-start gap-1">
+                      <div className="flex gap-1">
+                        {card.status === "PUBLISHED" && <label className="grid size-8 cursor-pointer place-items-center rounded-xl bg-surface/95 shadow-sm">
+                          <input className="size-5 cursor-pointer rounded-md accent-indigo" type="checkbox" aria-label={`Выбрать «${card.title}»`} checked={!excluded.has(card.id)} disabled={busy} onChange={e => toggle([card], e.target.checked)} />
+                        </label>}
+                        <button type="button" disabled={busy} aria-label={`Убрать «${card.title}» из корзины`} onClick={() => void remove(card.id)} className="grid size-8 place-items-center rounded-full bg-surface/90 shadow-sm hover:bg-surface"><IconX className="size-4" /></button>
+                      </div>
+                      {!!card.stockSizes?.length && card.status === "PUBLISHED" && <button type="button" disabled={busy} onClick={() => setSizing(card)} aria-label={`Изменить размер: ${card.title}`} className="max-w-24 truncate rounded-full bg-surface/95 px-2.5 py-1.5 text-xs font-semibold shadow-sm">
+                        {selectedSizes(card).length > 2 ? `Размеры · ${selectedSizes(card).length}` : selectedSizes(card).join(", ") || "Размер"} ⌄
+                      </button>}
+                    </div>
+                  )} />
+                </section>
+              );
+            })}
           </div>
 
           {/* The checkout column: one long receipt — the shop's header, every seller as a position line, the
@@ -291,21 +360,21 @@ function Cart({ me }: { me: Me | null }) {
               receipt itself is the panel, and it sticks while the cards scroll past. */}
           <aside className="hidden w-[340px] shrink-0 lg:block">
             <div className="sticky top-24">
-              {checkout ? (
+              {checkout && buyable.length > 0 && !invalid ? (
                 <div className="flex flex-col gap-4 rounded-[28px] bg-surface p-5 shadow-[var(--shadow-paper)]">{checkoutForm("d", false)}</div>
-              ) : buyable.length > 0 ? (
+              ) : buyable.length > 0 && !invalid ? (
                 <>
-                  <Receipt
+                  <Receipt buyLabel={buyLabel} busy={busy}
                     lines={buyable.flatMap(({ g, items }) => [
                       // The seller's line: just the name, no price and no avatar — like a section on a receipt.
-                      { name: `@${g.seller.username}` },
+                      { name: g.items[0].seller.brand || `@${g.seller.username}` },
                       ...items.map((i) => ({
-                        name: <Link href={`/item/${i.id}`} className="block truncate hover:underline">{i.title}</Link>,
-                        price: i.price == null ? "договорная" : money.format(i.price),
+                        name: <Link href={`/item/${i.id}`} className="block truncate hover:underline">{i.title}{selectedSizes(i).length ? ` · ${selectedSizes(i).join(", ")}` : ""}</Link>,
+                        price: i.price == null ? "договорная" : money.format(i.price * quantity(i)),
                         indent: true,
                       })),
                     ])}
-                    footerLines={[{ name: "Позиций", price: String(totalCount) }]}
+                    footerLines={[{ name: "Позиций", price: String(totalCount) }, ...(discount ? [{ name: "Скидка", price: "−" + money.format(discount) }] : [])]}
                     sum={grandLabel}
                     note="при получении"
                     onBuy={buy}
@@ -318,7 +387,7 @@ function Cart({ me }: { me: Me | null }) {
                 </>
               ) : (
                 <div className="rounded-[28px] bg-surface p-5 shadow-[var(--shadow-paper)]">
-                  <p className="text-sm text-ink-2">Эти вещи сейчас недоступны для покупки — уберите их или зайдите позже.</p>
+                  <p className="text-sm text-ink-2">{available.length ? "Выберите вещи для оформления" : "Эти вещи сейчас недоступны для покупки"}</p>
                 </div>
               )}
             </div>
@@ -328,9 +397,11 @@ function Cart({ me }: { me: Me | null }) {
 
       {/* Phones: the receipt rides at the bottom of the viewport while the page scrolls and parks itself
           (sticky) right above the footer instead of covering it. */}
-      {buyable.length > 0 && !checkout && (
+      {!checkout && <PastOrders orders={history} />}
+      {!checkout && data && (!me || active.data) && !orders.length && (!cards.length || !active.data?.counts.completed) && <Suggestions exclude={new Set([...cards, ...history.flatMap(d => d.items)].map(i => i.id))} />}
+      {buyable.length > 0 && !invalid && !checkout && (
         <div className="sticky bottom-[calc(76px+env(safe-area-inset-bottom))] z-40 mx-auto mt-6 -mb-2 max-w-sm lg:hidden">
-          <Receipt compact lines={[]} sum={grandLabel} note={itemsLabel(totalCount)} onBuy={buy} />
+          <Receipt compact buyLabel={buyLabel} busy={busy} lines={[]} sum={grandLabel} note={itemsLabel(totalCount)} onBuy={buy} />
         </div>
       )}
     </div>
