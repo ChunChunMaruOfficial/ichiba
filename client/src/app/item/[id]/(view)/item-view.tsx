@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import useSWR from "swr";
 import { fetchItem } from "@/lib/item-navigation";
+import { carriers } from "@/components/shipping";
 import { BuyButton, CartButton } from "@/components/buy-buttons";
 import { Gallery } from "@/components/gallery";
 import { LikersOfferButton } from "@/components/likers-offer";
@@ -495,6 +496,17 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
             <BuyButton onClick={buy} disabled={!canBuy} />
             {(canBuy || shownInCart) && <CartButton inCart={shownInCart} onClick={toggleCart} />}
           </div>
+          )}
+          {seller.brand && !sold && !auctionRunning && (
+            <div className="space-y-1 text-sm leading-snug text-ink-2">
+              {l.deliveryOptions.includes("DELIVERY") && <>
+                <p className="font-medium text-indigo">{l.shipping?.payer === "SELLER" ? "Бесплатная доставка" : seller.freeShippingFrom == null ? "Доставка" :
+                  (l.price ?? 0) >= seller.freeShippingFrom ? "Бесплатная доставка" : "Бесплатная доставка от " + money.format(seller.freeShippingFrom)}</p>
+                {(l.shipping || !seller.deliveryNote) && <p className="break-words">{l.shipping?.carriers.map(code => carriers[code]).join(" · ") || (!seller.deliveryNote && "Службу доставки можно выбрать при оформлении.")}</p>}
+                {seller.deliveryNote && <p className="break-words">{seller.deliveryNote}</p>}
+              </>}
+              {deliveryWays(l.deliveryOptions).includes("IN_PERSON") && <p>Личная встреча{seller.city && " · " + seller.city}</p>}
+            </div>
           )}
           {canSew && (
             <Button size="lg" variant="secondary" block onClick={sew}>

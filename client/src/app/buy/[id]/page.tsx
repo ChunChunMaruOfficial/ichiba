@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Breadcrumbs, itemCrumbs } from "@/components/breadcrumbs";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useCheckoutShipping } from "@/components/shipping";
 import useSWR from "swr";
 import { RequireAuth } from "@/components/require-auth";
@@ -42,7 +42,16 @@ function BuyRequest({ id, me }: { id: string; me: Me }) {
   const [sewChoice, setSewChoice] = useState(params.get("sewn") === "1");
   const { data: agreed, error: agreedError, mutate: mutateAgreed } = useSWR<Deal>(requestId ? `/requests/${encodeURIComponent(requestId)}` : null);
   const [method, setMethod] = useState<DeliveryWay | null>(null);
-  const shipping = useCheckoutShipping(me.id, data && !("unavailable" in data) ? [data.seller.id] : [], me.phone ?? "");
+  const item = data && !("unavailable" in data) ? data : null;
+  const tracked = useRef<string | null>(null);
+  useEffect(() => {
+    if (!item?.seller.brand || requestId || tracked.current === item.id) return;
+    tracked.current = item.id;
+    void api("/stats/checkout", { body: { ids: [item.id] } }).catch(() => {});
+  }, [item, requestId]);
+  const threshold = item?.seller.freeShippingFrom;
+  const shipping = useCheckoutShipping(me.id, item ? [item.seller.id] : [], me.phone ?? "",
+    item && threshold != null ? { [item.seller.id]: Math.max(0, threshold - (agreed?.priceTotal ?? item.price ?? 0)) } : {});
   const [phone, setPhone] = useState(me.phone ?? "");
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);

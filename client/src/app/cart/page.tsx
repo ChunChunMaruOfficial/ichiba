@@ -2,12 +2,11 @@
 
 import { ActiveOrders, PastOrders, SizePicker, Suggestions } from "./cart-rows";
 import { quantity, selectCart, selectedSizes } from "@/lib/cart-selection";
-import { RollingNumber } from "@/components/live-count";
 import { TitleWithKanji } from "@/components/sections";
 import clsx from "clsx";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { useCheckoutShipping } from "@/components/shipping";
+import { useState } from "react";
+import { carriers, chip, paymentLabel, useCheckoutShipping } from "@/components/shipping";
 import useSWR from "swr";
 import { guestCart, useGuestCart } from "@/lib/guest-cart";
 import { useSession } from "@/components/session";
@@ -17,7 +16,7 @@ import { Nefuda } from "@/components/shop/nefuda";
 import { Receipt } from "@/components/shop/receipt";
 import { Masonry } from "@/components/masonry";
 import { Avatar } from "@/components/avatar";
-import { Badge, Button, ButtonLink, EmptyState, ErrorState, Field, IconCheck, IconX, Input, OptionCard, Skeleton, Textarea } from "@/components/ui";
+import { Button, ButtonLink, EmptyState, ErrorState, Field, IconCheck, IconX, Input, Modal, Skeleton, Textarea } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { DELIVERY_WAY, type DeliveryWay, deliveryWays, items as itemsLabel, PRICE_ON_REQUEST } from "@/lib/labels";
 import { useMoney } from "@/lib/money";
@@ -41,7 +40,7 @@ export default function CartPage() {
  * Cart, dressed like every other list: the items are the same cards as on the home page (settings → «Оформление»
  * applies), in three columns with a sticky checkout column taking the fourth's place on desktop. On phones the
  * grid drops to two columns and the buy button parks on a fixed bar above the bottom nav. Deals still run one
- * request per seller: the checkout in the side panel picks each seller's way of receiving, with a recipient per seller and one shared comment; one submit sends a request to every seller.
+ * request per seller. The sheet keeps addresses and comments separate until the buyer submits the summary.
  */
 function Cart({ me }: { me: Me | null }) {
   const money = useMoney();
@@ -61,17 +60,18 @@ function Cart({ me }: { me: Me | null }) {
   const [sizing, setSizing] = useState<Card | null>(null);
   const [sent, setSent] = useState<Deal[]>([]);
   const [checkout, setCheckout] = useState(false);
-  useEffect(() => {
-    if (checkout && window.matchMedia("(max-width: 1023px)").matches) document.getElementById("mobile-checkout")?.scrollIntoView({ block: "start" });
-  }, [checkout]);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [comments, setComments] = useState<Record<string, string>>({});
+  const [submitted, setSubmitted] = useState(0);
 
   const [methods, setMethods] = useState<Record<string, DeliveryWay>>({});
   const [editedPhone, setPhone] = useState<string>();
   const phone = editedPhone ?? me?.phone ?? "";
-  const [comment, setComment] = useState("");
   const groups = data?.groups ?? [];
   const buyable = selectCart(groups, excluded);
-  const shipping = useCheckoutShipping(checkout ? me?.id : undefined, buyable.map(({ g }) => g.seller.id), phone);
+  const shipping = useCheckoutShipping(checkout ? me?.id : undefined, buyable.map(({ g }) => g.seller.id), phone,
+    Object.fromEntries(buyable.flatMap(({ g }) => g.remaining == null ? [] : [[g.seller.id, g.remaining]])));
   const [fails, setFails] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
@@ -155,7 +155,15 @@ function Cart({ me }: { me: Me | null }) {
     return ways.includes(methods[g.seller.id]) ? methods[g.seller.id] : ways[0];
   }
 
-  const buy = () => (me ? setCheckout(true) : requireAuth(() => setCheckout(true)));
+  const startCheckout = () => {
+    setEditing(buyable.length === 1 ? buyable[0].g.seller.id : null);
+    setCopied(false);
+    setSubmitted(0);
+    setCheckout(true);
+    const ids = buyable.map(({ items }) => items[0].id);
+    if (ids.length) void api("/stats/checkout", { body: { ids } }).catch(() => {});
+  };
+  const buy = () => (me ? startCheckout() : requireAuth(startCheckout));
 
   const submitAll = async () => {
     if (busy || invalid || !me || guestItems.length) return;
@@ -180,7 +188,7 @@ function Cart({ me }: { me: Me | null }) {
               deliveryMethod: way,
               recipient: way === "DELIVERY" ? shipping.recipient(g.seller.id) : undefined,
               contactPhone: phone || null,
-              buyerComment: comment || null,
+              buyerComment: comments[g.seller.id]?.trim() || null,
             },
           });
           deals.push(d);
@@ -191,6 +199,13 @@ function Cart({ me }: { me: Me | null }) {
       }),
     );
     setFails(errors);
+    setEditing(null);
+    setSubmitted(n => n + deals.length);
+    if (deals.length) {
+      const done = targets.filter(({g}) => !errors[g.seller.id]);
+      setExcluded(prev => new Set([...prev, ...done.flatMap(({items}) => items.map(i => i.id))]));
+      setComments(prev => Object.fromEntries(Object.entries(prev).filter(([id]) => errors[id])));
+    }
     if (priceChanged) void mutate();
     if (deals.length) {
       setSent((s) => [...s, ...deals]);
@@ -202,74 +217,112 @@ function Cart({ me }: { me: Me | null }) {
     setBusy(false);
   };
 
-  const checkoutForm = (idp: string, wide: boolean) =>
-    checkout && buyable.length > 0 && !invalid && (
-      <form
-        className="flex flex-col gap-4 border-t border-line pt-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submitAll();
-        }}
-      >
-        {buyable.some(({g}) => wayOf(g)==="IN_PERSON") && <Field label="Телефон для связи" htmlFor={`${idp}-cart-phone`} hint="Покажем продавцу только после подтверждения">
-          <Input id={`${idp}-cart-phone`} name="phone" type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
-        </Field>}
-        <Field label="Комментарий продавцам" htmlFor={`${idp}-cart-comment`} hint={`Придёт первым сообщением в чат каждому · ${comment.length}/300`}>
-          <Textarea id={`${idp}-cart-comment`} maxLength={300} value={comment} onChange={(e) => setComment(e.target.value)} className="min-h-20" />
-        </Field>
-        {/* Each seller picks up only their way of receiving. */}
-        {buyable.map(({ g }) => {
-          const available = g.items.filter((i) => i.status === "PUBLISHED");
-          const ways = deliveryWays(g.deliveryOptions);
-          if (!available.length || !ways.length) return null;
-          return (
-            <fieldset key={g.seller.id} className="min-w-0">
-              <legend className="mb-2 flex w-full flex-wrap items-center justify-between gap-2 text-sm">
-                <span className="font-medium text-ink-2">
-                  Получение у{" "}
-                  <Link href={`/u/${g.seller.username}`} className="inline-flex items-center gap-1.5 align-middle hover:underline">
-                    <Avatar username={g.seller.username} avatar={g.seller.avatar} className="size-5" />{g.items[0].seller.brand || "@" + g.seller.username}
-                  </Link>
-                </span>
-                <Nefuda className="tabular text-[15px] font-bold"><RollingNumber value={g.total} format={money.format} /></Nefuda>
-              </legend>
-              <div className={clsx("grid gap-2", wide ? "grid-cols-2" : "grid-cols-1")}>
-                {ways.length === 1 ? (
-                  // One way only: a fact, not a choice.
-                  <OptionCard fixed seal={DELIVERY_WAY[ways[0]].seal} title={DELIVERY_WAY[ways[0]].only} hint={DELIVERY_WAY[ways[0]].hint} />
-                ) : (
-                  ways.map((d) => (
-                    <OptionCard key={d} name={`delivery-${idp}-${g.seller.id}`} checked={wayOf(g) === d} onChange={() => setMethods((m) => ({ ...m, [g.seller.id]: d }))} seal={DELIVERY_WAY[d].seal} title={DELIVERY_WAY[d].title} hint={d === "IN_PERSON" ? "Обсудите в чате" : "Оплачивается отдельно"} />
-                  ))
-                )}
-              </div>
-              {wayOf(g) === "DELIVERY" && shipping.render(g.seller.id)}
-              {fails[g.seller.id] && (
-                <p role="alert" className="mt-2 rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
-                  {fails[g.seller.id]}
-                </p>
-              )}
-            </fieldset>
-          );
-        })}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-          <span className="text-ink-2">
-            К оплате
-            <span className="block text-sm text-muted">при получении</span>
-          </span>
-          <Nefuda className="tabular ml-4 text-[26px] font-bold leading-tight">{anyNegotiable || !buyable.length ? grandLabel : <RollingNumber value={grand} format={money.format} />}</Nefuda>
-        </div>
-        <Button type="submit" size="lg" block loading={busy} disabled={!me || !!guestItems.length || (anyDelivery && !shipping.ready)}>
-          {busy ? "Отправляем запрос…" : buyable.length > 1 ? "Отправить запросы продавцам" : "Отправить запрос продавцу"}
+  const current = checkout ? buyable.find(({g}) => g.seller.id === editing)?.g : undefined;
+  const delivery = buyable.filter(({g}) => wayOf(g) === "DELIVERY");
+  const missing = checkout ? delivery.filter(({g}) => !shipping.complete(g.seller.id)) : [];
+  const sid = current?.seller.id ?? "";
+  const copyTo = current && wayOf(current) === "DELIVERY" && shipping.ready
+    ? missing.map(({g}) => g.seller.id).filter(id => id !== sid && shipping.compatible(sid, id)) : [];
+  const next = missing.find(({g}) => g.seller.id !== sid && !(copied && copyTo.includes(g.seller.id)));
+  const multiple = buyable.length > 1;
+  const go = (id: string | null) => {
+    setEditing(id);
+    setCopied(false);
+    document.getElementById("order-step")?.closest("[data-sheet-scroll]")?.scrollTo({ top: 0 });
+  };
+  const close = () => { if (!busy) setCheckout(false); };
+  const name = (g: CartGroup) => g.items[0].seller.brand || "@" + g.seller.username;
+  const canSend = !!me && !guestItems.length && (!anyDelivery || shipping.ready);
+  const checkoutForm = checkout && (
+    <Modal open={checkout && !!buyable.length && !invalid} onClose={close}
+      onBack={current && multiple ? () => go(null) : undefined} backLabel="К заказам"
+      title={current && multiple ? "Заказ " + (buyable.findIndex(x => x.g === current)+1) + " из " + buyable.length : "Оформление"}>
+      <form id="order-step" key={sid} className="grid min-w-0 grid-cols-1 gap-4" onSubmit={e => {
+        e.preventDefault();
+        if (busy) return;
+        if (current) {
+          if (wayOf(current) === "DELIVERY" && !shipping.complete(sid)) {
+            toast("Проверьте адрес, телефон и индекс", { tone: "error" });
+            return;
+          }
+          if (multiple) {
+            if (copied && copyTo.length) shipping.copy(sid, copyTo);
+            go(next?.g.seller.id ?? null);
+            return;
+          }
+        }
+        if (missing.length) go(missing[0].g.seller.id);
+        else if (canSend) void submitAll();
+      }}>
+        {submitted > 0 && <p role="status" className="text-sm text-indigo">Уже отправлено: {submitted}. Осталось проверить следующие заказы.</p>}
+        {current ? <>
+          <div className="flex min-w-0 items-center gap-3">
+            <Avatar username={current.seller.username} avatar={current.seller.avatar} className="size-9 shrink-0" />
+            <div className="min-w-0 flex-1"><b className="block truncate">{name(current)}</b>
+              <p className="text-sm text-muted">{itemsLabel(current.availableCount)}</p>
+            </div>
+            <Nefuda className="tabular font-bold">{money.format(current.total)}</Nefuda>
+          </div>
+          <details className="text-sm text-ink-2">
+            <summary className="cursor-pointer truncate">{current.items.map(i => i.title).join(", ")}</summary>
+            {current.items.map(i => <p key={i.id} className="mt-2 break-words">{i.title} · {selectedSizes(i).join(", ") || i.size} · {money.format((i.price ?? 0)*quantity(i))}</p>)}
+          </details>
+          {current.discountPercent > 0 && <p className="text-sm text-indigo">Скидка −{current.discountPercent}% · экономия {money.format(current.discount)}</p>}
+          {deliveryWays(current.deliveryOptions).length > 1 ?
+            <div className="flex flex-wrap gap-2">{deliveryWays(current.deliveryOptions).map(d =>
+              <button type="button" key={d} aria-pressed={wayOf(current) === d} className={chip(wayOf(current) === d)}
+                onClick={() => { setMethods(m => ({ ...m, [sid]: d })); setCopied(false); }}>{DELIVERY_WAY[d].title}</button>)}</div>
+            : <h3 className="font-semibold">{DELIVERY_WAY[wayOf(current)].title}</h3>}
+          {wayOf(current) === "DELIVERY" ? <>
+            {shipping.render(sid)}
+            {copyTo.length > 0 && <label className="flex items-center gap-3 rounded-xl bg-ink/5 p-3 text-sm">
+              <input type="checkbox" className="size-5 shrink-0 accent-indigo" checked={copied} onChange={e => setCopied(e.target.checked)} />
+              Использовать этот адрес и для других заказов без адреса ({copyTo.length})
+            </label>}
+          </> : <p className="text-sm text-ink-2">О встрече договоритесь в чате.</p>}
+          <details open={!!comments[sid]}>
+            <summary className="cursor-pointer text-sm text-indigo underline underline-offset-4">Комментарий продавцу</summary>
+            <Textarea className="mt-3 min-h-20" aria-label="Комментарий продавцу" maxLength={300} value={comments[sid] ?? ""}
+              onChange={e => setComments({...comments, [sid]: e.target.value})} />
+          </details>
+          {fails[sid] && <p role="alert" className="text-sm text-danger">{fails[sid]}</p>}
+        </> : <div className="min-w-0 divide-y divide-line">
+          {buyable.map(({g}) => {
+            const id = g.seller.id;
+            const address = wayOf(g) === "DELIVERY" && shipping.ready && shipping.complete(id) ? shipping.recipient(id) : null;
+            return <button key={id} type="button" disabled={busy} onClick={() => go(id)}
+              className="flex w-full min-w-0 items-start gap-3 py-3 text-left focus:not-focus-visible:outline-none">
+              <Avatar username={g.seller.username} avatar={g.seller.avatar} className="size-8 shrink-0" />
+              <span className="min-w-0 flex-1">
+                <span className="flex justify-between gap-2"><b className="truncate">{name(g)}</b><b className="shrink-0 tabular">{money.format(g.total)}</b></span>
+                <span className="block truncate text-sm text-muted">{itemsLabel(g.availableCount)} · {g.items.map(i => i.title).join(", ")}</span>
+                <span className="mt-1 block break-words text-sm text-indigo">{wayOf(g) === "IN_PERSON" ? "Передача лично" : address ?
+                  [carriers[address.carrier],address.city,address.address].join(" · ") : "Указать адрес"}</span>
+                {address && <span className="block text-xs text-muted">{paymentLabel(address.payer)}</span>}
+                {g.discountPercent > 0 && <span className="text-xs text-indigo">Скидка −{g.discountPercent}%</span>}
+                {fails[id] && <span role="alert" className="block text-sm text-danger">{fails[id]}</span>}
+              </span><span aria-hidden className="self-center text-xl text-muted">›</span>
+            </button>;
+          })}
+        </div>}
+        {(!current || !multiple) && <>
+          {buyable.some(({g}) => wayOf(g) === "IN_PERSON") &&
+            <Field label="Телефон для встречи" htmlFor="cart-phone" hint="После подтверждения заказа">
+              <Input id="cart-phone" type="tel" maxLength={30} value={phone} onChange={e => setPhone(e.target.value)} />
+            </Field>}
+          <div className="flex items-center justify-between border-t border-line pt-4">
+            <span>Итого за вещи</span><Nefuda className="tabular text-xl font-bold">{grandLabel}</Nefuda>
+          </div>
+          <p className="text-xs text-muted">Оплата при получении. У продавца 48 часов на ответ. До подтверждения вещи не резервируются.</p>
+        </>}
+        <Button type="submit" block loading={busy} disabled={current ? (wayOf(current) === "DELIVERY" && !shipping.ready) : !missing.length && !canSend}>
+          {current && multiple ? (next ? "Далее" : "К сводке") : !current && missing.length ? "Указать доставку" :
+            multiple ? "Отправить запросы продавцам" : "Отправить запрос продавцу"}
         </Button>
-        <p className="text-xs text-muted">
-          <Badge tone="muted">48 ч</Badge> на ответ продавца. До подтверждения вещи не резервируются.
-        </p>
-        <button type="button" onClick={() => setCheckout(false)} className="text-sm text-ink-2 underline underline-offset-4 hover:text-ink">
-          Вернуться к вещам
-        </button>
+        <button type="button" disabled={busy} onClick={close} className="text-sm text-ink-2 underline underline-offset-4">Вернуться к вещам</button>
       </form>
-    );
+    </Modal>
+  );
 
   return (
     <div className="mx-auto max-w-[1440px] px-4 py-6 md:px-6 md:py-10">
@@ -311,7 +364,7 @@ function Cart({ me }: { me: Me | null }) {
       ) : (
         <div className="mt-8 flex flex-col gap-8 lg:flex-row">
           <div className="min-w-0 flex-1">
-            <div id="mobile-checkout" className="scroll-mt-24 lg:hidden">{checkoutForm("m", true)}</div>
+            {checkoutForm}
             {invalid && <p role="alert" className="mb-4 text-sm text-danger">{invalid.g.availableCount > 20 ? "Выберите до 20 вещей одного продавца" : "У выбранных вещей нет общего способа получения. Оформите их отдельно."}</p>}
             <Masonry items={cards} source="search" breakpoints={[[0, 2], [720, 3]]} overlayPos="row" overlay={card => {
               const seller = sellers.get(card.seller.id);
@@ -349,9 +402,7 @@ function Cart({ me }: { me: Me | null }) {
               receipt itself is the panel, and it sticks while the cards scroll past. */}
           <aside className="hidden w-[340px] shrink-0 lg:block">
             <div className="sticky top-24">
-              {checkout && buyable.length > 0 && !invalid ? (
-                <div className="flex flex-col gap-4 rounded-[28px] bg-surface p-5 shadow-[var(--shadow-paper)]">{checkoutForm("d", false)}</div>
-              ) : buyable.length > 0 && !invalid ? (
+              {buyable.length > 0 && !invalid ? (
                 <>
                   <Receipt buyLabel={buyLabel} busy={busy}
                     lines={buyable.flatMap(({ g, items }) => [

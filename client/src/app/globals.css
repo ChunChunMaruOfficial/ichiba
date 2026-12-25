@@ -535,6 +535,8 @@ html[data-keyboard] [data-sheet-layer] {
   bottom: auto;
   height: var(--sheet-layout-height);
 }
+body:has(#order-step) .mini-chat { display: none; }
+
 [data-sheet-viewport]:has([data-keyboard-scroll]) {
   translate: 0 calc(-1 * var(--sheet-lift, 0px));
 }

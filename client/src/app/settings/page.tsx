@@ -20,7 +20,7 @@ import { useToast } from "@/components/toast";
 import { tiersText } from "@/components/trust";
 import { Button, Field, IconPhone, IconX, Input, Modal, Spinner, Textarea } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { plural } from "@/lib/labels";
+import useSWR from "swr";
 import { uploadPhoto } from "@/lib/upload";
 import { useMoney, useRates, convertFormat } from "@/lib/money";
 import { BYN_NAME, CURRENCIES } from "@/lib/money-catalog";
@@ -183,7 +183,7 @@ function Settings({ me }: { me: Me }) {
           ["phone", "電", "Телефон"],
           ["shipping", "便", "Доставка"],
           ["sizes", "寸", "Мои размеры"],
-          ...(me.isSeller ? ([["bundle", "組", "Скидка за комплект"]] as const) : []),
+          ...(me.isBrand ? ([["bundle", "組", "Условия покупки"], ["journey", "道", "Путь покупателя"]] as const) : []),
           ...(me.isSeller || me.isBrand ? ([["notify", "便", "Уведомления на почту"]] as const) : []),
           ...(me.telegram?.available || me.telegram?.linked ? ([["telegram", "報", "Telegram"]] as const) : []),
           ["danger", "出", "Выход и удаление"],
@@ -202,7 +202,7 @@ function Settings({ me }: { me: Me }) {
         </Link>
       </Section>
       <SizesSection me={me} />
-      {me.isSeller && <BundleSection me={me} />}
+      {me.isBrand && <><BundleSection me={me} /><Journey /></>}
       {(me.isSeller || me.isBrand) && <NotifyEmailSection me={me} Section={Section} />}
       <TelegramSection me={me} Section={Section} />
       {/* The only place to sign out (it is not in the account menu) and to delete the account. */}
@@ -608,63 +608,115 @@ function SizesSection({ me }: { me: Me }) {
   );
 }
 
-/**
- * A number typed inside a sentence: no box, the type of the text around it but larger and bold, a dotted line under
- * it saying it can be changed (solid while typed in). As wide as its digits.
- */
-function TierNumber({ label, value, onChange, suffix }: { label: string; value: string; onChange: (v: string) => void; suffix?: string }) {
-  return (
-    <span className="inline-flex items-baseline">
-      <FloatingInput caption={suffix ? "Скидка" : "Вещей"}
-        aria-label={label}
-        inputMode="numeric"
-        value={value}
-        onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, 2))}
-        onFocus={(e) => e.currentTarget.select()}
-        style={{ width: `${Math.max(1, value.length)}ch` }}
-        className="tier-caption min-h-0 tabular min-w-[1ch] appearance-none border-0 border-b-2 border-dotted border-ink/30 bg-transparent p-0 text-center font-display text-2xl font-bold text-ink caret-shu outline-none transition-colors hover:border-ink/60 focus:border-solid focus:border-shu"
-      />
-      {suffix && <span className="ml-0.5 font-display text-2xl font-bold">{suffix}</span>}
-    </span>
-  );
-}
+const presets = [
+  { minItems: "3", percent: "5" },
+  { minItems: "5", percent: "10" },
+  { minItems: "7", percent: "15" },
+];
 
 function BundleSection({ me }: { me: Me }) {
   const { saving, fields, save } = useSave();
-  const [tiers, setTiers] = useState<Array<{ minItems: string; percent: string }>>(() => me.bundleDiscounts.map((t) => ({ minItems: String(t.minItems), percent: String(t.percent) })));
-  const parsed: BundleTier[] = tiers.filter((t) => t.minItems && t.percent).map((t) => ({ minItems: Number(t.minItems), percent: Number(t.percent) }));
-  const valid = parsed.every((t, i) => t.minItems >= 2 && t.minItems <= 10 && t.percent >= 1 && t.percent <= 50 && (i === 0 || (t.minItems > parsed[i - 1].minItems && t.percent > parsed[i - 1].percent)));
-  const add = () => {
-    const last = parsed.at(-1);
-    setTiers((t) => [...t, { minItems: String(last ? last.minItems + 1 : 2), percent: String(last ? Math.min(50, last.percent + 5) : 10) }]);
-  };
+  const [tiers, setTiers] = useState(() => me.bundleDiscounts.map(t => ({ minItems: String(t.minItems), percent: String(t.percent) })));
+  const [threshold, setThreshold] = useState(String(me.freeShippingFrom ?? ""));
+  const [note, setNote] = useState(me.deliveryNote ?? "");
+  const parsed: BundleTier[] = tiers.map(t => ({ minItems: Number(t.minItems), percent: Number(t.percent) }));
+  const valid = parsed.every((t, i) => t.minItems >= 2 && t.minItems <= 10 && t.percent >= 1 && t.percent <= 50 &&
+    (!i || (t.minItems > parsed[i-1].minItems && t.percent > parsed[i-1].percent)));
+  const validSum = !threshold || (+threshold >= 1 && +threshold <= 1000000);
+  const last = parsed.at(-1);
   return (
-    <Section id="bundle" title="Скидка за комплект" hint="Покупатели, которые берут у вас несколько вещей сразу, получают скидку автоматически — в корзине и в запросе на покупку. Комплекты продаются быстрее.">
-      <div className="flex flex-col gap-3">
-        {tiers.map((t, i) => (
-          // One sentence, its two numbers typed where they stand: «От 2 вещей — скидка 10 %».
-          <div key={i} className="group flex flex-wrap items-baseline gap-x-2 gap-y-1 text-lg">
-            <span>От</span>
-            <TierNumber label="Количество вещей" value={t.minItems} onChange={(v) => setTiers((all) => all.map((x, j) => (j === i ? { ...x, minItems: v } : x)))} />
-            <span>{plural(Number(t.minItems) || 0, "вещи", "вещей", "вещей")} — скидка</span>
-            <TierNumber label="Скидка, %" value={t.percent} onChange={(v) => setTiers((all) => all.map((x, j) => (j === i ? { ...x, percent: v } : x)))} suffix="%" />
-            <button type="button" aria-label="Удалить ступень" className="ml-2 text-sm text-ink-2 underline underline-offset-4 hover:text-ink" onClick={() => setTiers((all) => all.filter((_, j) => j !== i))}>
-              Удалить
-            </button>
+    <Section id="bundle" title="Условия покупки" hint="Скидка действует на все вещи вашей лавки в одном заказе. Применяется самая выгодная ступень.">
+      <div className="space-y-5">
+        <div>
+          <h3 className="mb-3 text-lg font-bold">Скидка за комплект</h3>
+          <div className="grid grid-cols-3 gap-2">
+            {presets.map(p => {
+              const active = tiers.find(t => t.minItems === p.minItems);
+              return <button key={p.minItems} type="button" aria-pressed={!!active}
+                disabled={!active && tiers.length === 3}
+                onClick={() => setTiers(active ? tiers.filter(t => t !== active) : [...tiers, p].sort((a,b) => +a.minItems - +b.minItems))}
+                className={clsx("rounded-2xl border py-3 text-center transition-colors disabled:opacity-40", active ? "aizome border-indigo text-white" : "border-line hover:border-indigo")}>
+                <span className="block text-sm">От {p.minItems} шт.</span>
+                <b className="tabular text-xl">−{active?.percent ?? p.percent}%</b>
+              </button>;
+            })}
+          </div>
+        </div>
+        {tiers.map((t,i) => (
+          <div key={i} className="grid grid-cols-[1fr_1fr_auto] items-center gap-2">
+            {(["minItems","percent"] as const).map(k => (
+              <Field key={k} label={k === "minItems" ? "Вещей от" : "Скидка, %"} htmlFor={k+i}>
+                <Input id={k+i} inputMode="numeric" value={t[k]} onFocus={e => e.target.select()}
+                  onChange={e => setTiers(tiers.map((x,j) => i === j ? {...x, [k]: e.target.value.replace(/[^0-9]/g,"").slice(0,2)} : x))} />
+              </Field>
+            ))}
+            <button type="button" className="grid size-10 place-items-center text-muted hover:text-danger" aria-label={"Удалить ступень " + (i+1)}
+              onClick={() => setTiers(tiers.filter((_,j) => i !== j))}><IconX className="size-5" /></button>
           </div>
         ))}
-        {tiers.length < 3 && (
-          <button type="button" className={clsx("self-start text-sm font-medium underline underline-offset-4", tiers.length ? "text-ink-2" : "text-ink")} onClick={add}>
-            + {tiers.length ? "Добавить ступень" : "Включить скидку за комплект"}
-          </button>
-        )}
-        {!valid && <p className="text-sm text-danger">От 2 до 10 вещей, скидка 1–50%; каждая следующая ступень — больше вещей и больше скидка.</p>}
-        {fields.bundleDiscounts && <p className="text-sm text-danger">{fields.bundleDiscounts}</p>}
-        {valid && parsed.length > 0 && <p className="text-sm text-ink-2">Покупатели увидят: «{tiersText(parsed)}»</p>}
-        <Button loading={saving} disabled={!valid} className="mt-2 self-start" onClick={() => void save({ bundleDiscounts: parsed }, parsed.length ? "Скидка за комплект сохранена" : "Скидка за комплект отключена")}>
-          Сохранить
-        </Button>
+        {tiers.length < 3 && (!last || (last.minItems < 10 && last.percent < 50)) &&
+          <button type="button" className="text-sm font-medium text-indigo underline underline-offset-4" onClick={() =>
+            setTiers([...tiers, { minItems: String(last ? last.minItems+1 : 2), percent: String(Math.min(50,(last?.percent ?? 0)+5)) }])}>+ Своя ступень</button>}
+        {!valid && <p className="text-sm text-danger">Укажите от 2 до 10 вещей и от 1 до 50%. Количество и скидка должны расти с каждой ступенью.</p>}
+        <h3 className="border-t border-line pt-5 text-lg font-bold">Доставка</h3>
+        <Field label="Бесплатно от, BYN" htmlFor="free-from" hint="От этой суммы после скидок доставку оплачиваете вы. Оставьте поле пустым, чтобы убрать порог.">
+          <Input id="free-from" inputMode="numeric" value={threshold} onChange={e => setThreshold(e.target.value.replace(/[^0-9]/g,"").slice(0,7))} />
+        </Field>
+        {!validSum && <p className="text-sm text-danger">Сумма от 1 до 1 000 000 BYN</p>}
+        <Field label="Условия рядом с кнопкой покупки" htmlFor="dispatch-note" hint="Например, «Европочта от 4 BYN · отправляем за 1–2 дня». Только для вещей с доставкой.">
+          <Textarea id="dispatch-note" rows={2} maxLength={120} value={note} onChange={e => setNote(e.target.value)} />
+        </Field>
+        {valid && validSum && <div className="pattern-shippo space-y-1 rounded-2xl bg-kraft/50 p-4 text-sm text-kraft-ink">
+          <b>Покупатели увидят</b>
+          {parsed.length > 0 && <p>Скидка за комплект · {tiersText(parsed)}</p>}
+          {threshold && <p>Бесплатная доставка от {+threshold} BYN</p>}
+          <p className="break-words">{note.trim() || "Службу доставки можно выбрать при оформлении."}</p>
+        </div>}
+        {Object.values(fields).map(msg => <p key={msg} className="text-sm text-danger">{msg}</p>)}
+        <Button loading={saving} disabled={!valid || !validSum} onClick={() => void save({
+          bundleDiscounts: parsed, freeShippingFrom: threshold ? +threshold : null, deliveryNote: note.trim() || null,
+        }, "Условия покупки сохранены")}>Сохранить условия</Button>
       </div>
+    </Section>
+  );
+}
+
+type JourneyStats = {
+  views: number | null; carts: number | null; favorites: number | null; checkouts: number | null;
+  requests: number; accepted: number; completed: number; cancelled: number;
+  average: number | null; buyers: number; repeat: number; bundles: number;
+};
+
+function Journey() {
+  const [days, setDays] = useState(30);
+  const { data, error, mutate } = useSWR<JourneyStats>("/stats/journey?days=" + days);
+  return (
+    <Section id="journey" title="Путь покупателя" hint="Действия в вашей лавке и судьба заказов, начатых за выбранный период.">
+      <div className="mb-5 flex w-fit rounded-full bg-ink/5 p-1">
+        {[7,30].map(n => <button key={n} type="button" aria-pressed={days === n} onClick={() => setDays(n)}
+          className={clsx("rounded-full px-5 py-2 text-sm",days === n && "bg-indigo text-white")}>{n} дней</button>)}
+      </div>
+      {error ? <button onClick={() => void mutate()}>Не удалось загрузить. Повторить</button> : !data ? <Spinner /> : <>
+        <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          {Object.entries({"Просмотры": data.views, "В избранное": data.favorites, "В корзину": data.carts, "Начали оформление": data.checkouts}).map(([name,count]) =>
+            <div key={name}><dt className="text-sm text-ink-2">{name}</dt><dd className="tabular text-2xl font-bold">{count ?? 0}</dd></div>)}
+        </dl>
+        <p className="mt-2 text-xs text-muted">Учитываем повторные действия. Одно оформление может включать несколько вещей.</p>
+        <div className="my-5 space-y-4 border-y border-line py-5">
+          {Object.entries({"Получено заказов": data.requests, "Подтверждено": data.accepted, "Завершено": data.completed}).map(([name,n]) =>
+            <div key={name}>
+              <div className="mb-1 flex justify-between text-sm"><span>{name}</span><b className="tabular">{n}</b></div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-ink/10"><div className="h-full rounded-full bg-indigo" style={{width: (100*n/(data.requests || 1))+"%"}} /></div>
+            </div>)}
+          <p className="text-sm text-ink-2">{data.requests ? "Завершено " + Math.round(100*data.completed/data.requests) + "% заказов · отменено или отклонено " + data.cancelled : "За этот период заказов пока нет."}</p>
+        </div>
+        {data.completed > 0 && <dl className="mb-5 space-y-2 text-sm">
+          {Object.entries({"Средний чек": Math.round(data.average ?? 0)+" BYN", "Продажи со скидкой за комплект":data.bundles,
+            "Купили повторно за период": data.repeat+" из "+data.buyers}).map(([name,value]) =>
+              <div key={name} className="flex justify-between gap-3"><dt>{name}</dt><dd className="shrink-0 font-semibold">{value}</dd></div>)}
+        </dl>}
+        <Link href="/sales/stats" className="text-sm font-medium text-indigo underline underline-offset-4">Статистика по вещам →</Link>
+      </>}
     </Section>
   );
 }

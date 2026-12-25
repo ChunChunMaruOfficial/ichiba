@@ -102,6 +102,8 @@ export interface Me {
   sizes: PreferredSizes | null;
   bodyMeasurements: BodyMeasurements | null;
   bundleDiscounts: BundleTier[];
+  deliveryNote?: string | null;
+  freeShippingFrom?: number | null;
   unreadNotifications: number;
   pendingSales: number;
   pendingOffers: number;
@@ -267,6 +269,8 @@ export interface SellerSummary {
   isFollowing: boolean;
   rating: { avg: number; count: number } | null;
   bundleDiscounts: BundleTier[];
+  deliveryNote?: string | null;
+  freeShippingFrom?: number | null;
   /** The catalogue mirrors the brand's own shop («site») or Telegram channel and was read within a day. */
   sync?: { from: "site" | "telegram"; at: string } | null;
   avatar?: PhotoUrls | null;
@@ -365,6 +369,7 @@ export interface ListingDetail {
   /** Other sizes of the same item; null when it's listed in one size. */
   sizes: Array<{ id: string; size: string | null; available: boolean; current: boolean }> | null;
   seller: SellerSummary;
+  shipping?: { carriers: ("BELPOST" | "EUROPOST" | "CDEK")[]; payer: "BUYER" | "SELLER" | "CHOICE" } | null;
   isOwner: boolean;
   isFavorite: boolean;
   inCart: boolean;
@@ -539,7 +544,7 @@ export interface Offer {
 }
 
 export interface CartGroup {
-  seller: { id: string; username: string; city: string | null; avatar?: PhotoUrls | null };
+  seller: { id: string; username: string; city: string | null; freeShippingFrom?: number | null; avatar?: PhotoUrls | null };
   items: Card[];
   deliveryOptions: DeliveryMethod[];
   subtotal: number;

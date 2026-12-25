@@ -13,7 +13,8 @@ export function selectCart(groups: CartGroup[], excluded: Set<string>) {
     const total = Math.floor(subtotal * (100 - percent) / 100);
     const methods: DeliveryMethod[] = ["IN_PERSON", "DELIVERY"];
     const deliveryOptions = methods.filter(m => items.every(i => (i.deliveryOptions ?? group.deliveryOptions).includes(m)));
-    const g = { ...group, items, deliveryOptions, subtotal, total, discountPercent: percent, discount: subtotal - total, availableCount: count };
+    const remaining = group.seller.freeShippingFrom == null ? undefined : Math.max(0, group.seller.freeShippingFrom - total);
+    const g = { ...group, remaining, items, deliveryOptions, subtotal, total, discountPercent: percent, discount: subtotal - total, availableCount: count };
     return [{ g, items }];
   });
 }

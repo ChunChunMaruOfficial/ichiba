@@ -192,14 +192,16 @@ export function ParcelFields({ value: p, onChange: set }: { value: Parcel; onCha
     </div>
   );
 }
-export function useCheckoutShipping(id: string | undefined, ids: string[], phone: string) {
+export function useCheckoutShipping(id: string | undefined, ids: string[], phone: string, remaining: Record<string, number> = {}) {
   const profile = useShippingProfile(id);
   const options = useSWR(id && ids.length ? ["/shipping/checkout", ids] : null, () =>
     api<Record<string, { carriers: Carrier[]; payer: Payer | "CHOICE" }>>("/shipping/checkout", { body: { ids } }),
   );
   const [payers, setPayers] = useState<Record<string, Payer>>({});
   function payer(s: string): Payer {
+    if (remaining[s] === 0) return "SELLER";
     const rule = options.data?.[s]?.payer;
+    if (remaining[s] > 0 && rule !== "SELLER") return "BUYER";
     return rule && rule !== "CHOICE" ? rule : (payers[s] ?? "BUYER");
   }
   const [editing, edit] = useState<Record<string, boolean>>({});
@@ -211,6 +213,20 @@ export function useCheckoutShipping(id: string | undefined, ids: string[], phone
     return { allowed, saved, current };
   }
   return {
+    complete(s: string) {
+      const a = selection(s).current;
+      return a.name.trim().length >= 2 && !!a.city.trim() && a.address.trim().length >= 2 &&
+        /^[+\d() -]+$/.test(a.phone) && /^\d{9,15}$/.test(a.phone.replace(/\D/g, "")) &&
+        ((!a.postalCode && a.carrier !== "BELPOST") || /^\d{6}$/.test(a.postalCode));
+    },
+    compatible(from: string, to: string) {
+      const dest = selection(to);
+      return !edits[to] && dest.allowed.includes(selection(from).current.carrier);
+    },
+    copy(from: string, targets: string[]) {
+      const address = selection(from).current;
+      set(prev => ({ ...prev, ...Object.fromEntries(targets.map(id => [id, { ...address }])) }));
+    },
     recipient: (s: string) => ({ ...selection(s).current, payer: payer(s) }),
     ready: !!options.data && !!(profile.data || profile.error),
     render(s: string) {
@@ -270,7 +286,9 @@ export function useCheckoutShipping(id: string | undefined, ids: string[], phone
           )}
           <fieldset className="min-w-0 space-y-2 border-t border-line pt-4">
             <legend className="text-sm font-bold">Кто оплачивает доставку</legend>
-            {(options.data[s]?.payer ?? "CHOICE") === "CHOICE" ? (
+            {remaining[s] === 0 ? (
+              <p className="text-sm font-semibold text-indigo">Бесплатно для вас · доставку оплачивает бренд</p>
+            ) : remaining[s] == null && (options.data[s]?.payer ?? "CHOICE") === "CHOICE" ? (
               <div className="flex flex-wrap gap-2">
                 {(["BUYER", "SELLER"] as const).map((v) => (
                   <button
@@ -287,11 +305,11 @@ export function useCheckoutShipping(id: string | undefined, ids: string[], phone
             ) : (
               <p className="text-sm">{paymentLabel(payer(s))}</p>
             )}
-            <p className="text-xs text-ink-2">
-              Доставка оплачивается отдельно. Согласуйте способ оплаты с продавцом до отправки.
-            </p>
+            {payer(s) === "BUYER" && <p className="text-sm text-ink-2">
+              {remaining[s] > 0 ? "До бесплатной доставки ещё " + remaining[s] + " BYN" : "Доставка оплачивается отдельно."}
+            </p>}
           </fieldset>
-          <Estimate a={current} sellerId={s} key={JSON.stringify(current)} />
+          {payer(s) === "BUYER" && <Estimate a={current} sellerId={s} key={JSON.stringify(current)} />}
           <Link href="/settings#shipping" target="_blank" className="text-sm text-indigo underline underline-offset-4">
             Мои адреса ↗
           </Link>
