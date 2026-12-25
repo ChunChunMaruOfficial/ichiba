@@ -3,6 +3,7 @@
 import Link from "next/link";
 import useSWR from "swr";
 import { useState } from "react";
+import { ItemReview } from "@/components/reviews";
 import { DragRow } from "@/components/drag-row";
 import { CardRow, SectionHeader } from "@/components/sections";
 import { Badge, Button, Modal } from "@/components/ui";
@@ -57,12 +58,15 @@ export function ActiveOrders({ orders, count }: { orders: Deal[]; count: number 
   );
 }
 
-export function PastOrders({ orders }: { orders: Deal[] }) {
+export function PastOrders({ orders, onChange }: { orders: Deal[]; onChange: () => void }) {
+  const [reviewId, setReviewId] = useState<string>();
+  const deal = orders.find(d => d.items.some(i => i.orderItemId === reviewId));
+  const item = deal?.items.find(i => i.orderItemId === reviewId);
   const money = useMoney();
   if (!orders.length) return null;
   return (
     <section className="mt-12">
-      <SectionHeader title="Вы покупали" href="/purchases?tab=completed" />
+      <SectionHeader kanji="購入歴" title="Вы покупали" href="/purchases?tab=completed" />
       <DragRow snap className="gap-4 pb-2">
         {orders.flatMap(d => d.items.map(i => (
           <article key={i.orderItemId} className="w-40 sm:w-48">
@@ -78,11 +82,21 @@ export function PastOrders({ orders }: { orders: Deal[] }) {
               <Link href={i.status === "PUBLISHED" ? `/item/${i.id}` : `/item/${i.id}/similar`} className="py-1 hover:underline">
                 {i.status === "PUBLISHED" ? "Купить снова" : "Похожие"}
               </Link>
-              {i.canReview && <Link href={`/deals/${d.id}#review`} className="py-1 hover:underline">Отзыв</Link>}
+              {(i.canReview || i.review) && <button type="button" className="py-1 hover:underline" onClick={() => setReviewId(i.orderItemId)}>
+                {i.review ? "Ваш отзыв" : "Отзыв"}
+              </button>}
             </div>
           </article>
         ))).slice(0, 12)}
       </DragRow>
+      {deal && item && (
+        <Modal open title={item.review ? "Ваш отзыв" : "Отзыв о вещи"} onClose={() => setReviewId(undefined)}>
+          <ItemReview key={item.orderItemId} deal={deal} item={item} onChange={() => {
+            setReviewId(undefined);
+            onChange();
+          }} />
+        </Modal>
+      )}
     </section>
   );
 }
@@ -97,7 +111,7 @@ export function SizePicker({ item, busy, close, save }: { item: Card; busy: bool
   const [sizes, setSizes] = useState(() => selectedSizes(item).filter(s => item.stockSizes?.includes(s)));
   const money = useMoney();
   return (
-    <Modal open onClose={() => { if (!busy) close(); }} title="Размер" mobileClose width="max-w-sm">
+    <Modal open onClose={() => { if (!busy) close(); }} title="Размер" width="max-w-sm">
       <p className="mb-4 text-sm text-ink-2">{item.title} · по одной вещи каждого выбранного размера</p>
       <div className="mb-5 flex flex-wrap gap-2">
         {item.stockSizes?.map(size => (

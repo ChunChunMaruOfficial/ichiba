@@ -4,7 +4,6 @@ import { CartButton } from "./cart-button";
 import { ItemPhoto } from "./item-photo";
 import clsx from "clsx";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { reportZoom, useImpression } from "@/lib/engagement";
 import { useFavorite } from "@/lib/hooks";
 import { conditionLabel, shownSize, PRICE_ON_REQUEST } from "@/lib/labels";
@@ -20,9 +19,8 @@ import { Nefuda } from "./shop/nefuda";
 import { Hanko, IconHeart, Seal, StatusBadge } from "./ui";
 
 function BuyButton({ card, className }: { card: Card; className?: string }) {
-  const router = useRouter();
   const { me } = useSession();
-  if (me?.id === card.seller.id || card.status === "SOLD") return null;
+  if (me?.id === card.seller.id || !["PUBLISHED", "RESERVED"].includes(card.status)) return null;
   if (card.auction) {
     return (
       <Link href={itemHref(card)} className={clsx("btn-wa btn-wa-ink rounded-xl px-3 py-2 text-center text-sm font-semibold", className)}>
@@ -33,7 +31,7 @@ function BuyButton({ card, className }: { card: Card; className?: string }) {
   const style = clsx("btn-wa btn-wa-ink rounded-xl px-3 py-2 text-sm font-semibold disabled:opacity-60", className);
   if (card.status === "RESERVED") return <button disabled className={style}>В резерве</button>;
   if (card.priceNegotiable || (card.multiSize && !card.stockSizes?.length)) {
-    return <button type="button" className={style} onClick={() => router.push(itemHref(card))}>{card.priceNegotiable ? "Узнать цену" : "Выбрать размер"}</button>;
+    return <Link className={style} href={itemHref(card)}>{card.priceNegotiable ? "Узнать цену" : "Выбрать размер"}</Link>;
   }
   return <CartButton items={[card]} className={style} />;
 }
@@ -129,6 +127,7 @@ function CardMarks({ card, discount, sealsBelow }: { card: Card; discount: numbe
  * seller under the photo. `source` says what the list is (for likes and impressions), never how the card looks.
  */
 export function ItemCard({ card, source = "search", eager, uniform }: { card: Card; source?: "feed" | "search" | "wardrobe"; eager?: boolean; uniform?: number }) {
+  const inCart = card.cartSizes !== undefined;
   const minimal = usePrefs().prefs.cardStyle === "minimal";
   // Цена в валюте посетителя (настройки); курс не пришёл — в BYN (lib/money.ts).
   const money = useMoney();
@@ -152,18 +151,19 @@ export function ItemCard({ card, source = "search", eager, uniform }: { card: Ca
   // So does pinching its photo open: a closer look than scrolling past.
   const onZoom = me && !mine ? () => reportZoom(card.id) : undefined;
 
+  const unavailable = !mine && (card.status === "HIDDEN" || card.status === "BLOCKED" || card.status === "DELETED");
+
   if (minimal) {
     return (
-      <article ref={shownRef} className="reveal group relative">
-        {/* relative: the tag and marks sit on the photo, not on the photo + caption below it (phones). */}
+      <article ref={shownRef} data-unavailable-item={unavailable ? card.id : undefined} className="reveal group relative">
         <Link href={itemHref(card)} className="relative block overflow-hidden rounded-[18px]">
           <ItemPhoto card={card} eager={eager} uniform={uniform} onZoom={onZoom} className="rounded-[18px] transition duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:brightness-95" />
           {!negotiable && <PriceTag price={price} previous={referenceShown} className="absolute bottom-2.5 left-0 transition-opacity md:group-hover:opacity-0 md:[@media(hover:none)]:opacity-0" />}
-          <span className="pointer-events-none absolute right-2.5 top-2.5 flex flex-col items-end gap-1 transition-opacity md:group-hover:opacity-0 md:[@media(hover:none)]:opacity-0">
+          {!inCart && <span className="pointer-events-none absolute right-2.5 top-2.5 flex flex-col items-end gap-1 transition-opacity md:group-hover:opacity-0 md:[@media(hover:none)]:opacity-0">
             <CardMarks card={card} discount={discount} />
             <CardSeal card={card} stuck />
-          </span>
-          <StatusMark card={card} className="absolute left-3 top-3" />
+          </span>}
+          <StatusMark card={card} className={inCart ? "absolute left-3 top-14" : "absolute left-3 top-3"} />
         </Link>
         {/* Desktop hover / keyboard focus panel; on tablets (no hover) it is always shown, else Buy and ♡ are out of reach. */}
         <div className="bg-[#fffaf2]/85 text-black shadow-lg backdrop-blur-md pointer-events-none absolute inset-x-2 bottom-2 hidden translate-y-1 rounded-[20px] p-3 opacity-0 transition-[opacity,transform] duration-200 group-focus-within:pointer-events-auto group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100 md:block [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:translate-y-0 [@media(hover:none)]:opacity-100">
@@ -177,7 +177,7 @@ export function ItemCard({ card, source = "search", eager, uniform }: { card: Ca
             {reference && <s className="mr-2">{referenceShown}</s>}
             {[size, card.condition && conditionLabel(card.condition, card.hasTags)].filter(Boolean).join(" · ")}
           </p>
-          {mine ? (
+          {inCart ? null : mine ? (
             <OwnerActions card={card} className="mt-2.5" />
           ) : (
             <div className="mt-2.5 flex items-center gap-2">
@@ -186,25 +186,19 @@ export function ItemCard({ card, source = "search", eager, uniform }: { card: Ca
             </div>
           )}
         </div>
-        <div className="card-info -mx-1 mt-1 rounded-lg px-1.5 py-0.5 text-[13px] text-ink-2 md:hidden">
-          <p className="truncate">
-            {card.title}
-            {size && <span className="text-muted"> · {size}</span>}
-          </p>
-          {/* Phones: no tag on the photo for an open price, so the caption says it. */}
-          {negotiable && <p className="text-xs text-muted">{price}</p>}
-        </div>
+        {negotiable && <p className="mt-1 text-xs text-muted md:hidden">{price}</p>}
       </article>
     );
   }
 
   return (
-    <article ref={shownRef} className="reveal group relative">
+    <article ref={shownRef} data-unavailable-item={unavailable ? card.id : undefined} className="reveal group relative">
       <div className="relative">
         <Link href={itemHref(card)} className="block overflow-hidden rounded-[18px]" tabIndex={-1} aria-hidden>
           <ItemPhoto card={card} eager={eager} uniform={uniform} onZoom={onZoom} className="rounded-[18px] transition duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:brightness-95" />
         </Link>
-        <StatusMark card={card} className="absolute left-3 top-3" />
+        <StatusMark card={card} className={inCart ? "absolute left-3 top-14" : "absolute left-3 top-3"} />
+        {!inCart && <>
         <CardSeal card={card} />
         {!mine && <HeartButton card={card} source={source} className="absolute right-2.5 top-2.5" />}
         <span className={clsx("transition-opacity md:group-hover:opacity-0", !mine && "md:[@media(hover:none)]:opacity-0")}>
@@ -216,11 +210,12 @@ export function ItemCard({ card, source = "search", eager, uniform }: { card: Ca
             <BuyButton card={card} className="flex-1 shadow-md" />
           </div>
         )}
+        </>}
       </div>
       {/* Frosted so the text stays readable over the footer's sakura (and anything else behind the page). */}
       <div className="card-info -mx-1 mt-1.5 rounded-xl px-1.5 pb-1 pt-0.5">
         <Link href={itemHref(card)} className="block">
-          <div className={clsx("px-0.5", hasSeal(card) && "pr-10")}>
+          <div className={clsx("px-0.5", !inCart && hasSeal(card) && "pr-10")}>
             <p className="tabular text-[15px] font-bold">
               {negotiable ? <span className="text-sm font-medium text-ink-2">{price}</span> : <span className={reference ? "text-shu" : undefined}>{price}</span>}
               {reference && <s className="ml-1.5 text-sm font-normal text-muted">{referenceShown}</s>}
@@ -236,7 +231,7 @@ export function ItemCard({ card, source = "search", eager, uniform }: { card: Ca
         </Link>
         {/* One's own item: edit it, and its numbers under the button. */}
         {mine && <OwnerActions card={card} className="mt-2 px-0.5" />}
-        {!mine && (
+        {!mine && !inCart && (
           <div className="flex items-center justify-between gap-2 px-0.5">
             {/* -my-1 py-1: a 24 px tap height (WCAG 2.5.8) for these two small links, without moving the row. */}
             {/* A brand signs its items with its name («MIRARWEAR»), not with its account's nickname. */}

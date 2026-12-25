@@ -1,0 +1,63 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+import type { Deal } from "@/lib/types";
+import { api } from "@/lib/api";
+import { DealPanel } from "@/components/deal-panel";
+import { PastOrders } from "./cart-rows";
+
+vi.mock("@/lib/api", () => ({ api: vi.fn(async () => ({})), ApiError: Error }));
+vi.mock("@/lib/money", () => ({ useMoney: () => ({ format: String }) }));
+vi.mock("@/components/session", () => ({ useSession: () => ({}) }));
+vi.mock("@/components/toast", () => ({ useToast: () => vi.fn() }));
+vi.mock("@/components/drag-row", () => ({ DragRow: ({ children }: { children: ReactNode }) => children }));
+vi.mock("swr", () => ({ default: () => ({}) }));
+beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL() { return "blob:photo"; }
+    static revokeObjectURL() {}
+  });
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+const order = {
+  id: "order", number: 42, role: "buyer", status: "COMPLETED", deliveryMethod: "IN_PERSON",
+  counterpart: { username: "shop" }, priceTotal: 100, listPriceTotal: 100,
+  items: ["S", "M"].map(size => ({ id: "shirt", title: "Рубашка", size, orderItemId: size, canReview: true, dealPrice: 50 })),
+} as unknown as Deal;
+
+test("the receipt icon opens order details without review fields", () => {
+  render(<DealPanel deal={order} onChange={vi.fn()} />);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Детали заказа" }));
+  const modal = within(screen.getByRole("dialog"));
+  expect(modal.getByText("Рубашка · S")).toBeTruthy();
+  expect(modal.queryByRole("radiogroup")).toBeNull();
+});
+
+test("a seller can respond to a pending order", () => {
+  render(<DealPanel deal={{ ...order, role: "seller", status: "PENDING_SELLER" }} onChange={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Детали заказа" }));
+  expect(screen.getByRole("button", { name: "Принять" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Отклонить" })).toBeTruthy();
+});
+
+test("cart reviews target the chosen order line, with removable previews", async () => {
+  const update = vi.fn();
+  render(<PastOrders orders={[order]} onChange={update} />);
+  fireEvent.click(screen.getAllByRole("button", { name: "Отзыв" })[1]);
+  const modal = within(screen.getByRole("dialog"));
+  expect(modal.getByText("Рубашка · M")).toBeTruthy();
+  fireEvent.click(modal.getByRole("radio", { name: "5 из 5" }));
+  fireEvent.click(modal.getByText("По размеру"));
+  fireEvent.change(modal.getByRole("textbox"), { target: { value: "Хорошо сидит" } });
+  fireEvent.change(modal.getByLabelText("Добавить фото"), { target: { files: [new File(["x"], "x.jpg", { type: "image/jpeg" })] } });
+  fireEvent.click(modal.getByRole("button", { name: "Удалить x.jpg" }));
+  fireEvent.click(modal.getByText("Отправить отзыв"));
+  await waitFor(() => expect(update).toHaveBeenCalledOnce());
+  const body = vi.mocked(api).mock.calls[0][1]?.body as FormData;
+  expect(body.get("orderItemId")).toBe("M");
+  expect(body.getAll("photos")).toHaveLength(0);
+});

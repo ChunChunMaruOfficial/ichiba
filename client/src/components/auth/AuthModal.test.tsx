@@ -6,8 +6,10 @@ import { mockAuth } from "./api/mock";
 import type { Session } from "./api/auth";
 import { maskEmail } from "./i18n";
 
-vi.mock("swr", () => ({ default: () => ({ data: {} }) }));
+const providers = vi.hoisted(() => ({ data: {} }));
+vi.mock("swr", () => ({ default: () => providers }));
 beforeEach(() => {
+  providers.data = {};
   vi.useFakeTimers();
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
@@ -101,4 +103,16 @@ test("reopening resets the step but keeps the lock", async () => {
   fireEvent.click(screen.getByText("Продолжить"));
   await tick(400);
   expect(screen.getByRole("textbox").hasAttribute("readonly")).toBe(true);
+});
+
+test("a saved account keeps both enabled sign-in providers visible", () => {
+  providers.data = { google: "demo", telegramBotId: "123" };
+  localStorage.setItem("ichiba:last-method", "google");
+  localStorage.setItem("ichiba:accounts", JSON.stringify([{
+    id: "demo", username: "test", key: "demo", expiresAt: "2099-01-01",
+  }]));
+  setup();
+  expect(screen.getByText("Продолжить в один клик")).toBeTruthy();
+  expect(screen.getByText(/Войти через Google/)).toBeTruthy();
+  expect(screen.getByText(/Войти через Telegram/)).toBeTruthy();
 });

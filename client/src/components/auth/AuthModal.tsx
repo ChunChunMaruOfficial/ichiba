@@ -134,11 +134,11 @@ function Flow({ open, onClose, onSuccess, onSignedIn, startAt, client = auth }: 
   </p>;
   const shared = { feedback, address, busy: s.busy, locked: !!lock, errorId: lock || s.error ? id : undefined };
 
-  if (pendingSignup) return <Modal open={open} onClose={onClose} title="Завершить регистрацию" mobileClose>
+  if (pendingSignup) return <Modal open={open} onClose={onClose} title="Завершить регистрацию">
     <RegistrationCheck signup={pendingSignup.signup} onSuccess={session=>finish(pendingSignup.method,session)} />
   </Modal>;
 
-  return <Modal open={open} onClose={onClose} title={title} mobileClose backLabel={t.back}
+  return <Modal open={open} onClose={onClose} title={title} backLabel={t.back}
     onBack={s.step === "start" || (startAt && s.step === "email") ? undefined : back}>
     <div aria-hidden className="pattern-asanoha pattern-fade-b pointer-events-none absolute inset-x-0 top-0 -z-10 h-32 rounded-t-[inherit]" />
     <div key={title} className="auth-step relative" aria-busy={s.busy}>

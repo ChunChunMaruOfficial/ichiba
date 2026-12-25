@@ -1,5 +1,10 @@
 "use client";
 
+import { api, ApiError } from "@/lib/api";
+import type { ListingResponse } from "@/lib/types";
+import { prepareItem } from "@/lib/item-navigation";
+import { useSession } from "./session";
+import { useToast } from "./toast";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect } from "react";
 import { navigationStarts, rememberScroll, rememberScrollOf, restoreScroll, startScrollMemory } from "@/lib/scroll-memory";
@@ -351,6 +356,8 @@ let poppedAt = -Infinity;
 export function PhotoFlight() {
   const pathname = usePathname();
   const router = useRouter();
+  const toast = useToast();
+  const viewer = useSession().me?.id;
 
   useEffect(() => {
     let edgeSwipeAt = 0;
@@ -358,31 +365,63 @@ export function PhotoFlight() {
       const x = e.touches[0]?.clientX ?? 100;
       if (x < 30 || x > innerWidth - 30) edgeSwipeAt = Date.now();
     };
-    const onClick = (e: MouseEvent) => {
-      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    let pending: AbortController | undefined;
+    const onClick = async (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
       if (!a || a.target === "_blank" || a.origin !== location.origin) return;
       // The click that ends dragging a row (drag-row.tsx) isn't a tap on the card: Embla cancels it after us.
       if (a.closest("[data-dragged]")) return;
-      // Leaving this page: its scroll is kept for coming back (scroll-memory).
+      pending?.abort();
+      const id = ITEM.exec(a.pathname)?.[1];
+      if (!id || location.pathname === a.pathname) {
+        rememberScroll();
+        navigationStarts();
+        return;
+      }
+
+      // Check before lifting the photo: the seller may have hidden a listing since the feed loaded.
+      e.preventDefault();
+      const removed = () => toast("Товар снят с продажи");
+      if (a.closest("[data-unavailable-item]")?.getAttribute("data-unavailable-item") === id) {
+        removed();
+        return;
+      }
+      const from = location.href;
+      const href = a.pathname + a.search + a.hash;
+      const controller = new AbortController();
+      pending = controller;
+      const stale = () => controller.signal.aborted || location.href !== from;
+      try {
+        const listing = await api<ListingResponse>("/listings/" + id, { signal: controller.signal });
+        if (stale()) return;
+        if ("unavailable" in listing) {
+          removed();
+          return;
+        }
+        prepareItem(listing, viewer);
+      } catch (error) {
+        if (stale()) return;
+        if (error instanceof ApiError && error.status === 404) removed();
+        else toast("Не удалось открыть товар. Попробуйте ещё раз", { tone: "error" });
+        return;
+      }
       rememberScroll();
       navigationStarts();
-      if (reduced()) return;
-      const id = ITEM.exec(a.pathname)?.[1];
-      if (!id || location.pathname === a.pathname) return;
-      const img = photoIn(a);
-      if (!img || !lift(id, "open", img)) return;
+      const img = !reduced() && a.isConnected ? photoIn(a) : null;
+      if (!img || !lift(id, "open", img)) {
+        router.push(href);
+        return;
+      }
       lastCard = { id, box: drawnBox(img), radius: radiusOf(img) };
-      // Fade страницы и навигация стартуют одновременно с отрывом фото: маршрут рендерится, пока фото летит —
-      // интерфейс никогда не ждёт друг друга (прежние 100 мс ожидания и были ощущением «дёргается»).
-      e.preventDefault();
       const f = flight!;
       f.pageFade = fadePage({ duration: FADE_OUT, easing: "ease-out" });
-      router.push(a.pathname + a.search);
+      router.push(href);
     };
     // Back (or forward) from an item page: the gallery photo flies to its card, if the next page has one.
     let replaying = false;
     const onPop = (e: PopStateEvent) => {
+      pending?.abort();
       if (replaying) return;
       poppedAt = performance.now();
       // Back while a tapped item has not opened yet (or is still flying in): that opening is off.
@@ -417,12 +456,13 @@ export function PhotoFlight() {
     document.addEventListener("touchstart", onTouch, { passive: true, capture: true });
     window.addEventListener("popstate", onPop);
     return () => {
+      pending?.abort();
       document.removeEventListener("click", onClick, true);
       document.removeEventListener("touchstart", onTouch, true);
       window.removeEventListener("popstate", onPop);
       stopScrollMemory();
     };
-  }, [router]);
+  }, [router, toast, viewer]);
 
   // Before paint, so the scroll restored for a page that came back lands with it (scroll-memory).
   useLayoutEffect(() => {

@@ -5,7 +5,7 @@ import { UmeBranch } from "./shop/ume-branch";
 import clsx from "clsx";
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import useSWRInfinite from "swr/infinite";
 import { api, ApiError } from "@/lib/api";
@@ -15,12 +15,31 @@ import { ReportModal } from "./report-modal";
 import { useSession } from "./session";
 import { useToast } from "./toast";
 import { StarInput, Stars } from "./trust";
-import { Button, Chip, EmptyState, Field, IconFlag, Skeleton, Textarea } from "./ui";
+import { Button, Chip, EmptyState, Field, IconCamera, IconX, Input, IconFlag, Skeleton, Textarea } from "./ui";
 
 interface TagDef {
   key: string;
   label: string;
   positive: boolean;
+}
+
+function ReviewPhoto({ file, remove }: { file: File; remove: () => void }) {
+  const preview = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const url = URL.createObjectURL(file);
+    if (preview.current) preview.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  return (
+    <div className="relative size-16">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img ref={preview} alt={file.name} className="size-full rounded-xl object-cover" />
+      <button type="button" aria-label={"Удалить " + file.name} onClick={remove}
+        className="absolute -right-1 -top-1 grid size-7 place-items-center rounded-full bg-ink text-surface">
+        <IconX className="size-4" />
+      </button>
+    </div>
+  );
 }
 
 /** A purchased variant can be reviewed from its own deal line. */
@@ -82,15 +101,18 @@ function ReviewForm({
 
   return (
     <form
-      className="flex flex-col gap-4 rounded-2xl bg-surface p-5"
+      className="flex min-w-0 flex-col gap-5"
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
       }}
     >
-      <div>
-        <h2 className="text-lg font-semibold">{initial ? "Изменить отзыв" : `Как вам ${item.title}?`}</h2>
-        <p className="text-sm text-ink-2">Отзыв появится на странице товара.</p>
+      <div className="flex items-center gap-3">
+        {item.cover && <Image unoptimized src={item.cover.urls.s} width={48} height={60} alt="" className="h-15 w-12 rounded-lg object-cover" />}
+        <div className="min-w-0">
+          <h3 className="truncate font-semibold">{item.title}{item.size && " · " + item.size}</h3>
+          <p className="text-sm text-muted">{initial ? "Изменить отзыв" : "Отзыв появится на странице вещи"}</p>
+        </div>
       </div>
       <StarInput value={rating} onChange={(v) => (setRating(v), setError(null))} />
       {rating > 0 && shown.length > 0 && (
@@ -106,32 +128,6 @@ function ReviewForm({
           ))}
         </div>
       )}
-      {!initial && (
-        <>
-          <fieldset>
-            <legend>Посадка</legend>
-            <div className="flex gap-2">
-              {Object.entries({ small: "Маломерит", true: "По размеру", large: "Большемерит" }).map(([key, label]) => (
-                <Chip key={key} active={fit === key} onClick={() => setFit(fit === key ? "" : key)}>
-                  {label}
-                </Chip>
-              ))}
-            </div>
-          </fieldset>
-          <div className="flex flex-wrap gap-3">
-            <label>
-              Рост, см <input type="number" min={40} max={260} value={height} onChange={(e) => setHeight(e.target.value)} className="w-20 border" />
-            </label>
-            <label>
-              Вес, кг <input type="number" min={10} max={400} value={weight} onChange={(e) => setWeight(e.target.value)} className="w-20 border" />
-            </label>
-          </div>
-          <label>
-            До 5 фото по 5 МБ{" "}
-            <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
-          </label>
-        </>
-      )}
       <Field label="Комментарий" hint={`${text.length}/1000`}>
         <Textarea
           value={text}
@@ -141,8 +137,51 @@ function ReviewForm({
           className="min-h-24"
         />
       </Field>
-      {error && <p className="text-sm text-danger">{error}</p>}
-      <Button type="submit" loading={busy} className="self-start">
+      {!initial && (
+        <>
+          <fieldset className="min-w-0">
+            <legend className="mb-2 text-sm font-medium">Как сидит вещь?</legend>
+            <div className="grid grid-cols-3 gap-1 rounded-2xl bg-ink/5 p-1">
+              {Object.entries({ small: "Маломерит", true: "По размеру", large: "Большемерит" }).map(([key, label]) => (
+                <button key={key} type="button" aria-pressed={fit === key}
+                  className={clsx("min-h-10 rounded-xl text-xs sm:text-sm", fit === key ? "bg-indigo text-surface" : "text-ink-2 hover:bg-ink/5")}
+                  onClick={() => { setFit(key); setError(null); }}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <details>
+            <summary className="cursor-pointer text-sm text-indigo">Рост и вес · необязательно</summary>
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <Field label="Рост, см"><Input type="number" inputMode="numeric" min={40} max={260} value={height} onChange={e => setHeight(e.target.value)} /></Field>
+              <Field label="Вес, кг"><Input type="number" inputMode="numeric" min={10} max={400} value={weight} onChange={e => setWeight(e.target.value)} /></Field>
+            </div>
+          </details>
+          <div>
+            <div className="flex flex-wrap gap-3">
+              {files.map((file, i) => <ReviewPhoto key={file.name + file.lastModified + i} file={file}
+                remove={() => { setFiles(files.filter((_, n) => n !== i)); setError(null); }} />)}
+              {files.length < 5 && <label className="relative grid size-16 cursor-pointer place-items-center rounded-xl border border-dashed border-line-strong text-indigo hover:bg-indigo/5 focus-within:ring-2">
+                <IconCamera />
+                <input type="file" aria-label="Добавить фото" className="absolute inset-0 size-full cursor-pointer opacity-0"
+                  accept="image/jpeg,image/png,image/webp" multiple onChange={e => {
+                    const chosen = Array.from(e.target.files ?? []);
+                    e.target.value = "";
+                    if (files.length + chosen.length > 5) return setError("Можно добавить до пяти фото");
+                    if (chosen.some(f => f.size > 5 * 1024 * 1024)) return setError("Каждое фото должно быть до 5 МБ");
+                    if (chosen.some(f => !["image/jpeg","image/png","image/webp"].includes(f.type))) return setError("Выберите JPEG, PNG или WebP");
+                    setError(null);
+                    setFiles([...files, ...chosen]);
+                  }} />
+              </label>}
+            </div>
+            <p className="mt-2 text-xs text-muted">До 5 фото по 5 МБ · необязательно</p>
+          </div>
+        </>
+      )}
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      <Button type="submit" loading={busy} block>
         {initial ? "Сохранить" : "Отправить отзыв"}
       </Button>
     </form>
@@ -423,7 +462,7 @@ export function DealReview({ deal, onChange }: { deal: Deal; onChange: () => voi
     </div>
   );
 }
-function ItemReview({ deal, item, onChange }: { deal: Deal; item: Deal["items"][number]; onChange: () => void }) {
+export function ItemReview({ deal, item, onChange }: { deal: Deal; item: Deal["items"][number]; onChange: () => void }) {
   const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [reply, setReply] = useState(item.review?.reply ?? "");

@@ -17,7 +17,7 @@ import { Nefuda } from "@/components/shop/nefuda";
 import { Receipt } from "@/components/shop/receipt";
 import { Masonry } from "@/components/masonry";
 import { Avatar } from "@/components/avatar";
-import { Badge, Button, ButtonLink, EmptyState, ErrorState, Field, IconX, Input, OptionCard, Skeleton, Textarea } from "@/components/ui";
+import { Badge, Button, ButtonLink, EmptyState, ErrorState, Field, IconCheck, IconX, Input, OptionCard, Skeleton, Textarea } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { DELIVERY_WAY, type DeliveryWay, deliveryWays, items as itemsLabel, PRICE_ON_REQUEST } from "@/lib/labels";
 import { useMoney } from "@/lib/money";
@@ -76,13 +76,11 @@ function Cart({ me }: { me: Me | null }) {
   const [busy, setBusy] = useState(false);
 
 
-  const toggle = (items: Card[], checked: boolean) => {
+  const toggle = (id: string, checked: boolean) => {
     setCheckout(false);
     const next = new Set(excluded);
-    for (const i of items) {
-      if (checked) next.delete(i.id);
-      else next.add(i.id);
-    }
+    if (checked) next.delete(id);
+    else next.add(id);
     setExcluded(next);
   };
 
@@ -148,7 +146,9 @@ function Cart({ me }: { me: Me | null }) {
   const grandLabel = !buyable.length ? "" : allNegotiable ? PRICE_ON_REQUEST : anyNegotiable ? `от ${money.format(grand)}` : money.format(grand);
   const anyDelivery = buyable.some(({ g }) => wayOf(g) === "DELIVERY");
   // Flat card list in the feed's order: seller groups only matter once the checkout splits the request.
-  const cards: Card[] = (data?.groups ?? []).flatMap((g) => g.items);
+  const sellers = new Map(groups.map(g => [g.seller.id, g.seller]));
+  const cards = groups.flatMap(g => g.items).sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
+  const control = "grid size-8 shrink-0 place-items-center rounded-full shadow-sm ring-1 ring-ink/10 transition-colors md:size-9";
 
   function wayOf(g: CartGroup) {
     const ways = deliveryWays(g.deliveryOptions);
@@ -275,12 +275,12 @@ function Cart({ me }: { me: Me | null }) {
     <div className="mx-auto max-w-[1440px] px-4 py-6 md:px-6 md:py-10">
       <TitleWithKanji kanji="買物籠">
         <h1 className="rise text-3xl font-bold tracking-tight md:text-4xl">
-          Корзина{data && data.count > 0 && <span className="ml-2 text-xl font-normal text-muted">· {itemsLabel(cards.reduce((n, i) => n + quantity(i), 0))}</span>}
+          Корзина{cards.length > 0 && <span className="ml-2 text-xl font-normal text-muted">· {itemsLabel(cards.reduce((n, i) => n + quantity(i), 0))}</span>}
         </h1>
       </TitleWithKanji>
       {sizing && <SizePicker item={sizing} busy={busy} close={() => setSizing(null)} save={saveSizes} />}
       {!checkout && <ActiveOrders orders={orders} count={active.data?.counts.active ?? orders.length} />}
-      {me && !orders.length && <Link href="/purchases" className="mt-3 inline-block text-sm text-indigo underline underline-offset-4">Мои покупки →</Link>}
+
       {sent.length > 0 && !orders.length && (
         <div className="mt-6 rounded-2xl bg-ok-soft p-4 text-sm text-ok">
           {sent.length === 1 ? "Запрос отправлен продавцу." : `Отправлено запросов: ${sent.length}.`} Мы сообщим, когда продавец ответит.{" "}
@@ -302,9 +302,7 @@ function Cart({ me }: { me: Me | null }) {
             <Skeleton key={i} className="h-56 rounded-3xl" />
           ))}
         </div>
-      ) : data.groups.length === 0 ? orders.length || history.length ? (
-        <ButtonLink href="/" variant="secondary" className="mt-6">Смотреть вещи</ButtonLink>
-      ) : (
+      ) : !cards.length ? (
         <div className="mt-8">
           <EmptyState art={<ManekiNeko className="mb-2 h-44" />} title="Корзина пуста" hint="Собирайте вещи одного продавца в один запрос — так проще договориться о передаче">
             <ButtonLink href="/">Смотреть вещи</ButtonLink>
@@ -312,47 +310,38 @@ function Cart({ me }: { me: Me | null }) {
         </div>
       ) : (
         <div className="mt-8 flex flex-col gap-8 lg:flex-row">
-          {/* Без items-start: aside тянется на высоту сетки карточек, и sticky-панели есть куда «ехать».
-              The cards, exactly as the feed lays them out — Pinterest masonry, photos keep their proportions;
-              ✕ on hover lifts the item out of the cart. Two columns on phones, three from tablet width up. */}
           <div className="min-w-0 flex-1">
             <div id="mobile-checkout" className="scroll-mt-24 lg:hidden">{checkoutForm("m", true)}</div>
-            {available.length > 0 && <div className="my-4 flex items-center justify-between gap-2 text-sm">
-              <label className="flex min-h-10 cursor-pointer items-center gap-2 font-medium">
-                <input type="checkbox" className="size-5 accent-shu" disabled={busy} checked={all} onChange={e => toggle(available, e.target.checked)} />
-                Выбрать всё
-              </label>
-              <span className="text-muted" aria-live="polite">Выбрано: {totalCount}</span>
-            </div>}
             {invalid && <p role="alert" className="mb-4 text-sm text-danger">{invalid.g.availableCount > 20 ? "Выберите до 20 вещей одного продавца" : "У выбранных вещей нет общего способа получения. Оформите их отдельно."}</p>}
-            {groups.map(group => {
-              const live = group.items.filter(i => i.status === "PUBLISHED");
-              const selected = buyable.find(x => x.g.seller.id === group.seller.id)?.g;
-              const seller = group.seller;
+            <Masonry items={cards} source="search" breakpoints={[[0, 2], [720, 3]]} overlayPos="row" overlay={card => {
+              const seller = sellers.get(card.seller.id);
+              const sizes = selectedSizes(card);
+              const live = card.status === "PUBLISHED";
               return (
-                <section key={seller.id} className="mb-7">
-                  <div className="mb-3 flex min-h-10 items-center gap-2 border-t border-line pt-3">
-                    {groups.length > 1 && !!live.length && <input type="checkbox" aria-label={`Все вещи @${seller.username}`} checked={live.every(i => !excluded.has(i.id))} disabled={busy} className="size-5 shrink-0 accent-shu" onChange={e => toggle(live, e.target.checked)} />}
-                    <Avatar username={seller.username} avatar={seller.avatar} className="size-7" />
-                    <Link href={`/u/${seller.username}`} className="truncate font-semibold hover:underline">{group.items[0].seller.brand || `@${seller.username}`}</Link>
-                    {!!selected?.discount && <span className="ml-auto shrink-0 text-sm text-ok">−{selected.discountPercent}% · {money.format(selected.discount)}</span>}
+                <div className="pointer-events-none flex flex-col items-start gap-1.5">
+                  <div className="flex w-full items-center gap-1.5">
+                    <Link href={`/u/${card.seller.username}`} aria-label={`Профиль @${card.seller.username}`}
+                      className="pointer-events-auto mr-auto rounded-full shadow-sm ring-2 ring-surface">
+                      <Avatar username={card.seller.username} avatar={seller?.avatar} className="size-7 md:size-8" />
+                    </Link>
+                    {live && <label className="pointer-events-auto relative cursor-pointer">
+                      <input type="checkbox" className="peer absolute inset-0 size-full cursor-pointer opacity-0"
+                        aria-label={`Выбрать «${card.title}»`} disabled={busy} checked={!excluded.has(card.id)}
+                        onChange={e => toggle(card.id, e.target.checked)} />
+                      <span className={clsx(control, "bg-surface text-transparent peer-checked:bg-indigo peer-checked:text-surface peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-indigo")}>
+                        <IconCheck className="size-5 stroke-[2.4]" />
+                      </span>
+                    </label>}
+                    <button type="button" disabled={busy} aria-label={`Убрать «${card.title}» из корзины`} onClick={() => void remove(card.id)}
+                      className={clsx(control, "pointer-events-auto bg-surface text-ink hover:text-shu")}><IconX className="size-5" /></button>
                   </div>
-                  <Masonry items={group.items} source="search" breakpoints={[[0, 2], [720, 3]]} overlayPos="tl" overlay={card => (
-                    <div className="flex flex-col items-start gap-1">
-                      <div className="flex gap-1">
-                        {card.status === "PUBLISHED" && <label className="grid size-10 cursor-pointer place-items-center rounded-xl bg-surface/95 shadow-sm focus-within:ring-2 focus-within:ring-ink">
-                          <input className="size-6 cursor-pointer accent-shu" type="checkbox" aria-label={`Выбрать «${card.title}»`} checked={!excluded.has(card.id)} disabled={busy} onChange={e => toggle([card], e.target.checked)} />
-                        </label>}
-                        <button type="button" disabled={busy} aria-label={`Убрать «${card.title}» из корзины`} onClick={() => void remove(card.id)} className="grid size-8 place-items-center rounded-full bg-surface/90 shadow-sm hover:bg-surface"><IconX className="size-4" /></button>
-                      </div>
-                      {!!card.stockSizes?.length && card.status === "PUBLISHED" && <button type="button" disabled={busy} onClick={() => setSizing(card)} aria-label={`Изменить размер: ${card.title}`} className="max-w-24 truncate rounded-full bg-surface/95 px-2.5 py-1.5 text-xs font-semibold shadow-sm">
-                        {selectedSizes(card).length > 2 ? `Размеры · ${selectedSizes(card).length}` : selectedSizes(card).join(", ") || "Размер"} ⌄
-                      </button>}
-                    </div>
-                  )} />
-                </section>
+                  {!!card.stockSizes?.length && live && <button type="button" disabled={busy} onClick={() => setSizing(card)}
+                    aria-label={`Изменить размер: ${card.title}`} className="pointer-events-auto max-w-24 truncate rounded-full bg-surface/95 px-2.5 py-1.5 text-xs font-semibold shadow-sm">
+                    {sizes.length > 2 ? `Размеры · ${sizes.length}` : sizes.join(", ") || "Размер"} ⌄
+                  </button>}
+                </div>
               );
-            })}
+            }} />
           </div>
 
           {/* The checkout column: one long receipt — the shop's header, every seller as a position line, the
@@ -397,7 +386,7 @@ function Cart({ me }: { me: Me | null }) {
 
       {/* Phones: the receipt rides at the bottom of the viewport while the page scrolls and parks itself
           (sticky) right above the footer instead of covering it. */}
-      {!checkout && <PastOrders orders={history} />}
+      {!checkout && <PastOrders orders={history} onChange={() => void past.mutate()} />}
       {!checkout && data && (!me || active.data) && !orders.length && (!cards.length || !active.data?.counts.completed) && <Suggestions exclude={new Set([...cards, ...history.flatMap(d => d.items)].map(i => i.id))} />}
       {buyable.length > 0 && !invalid && !checkout && (
         <div className="sticky bottom-[calc(76px+env(safe-area-inset-bottom))] z-40 mx-auto mt-6 -mb-2 max-w-sm lg:hidden">

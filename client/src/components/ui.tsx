@@ -3,7 +3,7 @@
 import { FieldCaption, FloatingInput, FloatingTextarea } from "./floating-field";
 import clsx from "clsx";
 import Link from "next/link";
-import { cloneElement, forwardRef, isValidElement, useEffect, useId, useRef } from "react";
+import { cloneElement, forwardRef, isValidElement, useEffect, useId, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { DEAL_STATUS, LISTING_BADGE } from "@/lib/labels";
 import { usePresence } from "@/lib/presence";
@@ -161,7 +161,16 @@ export function Seal({ kind, className, tilt, stuck }: { kind: SealKind; classNa
   );
 }
 
-/** «Бренд» on a profile, the brand application and the brands' band. */
+/** Inline verification badge for a brand name. */
+export function VerifiedBrand() {
+  return (
+    <svg role="img" aria-label="Подтверждённый бренд" viewBox="0 0 24 24" className="size-[0.86em] shrink-0 text-indigo">
+      <path fill="currentColor" d="M12 1a4 4 0 0 1 3.2 1.6 4 4 0 0 1 5.2 4 4 4 0 0 1 1 6.4 4 4 0 0 1-3.1 5.7 4 4 0 0 1-6.3 2.2 4 4 0 0 1-6.3-2.2A4 4 0 0 1 2.6 13a4 4 0 0 1 1-6.4 4 4 0 0 1 5.2-4A4 4 0 0 1 12 1Z" />
+      <path d="m7.7 11.9 2.9 3 5.9-6.3" stroke="var(--surface)" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function BrandSeal({ className }: { className?: string }) {
   return <Seal kind="brand" className={className} />;
 }
@@ -382,73 +391,83 @@ export const Textarea = forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttrib
  *        style={{ opacity: "calc(1 - var(--veil, 0) * 0.6)" }} />
  * `--veil` (0…1) rises as the sheet travels down; the scrim breathes with the finger.
  */
-export function useSheetDrag(onClose: () => void) {
+export function useSheetDrag(onClose: () => void, open = true) {
   const panel = useRef<HTMLDivElement>(null);
   // Один жест: где палец стартовал, какой translateY был у панели в момент захвата, след скорости.
-  const drag = useRef<{ y0: number; base: number; h: number; samples: Array<{ y: number; t: number }> } | null>(null);
-  const closed = useRef(false);
-
+  const drag = useRef<{ pointer: number; y0: number; base: number; h: number; samples: Array<{ y: number; t: number }> } | null>(null);
+  const closing = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const closeRef = useRef(onClose);
+  useLayoutEffect(() => { closeRef.current = onClose; });
   /** Скрим дышит прогрессом жеста: 0 — как открыто, 1 — как при закрытии. */
   const veil = (k: number) => {
     const ov = panel.current?.closest<HTMLElement>("[data-sheet-layer]") ?? panel.current?.parentElement;
     if (ov) ov.style.setProperty("--veil", Math.min(1, Math.max(0, k)).toFixed(3));
   };
 
+  // Some sheets stay mounted between openings, including during their exit animation.
+  useLayoutEffect(() => {
+    const el = panel.current;
+    closing.current = false;
+    drag.current = null;
+    if (open && el) {
+      el.style.removeProperty("transition");
+      el.style.removeProperty("transform");
+      el.style.removeProperty("animation");
+      veil(0);
+    }
+    return () => clearTimeout(timer.current);
+  }, [open]);
+
   /** Резинка при подтягивании вверх: чем дальше, тем сопротивление сильнее. */
   const rubber = (d: number) => d / (1 + d / 140);
 
   /** Закончить жест: улететь со своей скоростью или вернуться. */
-  const finish = (displaced: number) => {
+  const finish = (e: React.PointerEvent, cancelled = false) => {
     const el = panel.current;
     const d = drag.current;
-    if (!el || !d) return;
+    if (!el || !d || e.pointerId !== d.pointer) return;
     drag.current = null;
-    const h = d.h || el.offsetHeight || 1;
-    // Скорость — из последних ~110 мс следа (мгновенный флик, не среднее по всему жесту).
-    const s = d.samples;
-    const a = s[0];
-    const b = s[s.length - 1];
-    const v = a && b && b.t > a.t ? (b.y - a.y) / (b.t - a.t) : 0;
-    const done = () => {
-      if (closed.current) return;
-      closed.current = true;
-      onClose();
-    };
-    if (displaced > h * 0.28 || v > 0.6) {
-      // Остаток пути, делённый на скорость пальца: выезд продолжается ровно с той скоростью, с какой свайпнули.
-      const dur = Math.round(Math.min(420, Math.max(150, (h - displaced) / Math.max(v, 0.35))));
-      el.style.transition = `transform ${dur}ms cubic-bezier(0.3, 0.55, 0.35, 1)`;
-      el.style.transform = `translateY(${h + 32}px)`;
-      veil(1);
-      el.addEventListener("transitionend", done, { once: true });
-      // Страховка, если transitionend потерялся (вкладка в фоне, прерывание стилями).
-      setTimeout(done, dur + 80);
-    } else {
-      const dur = Math.round(Math.min(380, Math.max(180, 160 + displaced * 0.35)));
-      el.style.transition = `transform ${dur}ms cubic-bezier(0.22, 1.12, 0.32, 1)`;
-      el.style.transform = `translateY(${d.base}px)`;
-      veil(0);
-      // После возврата снять инлайн-стили: stylesheet-состояния (finish анимации входа) снова рулят.
-      setTimeout(() => {
-        if (panel.current === el && !drag.current) {
-          el.style.transition = "";
-          el.style.transform = "";
-          el.style.animation = "";
-        }
-      }, dur + 40);
-    }
+    const dy = cancelled ? 0 : Math.max(0, e.clientY - d.y0);
+    const now = performance.now();
+    const first = d.samples.find(sample => now - sample.t <= 110);
+    const v = first ? (e.clientY - first.y) / Math.max(16, now - first.t) : 0;
+    const dismiss = !cancelled && (dy > Math.min(140, d.h * 0.28) || (dy >= 24 && v > 0.6));
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const ms = reduced ? 0 : dismiss ? Math.round(Math.min(280, Math.max(120, (d.h - dy) / Math.max(v, 1)))) : 220;
+    closing.current = dismiss;
+    el.style.transition = "transform " + ms + "ms cubic-bezier(.22,.8,.32,1)";
+    el.style.transform = "translateY(" + (dismiss ? d.h + 32 : 0) + "px)";
+    veil(dismiss ? 1 : 0);
+    timer.current = setTimeout(() => {
+      if (panel.current !== el) return;
+      if (dismiss) {
+        closeRef.current();
+        // A busy form may reject dismissal. Restore it if it is still open.
+        timer.current = setTimeout(() => {
+          if (panel.current !== el || !closing.current) return;
+          closing.current = false;
+          el.style.transform = "translateY(0)";
+          veil(0);
+        }, 60);
+      } else {
+        el.style.transition = "";
+        el.style.transform = "";
+      }
+    }, ms);
   };
 
   const grab = {
     onPointerDown: (e: React.PointerEvent) => {
       const el = panel.current;
       if (!el || e.pointerType === "mouse" || window.matchMedia("(min-width: 768px)").matches) return;
-      if (closed.current || drag.current) return;
+      if (!open || closing.current || drag.current) return;
       if ((e.target as HTMLElement).closest("button, a, input, textarea, select")) return;
       // Захват посреди анимации входа: замораживаем текущее положение в инлайн-стилях, палец продолжает его.
       const m = getComputedStyle(el).transform;
       const base = m && m !== "none" ? new DOMMatrixReadOnly(m).f : 0;
-      drag.current = { y0: e.clientY, base, h: el.offsetHeight || 1, samples: [{ y: e.clientY, t: performance.now() }] };
+      clearTimeout(timer.current);
+      drag.current = { pointer: e.pointerId, y0: e.clientY, base, h: el.offsetHeight || 1, samples: [{ y: e.clientY, t: performance.now() }] };
       e.currentTarget.setPointerCapture(e.pointerId);
       el.style.animation = "none";
       el.style.transition = "none";
@@ -457,7 +476,7 @@ export function useSheetDrag(onClose: () => void) {
     onPointerMove: (e: React.PointerEvent) => {
       const el = panel.current;
       const d = drag.current;
-      if (!el || !d) return;
+      if (!el || !d || d.pointer !== e.pointerId) return;
       const raw = e.clientY - d.y0;
       const dy = raw > 0 ? raw : rubber(raw);
       const displaced = d.base + dy;
@@ -468,17 +487,9 @@ export function useSheetDrag(onClose: () => void) {
       d.samples.push({ y: e.clientY, t: now });
       while (d.samples.length > 2 && now - d.samples[0].t > 110) d.samples.shift();
     },
-    onPointerUp: (e: React.PointerEvent) => {
-      const d = drag.current;
-      if (!d) return;
-      const displaced = d.base + Math.max(0, e.clientY - d.y0);
-      finish(displaced);
-    },
-    onPointerCancel: () => {
-      const d = drag.current;
-      if (!d) return;
-      finish(d.base);
-    },
+    onPointerUp: (e: React.PointerEvent) => finish(e),
+    onPointerCancel: (e: React.PointerEvent) => finish(e, true),
+    onLostPointerCapture: (e: React.PointerEvent) => finish(e, true),
   };
   return { panel, grab };
 }
@@ -575,7 +586,6 @@ export function Modal({
   onClose,
   onBack,
   backLabel,
-  mobileClose = false,
   title,
   children,
   width = "max-w-md",
@@ -584,7 +594,6 @@ export function Modal({
   onClose: () => void;
   onBack?: () => void;
   backLabel?: string;
-  mobileClose?: boolean;
   title?: string;
   children: React.ReactNode;
   width?: string;
@@ -596,7 +605,7 @@ export function Modal({
   useEffect(() => {
     onCloseRef.current = onClose;
   });
-  const { panel, grab } = useSheetDrag(() => onCloseRef.current());
+  const { panel, grab } = useSheetDrag(onClose, open);
   const { mounted, closing } = usePresence(open);
   usePageScrollLock(mounted);
   useModalFocus(open, panel);
@@ -633,12 +642,12 @@ export function Modal({
             width,
           )}
         >
-          <div {...grab} className="-mx-6 touch-none px-6 pb-4 md:touch-auto">
+          <div {...grab} className="-mx-6 touch-none bg-surface px-6 pb-4 max-md:sticky max-md:-top-3 max-md:z-10 max-md:-mt-3 max-md:pt-3 md:touch-auto">
             <SheetHandle />
             <div className="relative flex items-center justify-between gap-3">
               {onBack && <button type="button" aria-label={backLabel} onClick={onBack} className="-m-2 grid size-12 shrink-0 place-items-center rounded-full text-2xl hover:bg-ink/5">←</button>}
               {title ? <h2 id={titleId} className="flex-1 text-[22px] font-bold leading-tight">{title}</h2> : <span />}
-              <button type="button" data-modal-close aria-label="Закрыть" onClick={onClose} className={clsx("-m-2 shrink-0 rounded-full text-ink-2 hover:bg-ink/5", mobileClose ? "grid size-12 place-items-center" : "hidden p-2 md:block")}>
+              <button type="button" data-modal-close aria-label="Закрыть" onClick={onClose} className="-m-2 hidden shrink-0 rounded-full p-2 text-ink-2 hover:bg-ink/5 md:block">
                 <IconX />
               </button>
             </div>

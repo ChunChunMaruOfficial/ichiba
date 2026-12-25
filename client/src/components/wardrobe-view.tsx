@@ -27,7 +27,7 @@ import { useWardrobeView, ViewSwitch, WardrobeList, type WardrobeView } from "./
 import { FollowButton } from "./sections";
 import { useSession } from "./session";
 import { useToast } from "./toast";
-import { BrandSeal, Button, ButtonLink, Chip, EmptyState, ErrorState, IconMore, IconPlus, IconSettings, IconShare, IconX, Modal, SheetHandle, Skeleton, Spinner, useSheetDrag } from "./ui";
+import { VerifiedBrand, Button, ButtonLink, Chip, EmptyState, ErrorState, IconMore, IconPlus, IconSettings, IconShare, IconX, Modal, SheetHandle, Skeleton, Spinner, useSheetDrag } from "./ui";
 import { SortSelect } from "./select";
 
 export interface WardrobeData {
@@ -336,8 +336,9 @@ export function WardrobeView({ username, initial }: { username: string; initial?
                     the city and the «о себе» line are plain text here: the owner edits them in the settings. */}
                 {/* A brand mirrored from its own shop or channel carries the 連 «синхрон» seal right after its name. */}
                 <div className="flex min-w-0 items-center gap-2 md:gap-4">
-                  <h1 title={name} className={clsx("min-w-0 font-bold leading-[1.05] [overflow-wrap:anywhere] md:text-6xl", name.length > 12 ? "text-xl" : name.length > 8 ? "text-2xl" : "text-3xl")}>
-                    <span className="block md:truncate">{name}</span>
+                  <h1 title={name} className={clsx("flex min-w-0 items-center gap-1.5 font-bold leading-[1.05] md:gap-3 [overflow-wrap:anywhere] md:text-6xl", name.length > 12 ? "text-xl" : name.length > 8 ? "text-2xl" : "text-3xl")}>
+                    <span className="min-w-0 md:truncate">{name}</span>
+                    {s.brand && <VerifiedBrand />}
                   </h1>
                   <SyncSeal sync={s.sync} />
                 </div>
@@ -347,7 +348,6 @@ export function WardrobeView({ username, initial }: { username: string; initial?
                   {!hideReg && <span>на ichiba с {sinceLabel(s.createdAt)}</span>}
                 </div>
               </div>
-              {s.brand && <BrandSeal className="shrink-0 scale-75 md:scale-100" />}
             </div>
             {/* The counts in a line, as on the item page. A zero is left out: «0 продано · 0 подписчиков» in big type
                 made a brand new on ichiba look abandoned. */}
@@ -506,7 +506,7 @@ export function WardrobeView({ username, initial }: { username: string; initial?
     in (plus the chosen one), each with its count. A choice lands at once; «Сбросить» is back to «Все».
     Разделы гардероба: телефонная шторка с тянущейся физикой (свайп вниз закрывает со скоростью пальца). */
 function SectionSheet({ open, onClose, value, onChange, counts }: { open: boolean; onClose: () => void; value: string; onChange: (key: string) => void; counts?: WardrobeData["counts"] }) {
-  const { panel, grab } = useSheetDrag(onClose);
+  const { panel, grab } = useSheetDrag(onClose, open);
   usePageScrollLock(open);
   useEffect(() => {
     if (!open) return;

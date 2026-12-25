@@ -731,6 +731,13 @@ function Thread({ id }: { id: string }) {
               )}
             </p>
           </div>
+          {deal.data && (
+            <DealPanel key={deal.data.id} deal={deal.data} onChange={(d) => {
+              if (d) void deal.mutate(d, { revalidate: true });
+              else void deal.mutate();
+              void mutate();
+            }} />
+          )}
           {/* No live deal: the buyer can start one from here. */}
           {t.role === "buyer" && t.listing.status === "PUBLISHED" && (!t.request || ["DECLINED", "CANCELLED"].includes(deal.data?.status ?? t.request.status)) && (
             <Link href={`/buy/${t.listing.id}`} className="shrink-0 btn-wa btn-wa-ink rounded-lg px-3 py-1.5 text-sm font-semibold">
@@ -738,16 +745,6 @@ function Thread({ id }: { id: string }) {
             </Link>
           )}
         </div>
-      )}
-
-      {deal.data && !selected && (
-        <DealPanel
-          deal={deal.data}
-          onChange={(d) => {
-            void deal.mutate(d, { revalidate: true });
-            void mutate();
-          }}
-        />
       )}
 
       <PinnedBar pins={pins} onJump={(mid) => void jumpTo(mid)} onUnpin={(p) => void unpin(p.messageId)} />

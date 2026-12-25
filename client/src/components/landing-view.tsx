@@ -4,18 +4,13 @@ import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { itemHref } from "@/lib/item-path";
 import { articlesForCatalog } from "@/lib/journal";
-import { landingHref, type LandingData } from "@/lib/landing";
+import { categoryLinks, landingHref, type LandingData } from "@/lib/landing";
 import { og } from "@/lib/og";
 import { jsonLd, serverFetch, SITE_URL } from "@/lib/server";
 import { Avatar } from "./avatar";
 import { ArticleCard } from "./journal/article-card";
 import { Masonry } from "./masonry";
 import { ButtonLink, EmptyState } from "./ui";
-
-/**
- * A brand or category page (lib/landing.ts): the H1, a paragraph of real numbers, the items new and second-hand apart,
- * and links to the pages next to it. Everything is in the server HTML: these pages exist to be found by search.
- */
 
 type Params = Promise<{ path: string[] }>;
 type Root = "c" | "brands";
@@ -76,6 +71,8 @@ export async function LandingPage({ root, params }: { root: Root; params: Params
   const articles = await articlesForCatalog(d.path);
 
   const url = `${SITE_URL}${landingHref(d.path)}`;
+  const category = d.kind !== "brand";
+  const links = category ? [{ title: "Категории", links: categoryLinks(d) }].filter(g => g.links.length) : d.links;
   const items = d.sections.flatMap((s) => s.items);
   const ld = [
     {
@@ -135,16 +132,14 @@ export async function LandingPage({ root, params }: { root: Root; params: Params
       ) : (
         <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">{d.name}</h1>
       )}
-      {/* Числовой абзац под заголовком — только для SEO без живого бренда: у брендовой страницы числа говорят
-          сами вещи и разделы, текст их лишь дублирует. В description мета-тегах всё остаётся. */}
-      {!account && <p className="max-w-[70ch] text-[15px] leading-relaxed text-ink-2 mt-3">{d.intro.join(" ")}</p>}
+      {!category && !account && <p className="max-w-[70ch] text-[15px] leading-relaxed text-ink-2 mt-3">{d.intro.join(" ")}</p>}
 
-      {d.links.length > 0 && (
+      {links.length > 0 && (
         <div className="mt-5 flex flex-col gap-3">
-          {d.links.map((g) => (
+          {links.map((g) => (
             <div key={g.title}>
-              <h2 className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted">{g.title}</h2>
-              <ul className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
+              {!category && <h2 className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted">{g.title}</h2>}
+              <ul aria-label={g.title} className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
                 {g.links.map((l) => (
                   <li key={l.path}>
                     <Link href={landingHref(l.path)} className="chip inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap px-4 text-sm font-medium">
@@ -164,7 +159,18 @@ export async function LandingPage({ root, params }: { root: Root; params: Params
         </EmptyState>
       )}
 
-      {d.sections.map((s) => (
+      {category ? (
+        <div className="mt-5">
+          {items.length > 0 && <Masonry items={items} />}
+          <div className="mt-6 flex flex-wrap justify-center gap-3 empty:hidden">
+            {d.sections.filter(s => s.total > s.items.length).map(s => (
+              <ButtonLink key={s.market} href={searchHref(d, s.market, true)} variant="secondary" size="sm">
+                {s.market === "resale" ? "Ещё на вторичке" : "Ещё от магазинов"}
+              </ButtonLink>
+            ))}
+          </div>
+        </div>
+      ) : d.sections.map((s) => (
         <section key={s.market} className="mt-8" aria-labelledby={`section-${s.market}`}>
           <div className="mb-4 flex items-baseline justify-between gap-4">
             <h2 id={`section-${s.market}`} className="text-xl font-semibold tracking-tight">

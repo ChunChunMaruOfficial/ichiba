@@ -47,6 +47,17 @@ export interface LandingData {
   sections: Array<{ market: "brands" | "resale"; total: number; items: Card[] }>;
 }
 
+/** Keep categories in the same catalogue, without brand or gender cross-links. */
+export function categoryLinks(d: Pick<LandingData, "path" | "gender" | "links">) {
+  const prefix = d.path.startsWith("brands/")
+    ? d.path.split("/").slice(0, 2).join("/") + "/"
+    : d.gender ? "c/" + (d.gender === "FEMALE" ? "women/" : "men/") : "c/";
+  return d.links.flatMap(group => group.links).filter(({ path }) => {
+    if (!path.startsWith(prefix)) return false;
+    return prefix !== "c/" || !(path.startsWith("c/women/") || path.startsWith("c/men/"));
+  });
+}
+
 export const landingHref = (path: string) => `/${path}`;
 
 /** The indexed pages an item belongs to: its category, subcategory and brand, when they have a page. */

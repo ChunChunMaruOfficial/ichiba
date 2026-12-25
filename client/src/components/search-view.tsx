@@ -283,7 +283,7 @@ function FilterDrawerPanel({ open, onClose, initial, onApply, q, meta, scope, cl
   const [count, setCount] = useState<number | null>(null);
   const closeRef = useRef(onClose);
   useEffect(() => { closeRef.current = onClose; });
-  const { panel: sheetPanel, grab: sheetGrab } = useSheetDrag(() => closeRef.current());
+  const { panel: sheetPanel, grab: sheetGrab } = useSheetDrag(onClose, open);
   usePageScrollLock(true);
   useModalFocus(open, sheetPanel);
   // Live "Показать N вещей" with 300 ms debounce (frame 07).

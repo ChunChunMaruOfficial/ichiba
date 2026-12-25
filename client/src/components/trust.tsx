@@ -6,7 +6,7 @@ import { useId, useState } from "react";
 import useSWR from "swr";
 import { api, ApiError } from "@/lib/api";
 import { plural, timeAgo } from "@/lib/labels";
-import type { BundleTier, FitHint, ListingStats } from "@/lib/types";
+import type { BundleTier, ListingStats } from "@/lib/types";
 import { useToast } from "./toast";
 import { IconHanger, IconHandshake, IconReceipt, IconUsers } from "./ui";
 import { Button } from "./ui";
@@ -87,7 +87,7 @@ export function SellerStats({
   onFollowers?: () => void;
   className?: string;
 }) {
-  const chip = "inline-flex items-center gap-1.5 rounded-full bg-ink/10 px-3 py-1.5 text-[13px] text-ink-2 max-md:bg-white/10 max-md:text-[#f4efe6]/85";
+  const chip = "inline-flex items-center gap-1.5 rounded-full bg-ink/10 px-3 py-1.5 text-[13px] text-ink-2";
   return (
     <div className={clsx("flex flex-wrap items-center gap-2", className)}>
       <span className={chip}>
@@ -147,7 +147,7 @@ export function StarInput({ value, onChange }: { value: number; onChange: (v: nu
   const labels = ["", "Плохо", "Так себе", "Нормально", "Хорошо", "Отлично"];
   const shown = hover || value;
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <div role="radiogroup" aria-label="Оценка" className="flex" onMouseLeave={() => setHover(0)}>
         {[1, 2, 3, 4, 5].map((v) => (
           <button

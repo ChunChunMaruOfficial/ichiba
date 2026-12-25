@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Modal } from "./ui";
 
 const alpha = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "3XL"];
@@ -21,6 +21,7 @@ export function SizeLabel({ system, value }: SizeProps) {
 
 export function SizeChart({ system, popup = false }: Pick<SizeProps, "system"> & { popup?: boolean }) {
   const [open, setOpen] = useState(false);
+  const tap = useRef<{ x: number; y: number } | null>(null);
   if (system !== "ALPHA" && system !== "RU") return null;
   const chart = (
     <div className="my-2 rounded-xl border border-line p-3 text-sm font-normal">
@@ -36,10 +37,21 @@ export function SizeChart({ system, popup = false }: Pick<SizeProps, "system"> &
   if (popup) return (
     <>
       <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}
+        // A tap immediately after closing a scrolled sheet may have no synthesized click.
+        onPointerDown={e => {
+          if (e.pointerType === "touch") e.preventDefault();
+          tap.current = e.isPrimary && e.pointerType === "touch" ? { x: e.clientX, y: e.clientY } : null;
+        }}
+        onPointerCancel={() => { tap.current = null; }}
+        onPointerUp={e => {
+          const start = tap.current;
+          tap.current = null;
+          if (start && e.isPrimary && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 8) setOpen(true);
+        }}
         className="mb-2 block text-sm font-normal text-ink-2 underline underline-offset-4 hover:text-ink">
         Таблица размеров
       </button>
-      <Modal open={open} onClose={() => setOpen(false)} title="Таблица размеров" mobileClose>
+      <Modal open={open} onClose={() => setOpen(false)} title="Таблица размеров">
         {chart}
       </Modal>
     </>

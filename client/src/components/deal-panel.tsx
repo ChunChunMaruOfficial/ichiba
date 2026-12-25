@@ -8,16 +8,11 @@ import { DealReview } from "@/components/reviews";
 import { useToast } from "@/components/toast";
 import { paymentLabel } from "./shipping";
 import { DeliveryLabel } from "@/components/delivery-label";
-import { Button, ButtonLink, DealBadge, Field, IconCheck, IconChevronDown, Modal, Textarea } from "@/components/ui";
+import { Button, ButtonLink, DealBadge, Field, IconCheck, IconReceipt, Modal, Textarea } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { formatDateTime, tailorLines } from "@/lib/labels";
 import { useMoney } from "@/lib/money";
 import type { Deal, RequestStatus } from "@/lib/types";
-
-/*
- * The deal lives in its conversation: a panel under the chat header shows where the deal is, what to do next and
- * the buttons for it; "Подробнее" opens the items, the status timeline, the review and "Проблема со сделкой?".
- */
 
 /** Tracker steps: delivery branch vs in-person/pickup branch (frame 14 BUYER ORDER PAGE). */
 function steps(deal: Deal): Array<{ status: RequestStatus[]; label: string }> {
@@ -118,9 +113,8 @@ function whatNext(deal: Deal): string | null {
 
 export function DealPanel({ deal, onChange }: { deal: Deal; onChange: (d?: Deal) => void }) {
   const money = useMoney();
-  // Links to a deal's review (notifications, emails) land here with #review. The panel renders only after the
-  // deal has loaded in the browser, so reading the hash here is safe.
-  const [open, setOpen] = useState(() => typeof window !== "undefined" && window.location.hash === "#review");
+  const [open, setOpen] = useState(false);
+  const [reviewLink, setReviewLink] = useState(() => typeof window !== "undefined" && window.location.hash === "#review");
   const [dispute, setDispute] = useState(false);
   const next = deal.status === "COMPLETED" ? null : whatNext(deal);
   const item = deal.items[0];
@@ -128,36 +122,29 @@ export function DealPanel({ deal, onChange }: { deal: Deal; onChange: (d?: Deal)
 
 
   return (
-    <section aria-label="Сделка" className="border-b border-line bg-surface/70">
-      <div className="flex items-center gap-3 px-4 py-2.5">
-        <DealBadge status={deal.status} role={deal.role} />
-        <p className="min-w-0 flex-1 truncate text-sm text-ink-2" title={next ?? undefined}>
-          <span className="tabular font-semibold text-ink">{money.format(deal.priceTotal)}</span>
-          {next && !open && <span className="max-sm:hidden"> · {next}</span>}
-        </p>
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          aria-expanded={open}
-          className="flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-sm font-medium text-ink-2 hover:bg-ink/5 hover:text-ink"
-        >
-          {open ? "Свернуть" : "Подробнее"}
-          <IconChevronDown className={clsx("size-4 transition-transform", open && "rotate-180")} />
-        </button>
-      </div>
-      {!open && deal.status !== "COMPLETED" && (
-        <div className="flex flex-col gap-2 px-4 pb-3 empty:hidden">
-          {next && <p className="text-sm text-ink-2 sm:hidden">{next}</p>}
-          <DealActions deal={deal} onChange={onChange} compact />
-        </div>
-      )}
-      {open && (
-        <div className="fade-in flex max-h-[min(60vh,560px)] flex-col gap-5 overflow-y-auto overscroll-contain px-4 pb-4">
-          {next && <p className="text-[15px]">{next}</p>}
-          <DealActions deal={deal} onChange={onChange} />
-
+    <>
+      <button type="button" aria-label="Детали заказа" title="Детали заказа" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
+        className="relative grid size-11 shrink-0 place-items-center rounded-full text-indigo hover:bg-indigo/10">
+        <IconReceipt className="size-6" aria-hidden />
+        {next && <span className="absolute right-2 top-2 size-2 rounded-full bg-shu ring-2 ring-paper" aria-hidden />}
+      </button>
+      <Modal open={open} onClose={() => setOpen(false)} title={`${deal.role === "seller" ? "Продажа" : "Покупка"} №${deal.number}`} width="max-w-lg">
+        <div className="flex flex-col gap-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <DealBadge status={deal.status} role={deal.role} />
+            <Link href={`/u/${deal.counterpart.username}`} className="truncate text-sm text-indigo hover:underline">
+              {deal.role === "seller" ? "Покупатель" : "Продавец"} · @{deal.counterpart.username}
+            </Link>
+          </div>
+          {next && <div className="grid gap-3 rounded-2xl bg-paper p-4">
+            <p className="text-sm [overflow-wrap:anywhere]">{next}</p>
+            <DealActions deal={deal} onChange={(d) => {
+              if (d?.status === "COMPLETED") setOpen(false);
+              onChange(d);
+            }} />
+          </div>}
           <div className="flex flex-col gap-1 text-sm">
-            {deal.items.length > 1 ? (
+            {deal.items.length > 0 ? (
               <ul className="flex flex-col divide-y divide-line border-y border-line">
                 {deal.items.map((it) => (
                   <li key={it.orderItemId} className="flex items-center gap-3 py-2">
@@ -174,7 +161,7 @@ export function DealPanel({ deal, onChange }: { deal: Deal; onChange: (d?: Deal)
               </ul>
             ) : null}
             <p>
-              <span className="tabular font-semibold">{money.format(deal.priceTotal)}</span>
+              <span className="tabular font-semibold">Итого · {money.format(deal.priceTotal)}</span>
               {negotiated && <s className="ml-2 text-muted">{money.format(deal.subtotal ?? deal.listPriceTotal)}</s>}
               {deal.discountPercent > 0 && <span className="ml-2 text-ok">скидка за комплект −{deal.discountPercent}%</span>}
               <span className="text-muted"> · оплата при получении</span>
@@ -204,17 +191,10 @@ export function DealPanel({ deal, onChange }: { deal: Deal; onChange: (d?: Deal)
             </div>
           ))}
 
-          <div>
-            <h3 className="mb-4 text-sm font-semibold">Как идёт сделка</h3>
-            <Tracker deal={deal} />
-          </div>
-
-          {(deal.canReview || deal.review) && (
-            <div id="review">
-              <DealReview deal={deal} onChange={() => onChange()} />
-            </div>
-          )}
-
+          <details className="border-t border-line pt-3">
+            <summary className="cursor-pointer text-sm font-semibold">История заказа</summary>
+            <div className="mt-4"><Tracker deal={deal} /></div>
+          </details>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             {deal.status === "COMPLETED" && deal.role === "buyer" && (
               <ButtonLink href={`/u/${deal.counterpart.username}`} variant="secondary" size="sm">
@@ -233,9 +213,17 @@ export function DealPanel({ deal, onChange }: { deal: Deal; onChange: (d?: Deal)
             )}
           </div>
         </div>
+      </Modal>
+      {reviewLink && deal.items.some(i => i.canReview || i.review) && (
+        <Modal open title="Отзывы о товарах" onClose={() => {
+          setReviewLink(false);
+          window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+        }}>
+          <DealReview deal={deal} onChange={() => onChange()} />
+        </Modal>
       )}
       <DisputeDialog open={dispute} deal={deal} onClose={() => setDispute(false)} onDone={onChange} />
-    </section>
+    </>
   );
 }
 

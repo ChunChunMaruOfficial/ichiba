@@ -79,7 +79,7 @@ export function Masonry({
   /** Extra control pinned to a card's top-right corner (the owner's menu in a wardrobe). */
   overlay?: (card: Card) => React.ReactNode;
   /** Which top corner the overlay pins to: "tl" keeps the right one free for a card's own seals. */
-  overlayPos?: "tr" | "tl";
+  overlayPos?: "tr" | "tl" | "row";
   /** The first cards of each column load first and at high priority. Off for a list that starts below the fold. */
   eager?: boolean;
   /** One row for pagination or a fixed count for the initial grid. */
@@ -128,7 +128,7 @@ export function Masonry({
     overlay ? (
       <div className="relative">
         <ItemCard card={item} source={source} eager={eager} />
-        <div className={clsx("absolute top-2.5", overlayPos === "tl" ? "left-2.5" : "right-2.5")}>{overlay(item)}</div>
+        <div className={clsx("absolute", overlayPos === "row" ? "pointer-events-none inset-x-2 top-2" : overlayPos === "tl" ? "left-2.5 top-2.5" : "right-2.5 top-2.5")}>{overlay(item)}</div>
       </div>
     ) : (
       <ItemCard card={item} source={source} eager={eager} />

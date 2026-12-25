@@ -62,7 +62,7 @@ export default function SellersPage() {
         <p className="mt-4 text-[17px] leading-relaxed text-ink-2">
           Открывайте свой магазин или продавайте вещи из гардероба в разделе “Вторичка”.
         </p>
-        <div className="mt-7 flex flex-wrap gap-3">
+        <div className="mt-7 flex gap-2 sm:gap-3 max-sm:[&>a]:min-w-0 max-sm:[&>a]:whitespace-normal max-sm:[&>a]:px-3 max-sm:[&>a]:text-center max-sm:[&>a]:text-sm max-sm:[&>a]:leading-tight max-sm:[&>a:first-child]:flex-[1.5] max-sm:[&>a:last-child]:flex-1">
           <ButtonLink href="/sellers/apply" size="lg">
             Открыть лавку бренда
           </ButtonLink>

@@ -27,7 +27,6 @@ export function StartStep({ client, email, login, busy }: {
   const primary = last === "google" || last === "telegram" ? last : PRIMARY_METHOD;
   const methods: Method[] = [primary, primary === "google" ? "telegram" : "google"];
   const available = methods.filter(m => m === "google" ? data?.google : data?.telegramBotId);
-  if (saved) available.splice(1);
   if (last === "email") available.unshift("email");
   else available.push("email");
   return <div className="grid gap-3">

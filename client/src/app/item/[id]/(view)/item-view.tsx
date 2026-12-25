@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import useSWR from "swr";
+import { fetchItem } from "@/lib/item-navigation";
 import { BuyButton, CartButton } from "@/components/buy-buttons";
 import { Gallery } from "@/components/gallery";
 import { LikersOfferButton } from "@/components/likers-offer";
@@ -21,7 +22,7 @@ import { useToast } from "@/components/toast";
 import { AuctionPanel } from "@/components/auction";
 import { AddToCollection } from "@/components/collections";
 import { AddToLook, LooksWithItem } from "@/components/looks";
-import { BrandSeal } from "@/components/ui";
+import { VerifiedBrand } from "@/components/ui";
 import { Avatar } from "@/components/avatar";
 import { OfferSheet, OfferStatusPanel } from "@/components/offer";
 import { ReportModal } from "@/components/report-modal";
@@ -69,9 +70,9 @@ const TILE_SPAN_WIDE: Record<number, string> = { 1: "md:col-span-1", 2: "md:col-
 
 export function ItemView({ id, initial, landings }: { id: string; initial?: ListingResponse | null; landings?: ItemLandings }) {
   // Цены в валюте посетителя: и главная бирка, и зачёркнутая старая, и «от цены в магазине» (lib/money.ts).
-  // The server copy is anonymous: it paints instantly, while this request (always sent, no fallbackData that
-  // SWR might treat as fresh) brings the viewer's own copy — owner tools, ♡, fit hint.
-  const live = useSWR<ListingResponse>(`/listings/${encodeURIComponent(id)}`);
+  // The anonymous server copy paints first. Use the viewer’s copy from the tap or fetch it on direct entry.
+  const viewer = useSession().me?.id;
+  const live = useSWR<ListingResponse>(`/listings/${encodeURIComponent(id)}`, () => fetchItem(id, viewer));
   const { error, mutate } = live;
   const data = live.data ?? initial ?? undefined;
 
@@ -690,14 +691,16 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
 
       {/* The seller as a little profile card: photo, counts and their wardrobe in one piece, like opening their profile. */}
       <section ref={sellerStart} className="mt-16 overflow-hidden rounded-[28px] bg-surface shadow-[var(--shadow-paper)] ring-1 ring-line md:mt-24">
-        <div className="flex items-center gap-4 p-5 md:gap-6 md:p-7">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 p-5 md:grid-cols-[auto_minmax(0,1fr)_auto] md:gap-x-6 md:p-7">
           <Link href={`/u/${seller.username}`} aria-label={seller.brand ? `Профиль бренда ${seller.brand}` : `Профиль @${seller.username}`} className="shrink-0 transition hover:brightness-95">
-            <Avatar username={seller.username} avatar={seller.avatar} className={seller.brand ? "size-16 sm:size-24 md:size-36" : "size-24 md:size-36"} />
+            <Avatar username={seller.username} avatar={seller.avatar} className="size-20 sm:size-24 md:size-36" />
           </Link>
-          <div className="min-w-0 flex-1">
+          <div className="contents md:block">
+            <div className="min-w-0">
             {/* A brand by its name, the nickname small beside the city; zero counts are left out (see the wardrobe cover). */}
             <Link href={`/u/${seller.username}`} className="flex items-center gap-2 text-xl font-bold hover:underline md:text-2xl">
               <span className="truncate">{seller.brand || seller.username}</span>
+              {seller.brand && <VerifiedBrand />}
             </Link>
             <p className="text-sm text-muted [overflow-wrap:anywhere]">
               {[
@@ -708,6 +711,7 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
                 .filter(Boolean)
                 .join(" · ")}
             </p>
+            </div>
             <SellerStats
               active={hideStats.hideListingsCount ? 0 : seller.activeCount}
               sold={hideStats.hideSoldCount ? 0 : seller.soldCount}
@@ -715,10 +719,9 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
               completedDeals={seller.completedDeals}
               rating={seller.rating}
               username={seller.username}
-              className="mt-3"
+              className="col-span-2 md:mt-3"
             />
           </div>
-          {seller.brand && <BrandSeal className="shrink-0 scale-75 md:scale-90" />}
           {!l.isOwner && (
             <div className="hidden shrink-0 md:block">
               <FollowButton seller={seller} onChange={(v) => setSeller((s) => ({ ...s, isFollowing: v, followers: s.followers + (v ? 1 : -1) }))} />

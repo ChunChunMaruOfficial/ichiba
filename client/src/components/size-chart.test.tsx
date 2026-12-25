@@ -24,3 +24,26 @@ test("the listing editor keeps its inline chart for supported sizes only", () =>
   rerender(<SizeChart system={null} popup />);
   expect(container.childElementCount).toBe(0);
 });
+
+test("mobile chart ignores a cancelled swipe and can be swiped closed twice", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  vi.stubGlobal("PointerEvent", MouseEvent);
+  vi.stubGlobal("DOMMatrixReadOnly", class { f = 0; });
+  render(<SizeChart system="ALPHA" popup />);
+  const button = screen.getByRole("button", { name: "Таблица размеров" });
+  for (let n = 0; n < 2; n++) {
+    fireEvent.click(button);
+    const dialog = await screen.findByRole("dialog");
+    Object.defineProperty(dialog, "offsetHeight", { value: 500 });
+    const handle = dialog.querySelector("h2")!.parentElement!.parentElement!;
+    handle.setPointerCapture = vi.fn();
+    fireEvent.pointerDown(handle, { clientY: 10 });
+    fireEvent.pointerMove(handle, { clientY: 220 });
+    fireEvent.pointerCancel(handle, { clientY: 220 });
+    expect(dialog.style.transform).toBe("translateY(0px)");
+    fireEvent.pointerDown(handle, { clientY: 10 });
+    fireEvent.pointerMove(handle, { clientY: 220 });
+    fireEvent.pointerUp(handle, { clientY: 220 });
+    await waitFor(() => expect(dialog.isConnected).toBe(false), { timeout: 1800 });
+  }
+});

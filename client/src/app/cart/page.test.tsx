@@ -40,7 +40,9 @@ test("cart checkboxes change the receipt and allow reselecting items", () => {
   expect(screen.getByText("25 BYN")).toBeTruthy();
   fireEvent.click(screen.getByRole("checkbox", { name: "Выбрать «Шарф»" }));
   expect(screen.getByText("Выберите вещи для оформления")).toBeTruthy();
-  fireEvent.click(screen.getByRole("checkbox", { name: "Выбрать всё" }));
+  expect(screen.queryByText("Выбрать всё")).toBeNull();
+  fireEvent.click(jacket);
+  fireEvent.click(screen.getByRole("checkbox", { name: "Выбрать «Шарф»" }));
   expect(jacket.checked).toBe(true);
   expect(screen.getByText("80 BYN")).toBeTruthy();
 });
