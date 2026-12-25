@@ -176,29 +176,35 @@ export function Footer() {
           ))}
         </div>
         <div className="mt-10 flex flex-wrap items-end justify-between gap-x-6 gap-y-4 border-t border-line pt-5 text-sm text-muted">
-          {/* What a marketplace must show on its main page (Правила дистанционной торговли, пост. СМ № 31, п. 14.1):
-              who runs it, how to reach it and when, where buyers complain. */}
-          <div className="flex max-w-4xl flex-col gap-1.5 leading-relaxed">
-            <p>
-              © {new Date().getFullYear()} ichiba · <FooterLink href={`mailto:${LEGAL.email}`}>{LEGAL.email}</FooterLink> · <FooterLink href={LEGAL.phone.href}>{LEGAL.phone.shown}</FooterLink>, {LEGAL.hours.shown}
-            </p>
-            <p className="text-[13px]">
-              {LEGAL.operatorFull} · УНП {LEGAL.unp} · регистрация {LEGAL.registered.shown} · {LEGAL.address}
-            </p>
-            <p className="text-[13px]">
-              Жалобы: <FooterLink href={LEGAL.complaintsPhone.href}>{LEGAL.complaintsPhone.shown}</FooterLink> или <FooterLink href="/complaint">онлайн</FooterLink>. По вопросам торговли — {LEGAL.authority.name}:{" "}
-              {LEGAL.authority.phones.map((p, i) => (
-                <span key={p.href}>
-                  {i > 0 && ", "}
-                  <FooterLink href={p.href}>{p.shown}</FooterLink>
-                </span>
-              ))}
-              .
-            </p>
-            {/* Google's OAuth review reads this paragraph in the raw HTML: the sign-in is authorization only. */}
-            <p className="text-[13px]">
-              Google передаёт имя, почту и фото только для регистрации и входа. <FooterLink href="/privacy">Хранение и удаление данных</FooterLink>.
-            </p>
+          <div className="flex max-w-4xl flex-wrap items-baseline gap-x-4 gap-y-2">
+            <span>© {new Date().getFullYear()} ichiba</span>
+            {pathname === "/" && (
+              <details className="group basis-auto">
+                <summary className="cursor-pointer text-ink-2 hover:text-ink">Реквизиты, контакты и жалобы</summary>
+                <div className="mt-3 flex flex-col gap-1.5 text-[13px] leading-relaxed">
+                  <p>
+                    <FooterLink href={`mailto:${LEGAL.email}`}>{LEGAL.email}</FooterLink> · <FooterLink href={LEGAL.phone.href}>{LEGAL.phone.shown}</FooterLink>, {LEGAL.hours.shown}
+                  </p>
+                  <p className="text-[13px]">
+                    {LEGAL.operatorFull} · УНП {LEGAL.unp} · регистрация {LEGAL.registered.shown} · {LEGAL.address}
+                  </p>
+                  <p className="text-[13px]">
+                    Жалобы: <FooterLink href={LEGAL.complaintsPhone.href}>{LEGAL.complaintsPhone.shown}</FooterLink> или <FooterLink href="/complaint">онлайн</FooterLink>. По вопросам торговли — {LEGAL.authority.name}:{" "}
+                    {LEGAL.authority.phones.map((p, i) => (
+                      <span key={p.href}>
+                        {i > 0 && ", "}
+                        <FooterLink href={p.href}>{p.shown}</FooterLink>
+                      </span>
+                    ))}
+                    .
+                  </p>
+                  {/* Google's OAuth review reads this paragraph in the raw HTML: the sign-in is authorization only. */}
+                  <p className="text-[13px]">
+                    Google передаёт имя, почту и фото только для регистрации и входа. <FooterLink href="/privacy">Хранение и удаление данных</FooterLink>.
+                  </p>
+                </div>
+              </details>
+            )}
           </div>
           <span className="flex items-center gap-2 text-shu">
             <Kamon className="size-6" title="Герб ichiba: 市 в круге" />

@@ -88,6 +88,7 @@ const phoneDigits = (s: string) => s.replace(/\D/g, "");
  */
 export function BrandApplicationPage({ me, initialKind }: { me: Me; initialKind: Kind }) {
   const { data, mutate } = useSWR<Mine>("/brand-application");
+  const [retry, setRetry] = useState<{ id: string; files: File[] } | null>(null);
   const [again, setAgain] = useState(false);
 
   if (!data) {
@@ -134,12 +135,13 @@ export function BrandApplicationPage({ me, initialKind }: { me: Me; initialKind:
           </p>
           <p className="mt-2 text-[15px] leading-relaxed text-ink-2">
             Отправлена {date(a.createdAt)}. Обычно отвечаем за пару дней — ответ придёт на {a.email ?? "почту"} и в уведомления на сайте.
-            Пока анкета на рассмотрении, её нельзя менять.
+            Пока идёт проверка, можно добавить документы. Остальные поля уже нельзя менять.
           </p>
         </Card>
         <Card tone="ai">
           <ApplicationDetails a={a} />
         </Card>
+        <PendingDocuments key={a.id} application={a} initial={retry?.id === a.id ? retry.files : []} refresh={() => mutate()} />
       </div>
     );
   }
@@ -177,7 +179,7 @@ export function BrandApplicationPage({ me, initialKind }: { me: Me; initialKind:
           defaultLogoId={data.avatarId}
           initialKind={data.catalog ? "BRAND" : initialKind}
           lockKind={!!data.catalog}
-          onSent={() => void mutate()}
+          onSent={(id, files) => { setRetry({ id, files }); void mutate(); }}
         />
       )}
     </div>
@@ -235,6 +237,134 @@ function ApplicationDetails({ a }: { a: BrandApplication }) {
   );
 }
 
+async function sendDocuments(id: string, files: File[]) {
+  const failed: File[] = [];
+  const errors: string[] = [];
+  for (const file of files) {
+    const form = new FormData();
+    form.append("file", file);
+    try {
+      await api(`/brand-application/documents?applicationId=${encodeURIComponent(id)}`, { body: form });
+    } catch (e) {
+      failed.push(file);
+      const reason = e instanceof ApiError ? (e.status === 413 ? "Документ больше 10 МБ" : e.message) : "Ошибка загрузки";
+      errors.push(`«${file.name}»: ${reason}`);
+    }
+  }
+  return { failed, errors };
+}
+
+function DocumentPicker({ docs, setDocs, busy, saved = [] }: {
+  docs: File[];
+  setDocs: (files: File[]) => void;
+  busy: boolean;
+  saved?: ApplicationDocument[];
+}) {
+  const [docError, setDocError] = useState<string | null>(null);
+  const addDocs = (list: FileList | null) => {
+    if (!list?.length) return;
+    setDocError(null);
+    const next = [...docs];
+    let error: string | null = null;
+    for (const f of Array.from(list)) {
+      if (next.some((d) => d.name === f.name && d.size === f.size) ||
+          saved.some((d) => d.originalName === f.name && d.size === f.size)) {
+        error = `«${f.name}» уже добавлен`;
+        continue;
+      }
+      if (!f.size) {
+        error = `«${f.name}» — пустой файл`;
+        continue;
+      }
+      if (saved.length + next.length >= MAX_DOCUMENTS) {
+        error = `Не больше ${MAX_DOCUMENTS} документов`;
+        break;
+      }
+      if (!docAllowed(f)) {
+        error = `«${f.name}» — нужен PDF, JPG или PNG`;
+        continue;
+      }
+      if (f.size > MAX_DOCUMENT_BYTES) {
+        error = `«${f.name}» больше 10 МБ`;
+        continue;
+      }
+      next.push(f);
+    }
+    setDocs(next);
+    setDocError(error);
+  };
+
+
+  return (
+      <div className="rounded-2xl bg-kraft/40 p-4 md:p-5">
+        <p className="font-semibold">Документы</p>
+        <p className="mt-1 text-sm text-ink-2">
+          Необязательно. Свидетельство на товарный знак, письмо-разрешение дистрибьютора и т.п. — до {MAX_DOCUMENTS} файлов, PDF, JPG или PNG, до 10 МБ каждый. Скачать их может только администратор. При отказе файлы удаляются.
+        </p>
+        <div className="mt-3 flex flex-col gap-2">
+          {docs.map((f, i) => (
+            <div key={`${f.name}-${f.size}-${i}`} className="flex items-center justify-between gap-3 rounded-xl bg-paper px-3 py-2 text-sm">
+              <span className="min-w-0 truncate">
+                {f.name} <span className="text-muted">· {formatSize(f.size)}</span>
+              </span>
+              <Button type="button" variant="ghost" aria-label={`Убрать ${f.name}`} disabled={busy} onClick={() => { setDocError(null); setDocs(docs.filter((_, j) => j !== i)); }}>
+                ✕
+              </Button>
+            </div>
+          ))}
+        </div>
+        {docError && <p className="mt-2 text-sm text-danger">{docError}</p>}
+        {saved.length + docs.length < MAX_DOCUMENTS && (
+          <label className="mt-3 inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line-strong px-4 py-2 text-sm font-medium hover:border-ink">
+            Добавить документ
+            <input
+              type="file"
+              accept="application/pdf,image/jpeg,image/png"
+              disabled={busy}
+              multiple
+              className="sr-only"
+              onChange={(e) => {
+                addDocs(e.target.files);
+                e.target.value = "";
+              }}
+            />
+          </label>
+        )}
+      </div>
+  );
+}
+
+function PendingDocuments({ application, initial, refresh }: {
+  application: BrandApplication;
+  initial: File[];
+  refresh: () => Promise<unknown>;
+}) {
+  const [docs, setDocs] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const saved = application.documents ?? [];
+  if (saved.length >= MAX_DOCUMENTS) return null;
+  const upload = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const { failed, errors } = await sendDocuments(application.id, docs);
+      setDocs(failed);
+      if (errors.length) toast(errors.join(" "), { tone: "error" });
+      else toast("Документы прикреплены");
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-3">
+      <DocumentPicker docs={docs} setDocs={setDocs} busy={busy} saved={saved} />
+      {!!docs.length && <Button loading={busy} onClick={upload}>Прикрепить к анкете</Button>}
+    </div>
+  );
+}
+
 function Form({
   me,
   previous,
@@ -248,16 +378,16 @@ function Form({
   defaultLogoId: string | null;
   initialKind: Kind;
   lockKind: boolean;
-  onSent: () => void;
+  onSent: (id: string, files: File[]) => void;
 }) {
   const toast = useToast();
   // Priority: the previous application > the profile > empty. Everything stays editable.
   const [v, setV] = useState(() => ({
     kind: lockKind ? ("BRAND" as Kind) : (previous?.kind ?? initialKind),
-    brandName: previous?.brandName ?? me.brandName ?? me.username ?? "",
+    brandName: previous?.brandName ?? (me.brandName?.trim() || me.username) ?? "",
     links: previous?.links.length ? previous.links : [""],
     email: previous?.email ?? me.notifyEmail ?? me.email ?? "",
-    contactName: previous?.contactName ?? me.authorName ?? me.username ?? "",
+    contactName: previous?.contactName ?? (me.authorName?.trim() || me.username) ?? "",
     phone: previous?.phone ?? me.phone ?? "",
     telegram: previous?.telegram ?? "",
     description: previous?.description ?? me.bio ?? "",
@@ -276,7 +406,7 @@ function Form({
   const [logoBusy, setLogoBusy] = useState(false);
   const [logoError, setLogoError] = useState<string | null>(null);
   const [docs, setDocs] = useState<File[]>([]);
-  const [docError, setDocError] = useState<string | null>(null);
+
   const set = (p: Partial<typeof v>) => setV((x) => ({ ...x, ...p }));
   const shop = v.kind === "CATALOG";
   const needsUnp = v.legalForm === "IP" || v.legalForm === "LLC";
@@ -284,9 +414,9 @@ function Form({
 
   /** Логотип: загрузка через обычный media-флоу (POST /media?for=avatar), в заявку идёт его id. */
   const pickLogo = async (file: File | undefined) => {
-    if (!file) return;
+    if (!file || busy || logoBusy) return;
     setLogoError(null);
-    if (!LOGO_TYPES.includes(file.type)) {
+    if (!file.size || !LOGO_TYPES.includes(file.type)) {
       setLogoError("Логотип — JPG, PNG или WebP");
       return;
     }
@@ -305,34 +435,13 @@ function Form({
     }
   };
 
-  const addDocs = (list: FileList | null) => {
-    if (!list?.length) return;
-    setDocError(null);
-    const next = [...docs];
-    let error: string | null = null;
-    for (const f of Array.from(list)) {
-      if (next.length >= MAX_DOCUMENTS) {
-        error = `Не больше ${MAX_DOCUMENTS} документов`;
-        break;
-      }
-      if (!docAllowed(f)) {
-        error = `«${f.name}» — нужен PDF, JPG или PNG`;
-        continue;
-      }
-      if (f.size > MAX_DOCUMENT_BYTES) {
-        error = `«${f.name}» больше 10 МБ`;
-        continue;
-      }
-      if (!next.some((d) => d.name === f.name && d.size === f.size)) next.push(f);
-    }
-    setDocs(next);
-    setDocError(error);
-  };
-
   /** Формат полей проверяем сразу на клиенте: ссылки как адреса, почта с @ и точкой, телефон по числу цифр. */
   const validate = () => {
     const e: Record<string, string> = {};
     const links = v.links.map((l) => l.trim()).filter(Boolean);
+    if (v.brandName.trim().length < 2) e.brandName = "Название — минимум 2 символа";
+    if (v.contactName.trim().length < 2) e.contactName = "Имя — минимум 2 символа";
+    if (v.description.trim().length < 20) e.description = "Расскажите о себе подробнее — минимум 20 символов";
     if (!links.length) e.links = "Укажите соцсеть или сайт — по ним мы проверяем бренд";
     else if (links.some((l) => !LINK_RE.test(l))) e.links = "Проверьте ссылки — нужен адрес сайта или соцсети, например instagram.com/brand";
     if (!EMAIL_RE.test(v.email.trim())) e.email = "Проверьте почту — на неё придёт ответ";
@@ -340,11 +449,12 @@ function Form({
       const d = phoneDigits(v.phone);
       if (d.length < 7 || d.length > 15) e.phone = `Телефон — от 7 до 15 цифр (сейчас ${d.length})`;
     }
-    if (v.telegram.trim() && !/^@?[\w]{3,32}$/.test(v.telegram.trim())) e.telegram = "Ник в Telegram — от 4 до 32 символов: буквы, цифры, _";
+    if (v.telegram.trim() && !/^@?[\w]{3,32}$/.test(v.telegram.trim())) e.telegram = "Ник в Telegram — от 3 до 32 символов: буквы, цифры, _";
     return e;
   };
 
   const submit = async () => {
+    if (busy || logoBusy) return;
     setErrors({});
     const local = validate();
     if (Object.keys(local).length) {
@@ -354,24 +464,14 @@ function Form({
     }
     setBusy(true);
     try {
-      await api("/brand-application", {
+      const created = await api<{ id: string }>("/brand-application", {
         body: { ...v, links: v.links.map((l) => l.trim()).filter(Boolean), logoMediaId: logo?.id ?? null },
       });
-      // Документы прикрепляются к созданной заявке в статусе «на рассмотрении».
-      const failed: string[] = [];
-      for (const f of docs) {
-        const form = new FormData();
-        form.append("file", f, f.name);
-        try {
-          await api("/brand-application/documents", { body: form });
-        } catch (e) {
-          failed.push(e instanceof ApiError ? e.message : `«${f.name}» не загрузился`);
-        }
-      }
-      if (failed.length) toast(`Анкета отправлена, но документы не загрузились: ${failed[0]}`, { tone: "error" });
+      const { failed, errors } = await sendDocuments(created.id, docs);
+      if (errors.length) toast(`Анкета отправлена. Повторите загрузку в анкете. ${errors.join(" ")}`, { tone: "error" });
       else toast(docs.length ? "Анкета и документы отправлены — ответ придёт на почту" : "Анкета отправлена — ответ придёт на почту");
       window.scrollTo({ top: 0, behavior: "smooth" });
-      onSent();
+      onSent(created.id, failed);
     } catch (e) {
       if (e instanceof ApiError) {
         // Zod reports a bad link as links.0 — shown under the links block.
@@ -442,7 +542,7 @@ function Form({
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
                 className="sr-only"
-                disabled={logoBusy}
+                disabled={logoBusy || busy}
                 onChange={(e) => {
                   void pickLogo(e.target.files?.[0]);
                   e.target.value = "";
@@ -450,7 +550,7 @@ function Form({
               />
             </label>
             {logoBusy && <span className="text-sm text-muted">Загружаем…</span>}
-            {logo && !logoBusy && (
+            {logo && !logoBusy && !busy && (
               <button type="button" onClick={() => setLogo(null)} className="self-start text-sm text-ink-2 underline underline-offset-4 hover:text-ink">
                 Убрать логотип
               </button>
@@ -522,41 +622,7 @@ function Form({
         <Textarea id="ba-about" rows={4} value={v.description} onChange={(e) => set({ description: e.target.value })} error={errors.description} maxLength={2000} />
       </Field>
 
-      <div className="rounded-2xl bg-kraft/40 p-4 md:p-5">
-        <p className="font-semibold">Документы</p>
-        <p className="mt-1 text-sm text-ink-2">
-          Необязательно. Свидетельство на товарный знак, письмо-разрешение дистрибьютора и т.п. — до {MAX_DOCUMENTS} файлов, PDF, JPG или PNG, до 10 МБ каждый. Документы видит только модератор.
-        </p>
-        <div className="mt-3 flex flex-col gap-2">
-          {docs.map((f, i) => (
-            <div key={`${f.name}-${f.size}-${i}`} className="flex items-center justify-between gap-3 rounded-xl bg-paper px-3 py-2 text-sm">
-              <span className="min-w-0 truncate">
-                {f.name} <span className="text-muted">· {formatSize(f.size)}</span>
-              </span>
-              <Button type="button" variant="ghost" aria-label={`Убрать ${f.name}`} onClick={() => setDocs(docs.filter((_, j) => j !== i))}>
-                ✕
-              </Button>
-            </div>
-          ))}
-        </div>
-        {errors.documents && <p className="mt-2 text-sm text-danger">{errors.documents}</p>}
-        {docError && <p className="mt-2 text-sm text-danger">{docError}</p>}
-        {docs.length < MAX_DOCUMENTS && (
-          <label className="mt-3 inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line-strong px-4 py-2 text-sm font-medium hover:border-ink">
-            Добавить документ
-            <input
-              type="file"
-              accept="application/pdf,image/jpeg,image/png"
-              multiple
-              className="sr-only"
-              onChange={(e) => {
-                addDocs(e.target.files);
-                e.target.value = "";
-              }}
-            />
-          </label>
-        )}
-      </div>
+      <DocumentPicker docs={docs} setDocs={setDocs} busy={busy} />
 
       <div>
         <button type="button" aria-expanded={legal} onClick={() => setLegal((x) => !x)} className="text-sm font-medium text-ink-2 underline underline-offset-4 hover:text-ink">
@@ -592,7 +658,7 @@ function Form({
             Правила
           </Link>
         </p>
-        <Button type="submit" size="lg" loading={busy} className="shrink-0">
+        <Button type="submit" size="lg" disabled={logoBusy} loading={busy} className="shrink-0">
           Отправить анкету
         </Button>
       </div>

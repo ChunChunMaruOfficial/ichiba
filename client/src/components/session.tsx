@@ -129,10 +129,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     if (isLoading) return;
     const url = new URL(window.location.href);
     if (url.searchParams.get("auth") !== "1") return;
+    const next = safeNext(url.searchParams.get("next"));
+    url.searchParams.delete("next");
     url.searchParams.delete("auth");
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     // Opened after this render (the modal is state of this provider).
-    if (!user) setTimeout(openAuth, 0);
+    if (!user) setTimeout(() => openAuth(next ?? undefined), 0);
   }, [isLoading, user, openAuth]);
 
   const requireAuth = useCallback<SessionValue["requireAuth"]>(

@@ -1360,9 +1360,9 @@ html[data-immersive] [data-chrome="main"] {
   box-shadow: 0 0 0 2px rgb(244 239 230 / 0.25);
 }
 
-/* On indigo cloth (footer, catalogue) the primary button is undyed cotton instead. */
-.aizome .btn-wa-ink {
-  background-image: var(--cloth-kinari);
+/* Keep the light fabric and its ink paired, independent of the cover and page palettes. */
+.aizome :is(.btn-wa-ink, .btn-wa-paper) {
+  background-image: url("/brand/cloth-kinari.svg");
   background-color: #fbf8f2;
   color: #1f3354;
   outline-color: rgb(31 51 84 / 0.35);
@@ -1825,9 +1825,7 @@ html[data-immersive] [data-chrome="main"] {
   .floating-field > textarea.floating-control {
     height: auto;
     min-height: 7rem;
-    /* Многострочное поле: подпись закреплена НАД первой строкой (padding-top держит воздух),
-       текст никогда не наезжает на верхнюю рамку; расти можно только вниз. */
-    padding: 2rem 1rem 0.75rem;
+    padding: 0.875rem 1rem 0.75rem;
     line-height: 1.625;
     resize: vertical;
   }
@@ -1851,8 +1849,8 @@ html[data-immersive] [data-chrome="main"] {
     transition: top 180ms cubic-bezier(0.2, 0.8, 0.2, 1), font-size 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
       color 160ms ease;
   }
-  /* Textarea: подпись покоится на уровне первой строки (padding-top 2rem + половина строки). */
-  .floating-field:has(> textarea.floating-control) > .floating-caption { top: 2.6rem; }
+  /* В пустом поле подпись выровнена по центру первой строки. */
+  .floating-field:has(> textarea.floating-control) > .floating-caption { top: calc(0.875rem + 0.8125rem); }
   /* Вырезаем только верх рамки и внутреннюю тень. Под прозрачной подписью виден настоящий фон. */
   .floating-control:is(:focus, :is(input, textarea):not(:placeholder-shown), :autofill, [data-filled], [aria-expanded="true"]) {
     --caption-right: calc(var(--caption-left) + var(--caption-width, 0px));
@@ -2035,7 +2033,14 @@ html[data-immersive] [data-chrome="main"] {
       transition-duration: 160ms;
     }
   }
-  :where(button:not(:disabled, .btn-wa, [aria-disabled="true"]), .cond-card:has(input:enabled), [role="button"]:not([aria-disabled="true"])):active { scale: .975; }
+  /* Switch rows stay still while the thumb moves. */
+  :where(
+    button:not(:disabled, .btn-wa, [aria-disabled="true"]),
+    .cond-card:has(input:enabled),
+    [role="button"]:not([aria-disabled="true"])
+  ):where(:not([role="switch"], :has(.wa-switch, [role="switch"]))):active {
+    scale: .975;
+  }
 }
 @media (hover: hover) {
   .wa-switch:not(:disabled):hover, .chip:not(:disabled):hover, .cond-card:hover { filter: brightness(.96); }

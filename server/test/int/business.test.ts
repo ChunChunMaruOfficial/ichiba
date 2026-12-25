@@ -421,6 +421,9 @@ describe('admin placement and seller status', () => {
     assert.ok(filesMap.has(stored.storageKey));
     // Content decides the type: a text file called .pdf is refused.
     await rejects(brands.uploadDocument(owner.id, file('fake.pdf', Buffer.from('not a pdf'), 'application/pdf')), 400);
+    await rejects(brands.uploadDocument(owner.id, { ...file('large.pdf', pdf), size: 10 * 1024 * 1024 + 1 }), 400);
+    await rejects(brands.uploadDocument(owner.id, file('another.pdf', pdf), randomUUID()), 409);
+    await rejects(brands.uploadDocument(owner.id, file(doc.originalName, pdf)), 409);
     // The admin download is bound to the application it belongs to.
     assert.equal((await brands.documentForAdmin(app.id, doc.id)).mime, 'application/pdf');
     await rejects(brands.documentForAdmin(randomUUID(), doc.id), 404);
@@ -428,8 +431,16 @@ describe('admin placement and seller status', () => {
     await rejects(brands.uploadDocument((await user()).id, file('a.pdf', pdf)), 409);
     // At most 3 documents per application (PNG and JPG are recognised by their first bytes).
     await brands.uploadDocument(owner.id, file('a.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), 'image/png'));
-    await brands.uploadDocument(owner.id, file('a.jpg', Buffer.from([0xff, 0xd8, 0xff, 0xe0]), 'image/jpeg'));
+    const last = await Promise.allSettled(['a.jpg', 'b.jpg'].map((name) =>
+      brands.uploadDocument(owner.id, file(name, Buffer.from([0xff, 0xd8, 0xff, 0xe0]), 'image/jpeg'))));
+    assert.equal(last.filter((r) => r.status === 'fulfilled').length, 1);
+    assert.equal(await prisma.brandApplicationDocument.count({ where: { applicationId: app.id } }), 3);
     await rejects(brands.uploadDocument(owner.id, file('b.pdf', pdf)), 409);
+    await rejects(brands.review(stranger.id, app.id, false, null), 400);
+    await brands.review(stranger.id, app.id, false, 'Уточните данные');
+    assert.equal(filesMap.has(stored.storageKey), false);
+    await rejects(brands.documentForAdmin(app.id, doc.id), 404);
+    await rejects(brands.uploadDocument(owner.id, file('c.pdf', pdf)), 409);
   });
 });
 

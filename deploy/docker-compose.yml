@@ -58,6 +58,7 @@ services:
       REDIS_URL: redis://redis:6379
       MEDIA_DRIVER: local
       MEDIA_DIR: /data/media
+      PRIVATE_UPLOADS_DIR: /data/private-uploads
       REVIEW_PHOTO_DIR: /data/review-photos
       MODELS_DIR: /data/models
       MEDIA_PUBLIC_URL: https://media.ichiba.by/media
@@ -76,6 +77,7 @@ services:
       GEMINI_BASE_URL: http://gemini-proxy:8787/v1beta
     volumes:
       - media:/data/media
+      - private_uploads:/data/private-uploads
       - review_photos:/data/review-photos
       - models:/data/models
     # Local only: the site's build reads the API through it (client.build below), and `curl 127.0.0.1:4000/health`.
@@ -161,6 +163,7 @@ services:
     networks: [internal]
 
 volumes:
+  private_uploads:
   review_photos:
   pgdata:
   media:

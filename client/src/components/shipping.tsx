@@ -292,7 +292,7 @@ export function useCheckoutShipping(id: string | undefined, ids: string[], phone
             </p>
           </fieldset>
           <Estimate a={current} sellerId={s} key={JSON.stringify(current)} />
-          <Link href="/settings/shipping" target="_blank" className="text-sm text-indigo underline underline-offset-4">
+          <Link href="/settings#shipping" target="_blank" className="text-sm text-indigo underline underline-offset-4">
             Мои адреса ↗
           </Link>
           <p className="text-xs text-ink-2">Контакты получателя увидит продавец после подтверждения сделки.</p>

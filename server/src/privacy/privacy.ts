@@ -50,12 +50,10 @@ export class PrivacyService {
     if (leading) throw new ConflictException({ message: 'Вы участвуете в аукционе — дождитесь его окончания', code: 'ACTIVE_BIDS' });
 
     const listingIds = (await this.prisma.listing.findMany({ where: { sellerId: userId, status: { not: 'DELETED' } }, select: { id: true } })).map((l) => l.id);
-    // Private documents of the account's brand applications: the rows go with the application, the files go here.
-    const applicationDocs = await this.prisma.brandApplicationDocument.findMany({
-      where: { application: { userId } },
-      select: { storageKey: true },
-    });
-    await this.prisma.$transaction([
+    // Lock applications before collecting keys so a concurrent upload cannot be missed.
+    const [, applicationDocs] = await this.prisma.$transaction([
+      this.prisma.$queryRaw`SELECT id FROM "BrandApplication" WHERE "userId" = ${userId} FOR UPDATE`,
+      this.prisma.brandApplicationDocument.findMany({ where: { application: { userId } }, select: { storageKey: true } }),
       this.prisma.auction.updateMany({ where: { listingId: { in: listingIds }, status: 'ACTIVE' }, data: { status: 'CANCELLED' } }),
       this.prisma.listing.updateMany({ where: { id: { in: listingIds }, status: { not: 'SOLD' } }, data: { status: 'DELETED' } }),
       this.prisma.offer.updateMany({ where: { status: 'PENDING', OR: [{ buyerId: userId }, { sellerId: userId }] }, data: { status: 'CANCELLED' } }),

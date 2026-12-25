@@ -58,7 +58,7 @@ export async function api<T>(path: string, init: { method?: string; body?: Body;
 
 /** English messages that come straight from libraries on the API (multer), shown to the reader in Russian. */
 const LIBRARY_MESSAGES: Record<string, string> = {
-  "File too large": "Файл слишком большой (до 15 МБ)",
+  "File too large": "Файл превышает допустимый размер",
 };
 const ruMessage = (m: string) => LIBRARY_MESSAGES[m] ?? m;
 

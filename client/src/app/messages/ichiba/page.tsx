@@ -1,6 +1,5 @@
 "use client";
 
-import { FloatingTextarea } from "@/components/floating-field";
 import clsx from "clsx";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -197,7 +196,7 @@ function AssistantChat() {
           <label htmlFor="assistant-input" className="sr-only">
             Сообщение помощнику
           </label>
-          <FloatingTextarea caption="Запрос к Ichiba"
+          <textarea
             id="assistant-input"
             ref={input}
             rows={1}
@@ -212,8 +211,8 @@ function AssistantChat() {
                 send();
               }
             }}
-            placeholder="Что сделать?"
-            className="max-h-40 min-h-11 flex-1 resize-none rounded-[22px] border border-line-strong bg-surface px-4 py-2.5 text-[15px] leading-snug outline-none pointer-coarse:text-base focus-visible:border-ink focus-visible:ring-3 focus-visible:ring-accent/15"
+            placeholder="Запрос к Ichiba"
+            className="max-h-40 min-h-11 min-w-0 flex-1 resize-none rounded-[22px] border border-line-strong bg-surface px-4 py-2.5 text-[15px] leading-[22px] placeholder:text-muted outline-none pointer-coarse:text-base focus-visible:border-ink focus-visible:ring-3 focus-visible:ring-accent/15"
           />
           <button
             type="submit"

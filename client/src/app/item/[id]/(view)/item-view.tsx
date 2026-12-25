@@ -277,7 +277,7 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
   const params: Array<[string, React.ReactNode]> = [
     ["Размер", l.size ? (
       <div>
-        <SizeChart system={l.sizeSystem} />
+        <SizeChart system={l.sizeSystem} popup />
         {multiSize ? (
           // One listing, several sizes in stock: the buyer picks one here.
           <span role={l.isOwner ? undefined : "radiogroup"} aria-label="Размер" className={clsx("inline-flex flex-wrap gap-1.5 rounded-lg align-middle transition-shadow", sizeNudge && !pickedSize && "shadow-[0_0_0_2px_var(--danger)]")}>

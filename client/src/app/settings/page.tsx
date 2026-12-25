@@ -5,6 +5,7 @@ import { PreferredSizeFields } from "@/components/preferred-size-fields";
 import { Select } from "@/components/select";
 import { useHydrated } from "@/lib/countdown";
 import { FloatingSelect, FloatingInput } from "@/components/floating-field";
+import { ShippingSettings } from "@/components/shipping-settings";
 import { NotifyEmailSection } from "@/components/notify-email";
 import { TelegramSection, Switch } from "@/components/telegram-settings";
 import { TitleWithKanji } from "@/components/sections";
@@ -194,8 +195,11 @@ function Settings({ me }: { me: Me }) {
       <AppearanceSection me={me} />
       <CurrencySection />
       <PhoneSection me={me} />
-      <Section id="shipping" title="Доставка" hint="Выберите основной адрес для следующих покупок.">
-        <Link className="font-medium text-indigo underline underline-offset-4" href="/settings/shipping">Адреса и настройки отправки →</Link>
+      <Section id="shipping" title="Доставка" hint="Основной адрес подставится при покупке, если продавец отправляет этой службой.">
+        <ShippingSettings me={me} addressesOnly />
+        <Link className="mt-5 inline-block font-medium text-indigo underline underline-offset-4" href="/settings/shipping#dispatch">
+          Настройки отправки →
+        </Link>
       </Section>
       <SizesSection me={me} />
       {me.isSeller && <BundleSection me={me} />}

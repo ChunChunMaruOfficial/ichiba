@@ -59,7 +59,7 @@ const ApplicationDto = z
       .or(z.literal('').transform(() => null)),
     contactName: z.string().trim().min(2, 'Как к вам обращаться').max(80),
     // The answer is mailed here, so it is required.
-    email: z.email('Проверьте почту — на неё придёт ответ'),
+    email: z.string().trim().pipe(z.email('Проверьте почту — на неё придёт ответ')),
     phone: opt(30),
     telegram: opt(40),
     // How the admin checks that the brand is real: a social network or a site is the one thing that must be there.
@@ -141,28 +141,39 @@ export class BrandApplicationsService {
    * Attaches a private document to the account's application that is being reviewed. The type is read from the
    * file's first bytes (PDF/JPG/PNG), the size is capped at 10 MB, at most 3 documents per application.
    */
-  async uploadDocument(userId: string, file?: Express.Multer.File) {
+  async uploadDocument(userId: string, file?: Express.Multer.File, applicationId?: string) {
     if (!file) throw new BadRequestException({ message: 'Файл не получен' });
     const app = await this.prisma.brandApplication.findFirst({
       where: { userId, status: 'PENDING' },
       orderBy: { createdAt: 'desc' },
       select: { id: true, _count: { select: { documents: true } } },
     });
-    if (!app) throw new ConflictException({ message: 'Документы прикрепляются к анкете на рассмотрении — сначала отправьте анкету' });
+    if (!app || (applicationId && app.id !== applicationId)) throw new ConflictException({ message: 'Документы прикрепляются к анкете на рассмотрении — сначала отправьте анкету' });
     if (app._count.documents >= MAX_DOCUMENTS) throw new ConflictException({ message: `Не больше ${MAX_DOCUMENTS} документов` });
     if (file.size > MAX_DOCUMENT_BYTES) throw new BadRequestException({ message: 'Документ больше 10 МБ' });
     const mime = detectDocumentMime(file.buffer);
     if (!mime) {
-      this.logger.warn(`brand application: document rejected by content (${file.mimetype || 'unknown'}, ${file.size} bytes)`);
+      this.logger.warn(`brand application: document rejected by content (${file.size} bytes)`);
       throw new BadRequestException({ message: 'Документ должен быть PDF, JPG или PNG' });
     }
     const storageKey = randomUUID();
     const originalName = sanitizeFileName(file.originalname);
     await this.files.put(storageKey, file.buffer, mime);
     try {
-      return await this.prisma.brandApplicationDocument.create({
-        data: { applicationId: app.id, storageKey, originalName, mime, size: file.size },
-        select: { id: true, originalName: true, mime: true, size: true, createdAt: true },
+      return await this.prisma.$transaction(async (tx) => {
+        // Serialize attachments with each other and the admin decision, without holding a lock during storage I/O.
+        const rows = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM "BrandApplication" WHERE id = ${app.id} AND "userId" = ${userId} AND status = 'PENDING' FOR UPDATE`;
+        if (!rows.length) throw new ConflictException({ message: 'Анкета уже рассмотрена' });
+        const existing = await tx.brandApplicationDocument.findMany({ where: { applicationId: app.id }, select: { originalName: true, size: true } });
+        if (existing.length >= MAX_DOCUMENTS) throw new ConflictException({ message: `Не больше ${MAX_DOCUMENTS} документов` });
+        if (existing.some((d) => d.originalName === originalName && d.size === file.size)) {
+          throw new ConflictException({ message: 'Документ с таким именем и размером уже прикреплён' });
+        }
+        return tx.brandApplicationDocument.create({
+          data: { applicationId: app.id, storageKey, originalName, mime, size: file.size },
+          select: { id: true, originalName: true, mime: true, size: true, createdAt: true },
+        });
       });
     } catch (e) {
       await this.files.delete(storageKey).catch(() => undefined);
@@ -252,7 +263,7 @@ export class BrandApplicationsService {
     if (!approve && !note) throw new BadRequestException({ message: 'Напишите причину отказа — её увидит пользователь', fields: { note: 'Причина отказа' } });
     const kind = a.kind as Kind;
     const name = opts.brandName?.trim() || a.brandName;
-    await this.prisma.$transaction(async (tx) => {
+    const discarded = await this.prisma.$transaction(async (tx) => {
       // Guarded: two admins answering at once can't both apply their answer.
       const { count } = await tx.brandApplication.updateMany({ where: { id, status: 'PENDING' }, data: { status: approve ? 'APPROVED' : 'REJECTED', adminNote: note, reviewedAt: new Date() } });
       if (!count) throw new ConflictException({ message: 'Заявка уже рассмотрена' });
@@ -268,7 +279,11 @@ export class BrandApplicationsService {
       await tx.moderationAction.create({
         data: { moderatorId: adminId, targetType: 'USER', targetId: a.userId, action: `${kind === 'BRAND' ? 'brand' : 'catalog'}_${approve ? 'approve' : 'reject'}`, reason: note },
       });
+      if (approve) return [];
+      return tx.$queryRaw<{ storageKey: string }[]>`DELETE FROM "BrandApplicationDocument" WHERE "applicationId" = ${id} RETURNING "storageKey"`;
     });
+    const removed = await Promise.allSettled(discarded.map((d) => this.files.delete(d.storageKey)));
+    if (removed.some((r) => r.status === 'rejected')) this.logger.warn('Private document cleanup failed after rejection');
     const type = kind === 'BRAND' ? (approve ? 'brand_approved' : 'brand_rejected') : approve ? 'catalog_approved' : 'catalog_rejected';
     await this.notifications.notify(a.userId, type, { brand: name, note });
     background(this.mailAnswer(a, approve, note, name), 'brand-application-mail');
@@ -308,9 +323,9 @@ export class BrandApplicationsController {
   /** A private document (PDF/JPG/PNG, up to 10 MB) for the application that is being reviewed. */
   @Post('documents')
   @Throttle({ default: { limit: 20, ttl: 3600_000 } })
-  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: MAX_DOCUMENT_BYTES } }))
-  uploadDocument(@CurrentUser() user: AuthUser, @UploadedFile() file?: Express.Multer.File) {
-    return this.brands.uploadDocument(user.id, file);
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: MAX_DOCUMENT_BYTES + 1, files: 1, fields: 0, parts: 2 } }))
+  uploadDocument(@CurrentUser() user: AuthUser, @UploadedFile() file?: Express.Multer.File, @Query('applicationId') applicationId?: string) {
+    return this.brands.uploadDocument(user.id, file, applicationId);
   }
 }
 

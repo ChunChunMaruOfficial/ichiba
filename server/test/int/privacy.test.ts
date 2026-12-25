@@ -16,6 +16,9 @@ useTestDatabaseForApp();
 const mediaDir = await mkdtemp(join(tmpdir(), 'ichiba-privacy-'));
 process.env.MEDIA_DRIVER = 'local';
 process.env.MEDIA_DIR = mediaDir;
+process.env.PRIVATE_UPLOADS_DRIVER = 'local';
+process.env.PRIVATE_UPLOADS_DIR = join(mediaDir, 'private-test');
+const privateDoc = join(process.env.PRIVATE_UPLOADS_DIR, 'proof');
 const { PrismaService } = await import('../../src/prisma/prisma.service.js');
 const { PrivacyService } = await import('../../src/privacy/privacy.js');
 const { MediaService } = await import('../../src/media/media.service.js');
@@ -57,7 +60,7 @@ before(async () => {
   await prisma.journalArticle.create({ data: { authorId: seller.id, slug: 'privacy-test', rubric: 'sell', title: 'Как продать', description: 'Текст', body: 'Текст статьи' } });
   const look = await prisma.look.create({ data: { userId: seller.id, title: 'Образ' } });
   await prisma.lookItem.create({ data: { lookId: look.id, listingId: liveId } });
-  await prisma.brandApplication.create({ data: { userId: seller.id, brandName: 'Privacy Brand', legalForm: 'IP', contactName: 'Иван Иванов', description: 'Свои вещи', email: 'brand@privacy.test' } });
+  await prisma.brandApplication.create({ data: { documents: { create: { storageKey: 'proof', originalName: 'proof.pdf', mime: 'application/pdf', size: 5 } }, userId: seller.id, brandName: 'Privacy Brand', legalForm: 'IP', contactName: 'Иван Иванов', description: 'Свои вещи', email: 'brand@privacy.test' } });
 });
 
 after(async () => {
@@ -66,7 +69,11 @@ after(async () => {
 });
 
 test('deleting an account detaches every photo of its listings and removes its articles, looks and applications', async () => {
+  await mkdir(process.env.PRIVATE_UPLOADS_DIR!, { recursive: true });
+  await writeFile(privateDoc, '%PDF-');
   await privacy.deleteAccount(seller.id);
+  assert.equal(existsSync(privateDoc), false);
+  assert.equal(await prisma.brandApplicationDocument.count(), 0);
   const photos = await prisma.photo.findMany({ where: { ownerId: seller.id }, select: { key: true, listingId: true } });
   assert.equal(photos.length, 2);
   assert.ok(photos.every((p) => p.listingId === null), 'the sold item loses its photo too');
