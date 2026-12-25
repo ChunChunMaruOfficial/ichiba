@@ -21,7 +21,7 @@ const CART_MAX = 100;
 const extraSizes = z.array(z.string().trim().min(1).max(20)).max(19).optional();
 const AddDto = z.object({ extraSizes, size: z.string().trim().min(1).max(20).optional() }).default({});
 const PreviewDto = z.object({ items: z.array(z.object({ listingId: Article, extraSizes, size: z.string().trim().max(20).nullish() })).max(50) });
-const CART_INCLUDE = { ...cardInclude, seller: { select: { id: true, username: true, city: true, bundleDiscounts: true, brandVerifiedAt: true, brandName: true, avatar: { select: { key: true, provider: true } } } } } satisfies Prisma.ListingInclude;
+const CART_INCLUDE = { ...cardInclude, seller: { select: { id: true, username: true, city: true, freeShippingFrom: true, bundleDiscounts: true, brandVerifiedAt: true, brandName: true, avatar: { select: { key: true, provider: true } } } } } satisfies Prisma.ListingInclude;
 
 /**
  * Cart groups items by seller: one buy request per seller (frame 12). No quantities or coupons —
@@ -67,7 +67,7 @@ export class CartController {
   }
 
   private groups(rows: Array<{ listing: Prisma.ListingGetPayload<{ include: typeof CART_INCLUDE }>; size: string | null; extraSizes?: string[] }>, viewerId?: string) {
-    const groups = new Map<string, { seller: { id: string; username: string; city: string | null; avatar: unknown }; tiers: BundleTier[]; items: Array<ReturnType<typeof serializeCard> & { cartSizes: string[]; deliveryOptions: DeliveryMethod[] }>; deliveryOptions: string[] }>();
+    const groups = new Map<string, { seller: { id: string; username: string; city: string | null; freeShippingFrom: number | null; avatar: unknown }; tiers: BundleTier[]; items: Array<ReturnType<typeof serializeCard> & { cartSizes: string[]; deliveryOptions: DeliveryMethod[] }>; deliveryOptions: string[] }>();
     for (const r of rows) {
       const l = r.listing;
       // Never shown by id: a deleted item, someone's draft, or one a moderator blocked (its page hides it too).
@@ -75,7 +75,7 @@ export class CartController {
       // A hidden item is private to its seller: the open preview endpoint would otherwise show it to anyone with the id.
       if (l.status === 'HIDDEN' && l.sellerId !== viewerId) continue;
       const { bundleDiscounts, brandVerifiedAt: _brand, avatar, ...seller } = l.seller;
-      const g = groups.get(l.sellerId) ?? { seller: { ...seller, avatar: avatar ? photoUrls(avatar) : null }, tiers: tiersOf(bundleDiscounts), items: [], deliveryOptions: [...DELIVERY_ORDER] };
+      const g: NonNullable<ReturnType<typeof groups.get>> = groups.get(l.sellerId) ?? { seller: { ...seller, freeShippingFrom: _brand ? seller.freeShippingFrom : null, avatar: avatar ? photoUrls(avatar) : null }, tiers: _brand ? tiersOf(bundleDiscounts) : [], items: [], deliveryOptions: [...DELIVERY_ORDER] };
       // The size picked on a listing with several sizes replaces its «S · M · L».
       g.items.push({ ...serializeCard(l), deliveryOptions: l.deliveryOptions, cartSizes: r.size ? [r.size, ...(r.extraSizes ?? [])] : [], ...(r.size ? { size: r.size } : {}) });
       // Only methods every available item supports can be offered for the combined request.

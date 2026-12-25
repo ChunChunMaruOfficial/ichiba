@@ -218,10 +218,37 @@ test('one article across markets, legacy links, seasons and featured looks', asy
   assert.ok(!(await looks.featured()).items.some(l => l.id === look.id));
 });
 
+test('brand terms use discounted total, persist shipping payer and count one checkout per shop', async () => {
+  const { StatsService } = await import('../../src/stats/stats.js');
+  const { UsersService, UpdateMeDto } = await import('../../src/users/users.service.js');
+  const users = new UsersService(prisma, { unreadCount: async () => 0 } as Any);
+  const analytics = new StatsService(prisma);
+  const brand = await user({ brandVerifiedAt: new Date() });
+  const buyer = await user();
+  const terms = UpdateMeDto.parse({ freeShippingFrom: 180, deliveryNote: 'Два дня', bundleDiscounts: [{ minItems: 2, percent: 10 }] });
+  await rejects(users.updateMe(buyer.id, terms), 403);
+  await rejects(analytics.journey(buyer.id, 7), 403);
+  await users.updateMe(brand.id, terms);
+  const recipient = { carrier: 'BELPOST' as const, kind: 'POINT' as const, name: 'Тест', city: 'Минск', phone: '+375291234567', address: 'Отделение 4', postalCode: '220004' };
+  for (const price of [99, 100]) {
+    const items = await Promise.all([price,100].map(p => listing(brand.id, { price: p, deliveryOptions: ['DELIVERY'] })));
+    const listingIds = items.map(i => i.id);
+    await analytics.checkout(buyer.id, listingIds);
+    const input = { source: 'CART' as const, listingIds, deliveryMethod: 'DELIVERY' as const };
+    if (price === 99) await rejects(requests.create(buyer.id, { ...input, recipient: { ...recipient, payer: 'SELLER' } }), 400);
+    const order = await requests.create(buyer.id, { ...input, recipient: { ...recipient, payer: 'BUYER' } });
+    assert.equal(order.deliveryPayer, price === 99 ? 'BUYER' : 'SELLER');
+    assert.equal(order.priceTotal, price === 99 ? 179 : 180);
+  }
+  const report = await analytics.journey(brand.id, 7);
+  assert.equal(report.checkouts, 2);
+  assert.equal(report.requests, 2);
+});
+
 test('partial cart checkout keeps other items, prices two sizes and allows one seller rating', async () => {
   const { ReviewsService } = await import('../../src/reviews/reviews.js');
   const reviews = new ReviewsService(prisma, notifications, { client: null } as Any, {} as Any);
-  const seller = await user({ bundleDiscounts: [{ minItems: 2, percent: 10 }] });
+  const seller = await user({ brandVerifiedAt: new Date(), bundleDiscounts: [{ minItems: 2, percent: 10 }] });
   const buyer = await user();
   const shirt = await listing(seller.id, { price: 101, sizes: ['S', 'M', 'L'] });
   const other = await listing(seller.id, { price: 40 });

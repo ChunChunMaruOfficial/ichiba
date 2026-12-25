@@ -20,6 +20,7 @@ import { nextBumpAt, StatsService } from '../stats/stats.js';
 import { canonicalBrand } from '../catalog/brands.js';
 import { withJobLock } from '../common/job-lock.js';
 import { RedisService } from '../redis/redis.js';
+import { checkoutOptions } from '../shipping/options.js';
 import { tiersOf } from './bundle.js';
 import { BodyMeasurements, fitHint, PreferredSizes } from './fit.js';
 import { hashDistance, LISTING_MIN_SIDE, photoSizeError, MediaService, photoUrls, serializeVideo, usableHash, videoFrameKeys } from '../media/media.service.js';
@@ -824,7 +825,7 @@ export class ListingsService {
     }
 
     // Everything below depends only on the listing: one round of parallel reads instead of five in a row.
-    const [auctionRow, inCart, pendingOffers, appealOpen, viewer, seller, isFavorite, myRequest, ownerStats, siblings] = await Promise.all([
+    const [auctionRow, inCart, pendingOffers, appealOpen, viewer, seller, shipping, isFavorite, myRequest, ownerStats, siblings] = await Promise.all([
       // Its latest auction, if it ever had one (an auction may outlive a switch back to a fixed price).
       this.prisma.auction.findFirst({ where: { listingId: id }, orderBy: { createdAt: 'desc' }, include: auctionInclude }),
       viewerId && !isOwner ? this.prisma.cartItem.findUnique({ where: { userId_listingId: { userId: viewerId, listingId: id } } }).then(Boolean) : false,
@@ -832,6 +833,9 @@ export class ListingsService {
       isOwner && listing.status === 'BLOCKED' ? this.prisma.report.count({ where: { targetType: 'APPEAL', targetId: id, status: 'OPEN' } }).then(Boolean) : false,
       viewerId && !isOwner ? this.prisma.user.findUnique({ where: { id: viewerId }, select: { sizes: true, bodyMeasurements: true } }) : null,
       this.sellerSummary(listing.sellerId, viewerId),
+      listing.deliveryOptions.includes('DELIVERY')
+        ? checkoutOptions(this.prisma, [listing.sellerId]).then(options => options[listing.sellerId])
+        : null,
       viewerId ? this.prisma.favorite.findUnique({ where: { userId_listingId: { userId: viewerId, listingId: id } } }).then(Boolean) : false,
       viewerId && !isOwner
         ? this.prisma.buyRequest.findFirst({
@@ -910,6 +914,7 @@ export class ListingsService {
           ? siblings.sort((a, b) => sizeOrder(a.sizeValue) - sizeOrder(b.sizeValue)).map((s) => ({ id: s.id, size: s.sizeValue, available: s.status === 'PUBLISHED', current: s.id === id }))
           : null,
       seller,
+      shipping: seller.brand ? shipping : null,
       isOwner,
       isFavorite,
       inCart,
@@ -989,7 +994,7 @@ export class ListingsService {
     const [users, listingCounts, ratings, viewerFollows, shops, channels] = await Promise.all([
       this.prisma.user.findMany({
         where: { id: { in: ids } },
-        select: { id: true, username: true, city: true, bio: true, createdAt: true, bundleDiscounts: true, brandVerifiedAt: true, brandName: true,
+        select: { id: true, username: true, city: true, bio: true, createdAt: true, freeShippingFrom: true, deliveryNote: true, bundleDiscounts: true, brandVerifiedAt: true, brandName: true,
           avatar: { select: { key: true, provider: true } },
           _count: { select: { followers: true, following: true, sales: { where: { status: 'COMPLETED' } } } },
         },
@@ -1034,7 +1039,9 @@ export class ListingsService {
           completedDeals: _count.sales,
           isFollowing: !!viewerId && viewerId !== user.id && followed.has(user.id),
           rating: rating?._count._all ? { avg: Math.round((rating._avg.rating ?? 0) * 10) / 10, count: rating._count._all } : null,
-          bundleDiscounts: tiersOf(bundleDiscounts),
+          bundleDiscounts: brandVerifiedAt ? tiersOf(bundleDiscounts) : [],
+          freeShippingFrom: brandVerifiedAt ? user.freeShippingFrom : null,
+          deliveryNote: brandVerifiedAt ? user.deliveryNote : null,
           /** The catalogue mirrors the brand's own shop or channel and was read within a day: where from, and when. */
           sync: syncOf.get(user.id) ?? null,
         };

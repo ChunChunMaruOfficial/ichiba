@@ -1,5 +1,7 @@
 import { articlePipe } from '../common/article.js';
-import { Controller, Get, Injectable, Logger, NotFoundException, Param, Query } from '@nestjs/common';
+import { z } from 'zod';
+import { ZodPipe } from '../common/zod.js';
+import { Body, Post, ForbiddenException, Controller, Get, Injectable, Logger, NotFoundException, Param, Query } from '@nestjs/common';
 import { AuthUser, CurrentUser } from '../auth/auth.guard.js';
 import { median, nicePrice } from '../ai/ensemble/aggregate.js';
 import type { Listing, Prisma } from '../generated/prisma/client.js';
@@ -135,6 +137,38 @@ export class StatsService {
     return tips;
   }
 
+  async checkout(buyerId: string, ids: string[]) {
+    const rows = await this.prisma.listing.findMany({
+      where: { id: { in: ids }, status: 'PUBLISHED', sellerId: { not: buyerId }, seller: { brandVerifiedAt: { not: null } } },
+      select: { id: true, sellerId: true }, distinct: ['sellerId'],
+    });
+    const day = minskDay();
+    await Promise.all(rows.map(({ id: listingId }) => this.prisma.listingStat.upsert({
+      where: { listingId_day: { listingId, day } },
+      create: { listingId, day, checkouts: 1 }, update: { checkouts: { increment: 1 } },
+    })));
+  }
+
+  async journey(sellerId: string, days: number) {
+    const seller = await this.prisma.user.findUnique({ where: { id: sellerId }, select: { brandVerifiedAt: true } });
+    if (!seller?.brandVerifiedAt) throw new ForbiddenException('Только для брендов');
+    const day = new Date(minskDay().getTime() - (days - 1) * DAY_MS);
+    const cohort = { sellerId, createdAt: { gte: new Date(day.getTime() - MINSK_OFFSET_MS) } };
+    const completed = { ...cohort, status: 'COMPLETED' as const };
+    const [interest, requests, accepted, cancelled, sales, buyers, bundles] = await Promise.all([
+      this.prisma.listingStat.aggregate({ where: { listing: { sellerId }, day: { gte: day } },
+        _sum: { views: true, favorites: true, carts: true, checkouts: true } }),
+      this.prisma.buyRequest.count({ where: cohort }),
+      this.prisma.buyRequest.count({ where: { ...cohort, OR: [{ events: { some: { status: 'ACCEPTED' } } }, { status: 'COMPLETED' }] } }),
+      this.prisma.buyRequest.count({ where: { ...cohort, status: { in: ['CANCELLED', 'DECLINED'] } } }),
+      this.prisma.buyRequest.aggregate({ where: completed, _avg: { priceTotal: true } }),
+      this.prisma.buyRequest.groupBy({ by: ['buyerId'], where: completed, _count: { id: true } }),
+      this.prisma.buyRequest.count({ where: { ...completed, discountPercent: { gt: 0 } } }),
+    ]);
+    return { ...interest._sum, requests, accepted, cancelled, completed: buyers.reduce((n,b) => n + b._count.id, 0),
+      average: sales._avg.priceTotal, buyers: buyers.length, repeat: buyers.filter(b => b._count.id > 1).length, bundles };
+  }
+
   async overview(sellerId: string, days: 7 | 30) {
     const today = minskDay();
     const to = new Date(today.getTime() + DAY_MS);
@@ -225,6 +259,16 @@ export class StatsService {
 @Controller('stats')
 export class StatsController {
   constructor(private readonly stats: StatsService) {}
+
+  @Post('checkout')
+  checkout(@CurrentUser() user: AuthUser, @Body(new ZodPipe(z.object({ ids: z.array(z.string().max(64)).min(1).max(100) }))) body: { ids: string[] }) {
+    return this.stats.checkout(user.id, body.ids);
+  }
+
+  @Get('journey')
+  journey(@CurrentUser() user: AuthUser, @Query('days') days?: string) {
+    return this.stats.journey(user.id, days === '7' ? 7 : 30);
+  }
 
   @Get('overview')
   overview(@CurrentUser() user: AuthUser, @Query('days') days?: string) {

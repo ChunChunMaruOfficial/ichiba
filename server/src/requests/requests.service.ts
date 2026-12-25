@@ -187,13 +187,17 @@ export class RequestsService {
     return r;
   }
 
-  private async validateDelivery(input: DeliveryInput, allowed: DeliveryMethod[], sellerId: string) {
+  private async validateDelivery(input: DeliveryInput, allowed: DeliveryMethod[], sellerId: string, total: number, threshold: number | null) {
     if (input.deliveryMethod === 'DELIVERY') {
+      const free = threshold != null && total >= threshold;
       const options = (await checkoutOptions(this.prisma, [sellerId]))[sellerId];
       const a = input.recipient;
+      if (free && !a) throw new BadRequestException({ message: 'Укажите получателя бесплатной доставки' });
       if (options && (!a || !options.carriers.includes(a.carrier))) throw new BadRequestException({ message: 'Выберите службу доставки продавца' });
       if (a) {
-        const policy = options?.payer ?? 'CHOICE';
+        if (free) a.payer = 'SELLER';
+        const policy = free || options?.payer === 'SELLER' ? 'SELLER' : threshold != null ? 'BUYER' : options?.payer ?? 'CHOICE';
+        if (threshold != null) a.payer ??= policy === 'SELLER' ? 'SELLER' : 'BUYER';
         if (policy !== 'CHOICE' && a.payer !== policy) throw new BadRequestException({ message: 'Условия оплаты доставки изменились. Обновите заказ.' });
         a.payer ??= 'BUYER';
         input.deliveryPoint = [a.city, a.address, a.postalCode].filter(Boolean).join(', ');
@@ -232,7 +236,6 @@ export class RequestsService {
     if (listings.some((l) => l.priceNegotiable)) throw new BadRequestException({ message: 'Цена договорная — предложите свою цену или напишите продавцу', code: 'NEGOTIABLE' });
     if (listings.some((l) => !onSale.includes(l.status) || !l.price)) throw new ConflictException({ message: 'Вещь недоступна для покупки', code: 'UNAVAILABLE' });
     const allowed = listings.reduce<DeliveryMethod[]>((acc, l) => acc.filter((m) => l.deliveryOptions.includes(m)), DELIVERY_METHODS);
-    await this.validateDelivery(input, allowed, listings[0].sellerId);
     const measurements = input.madeToMeasure ? await this.sewingMeasurements(buyerId, listings) : null;
     const cart = input.source === 'CART'
       ? await this.prisma.cartItem.findMany({ where: { userId: buyerId, listingId: { in: ids } } })
@@ -256,9 +259,10 @@ export class RequestsService {
 
     const sellerId = listings[0].sellerId;
     // Several items of one seller: the seller's bundle discount applies (feature 10).
-    const seller = await this.prisma.user.findUniqueOrThrow({ where: { id: sellerId }, select: { bundleDiscounts: true } });
-    const percent = lines.length > 1 ? discountFor(tiersOf(seller.bundleDiscounts), lines.length) : 0;
+    const seller = await this.prisma.user.findUniqueOrThrow({ where: { id: sellerId }, select: { bundleDiscounts: true, brandVerifiedAt: true, freeShippingFrom: true } });
+    const percent = seller.brandVerifiedAt && lines.length > 1 ? discountFor(tiersOf(seller.bundleDiscounts), lines.length) : 0;
     const priced = applyDiscount(lines.map(({ listing }) => listing.price!), percent);
+    await this.validateDelivery(input, allowed, sellerId, priced.total, seller.brandVerifiedAt ? seller.freeShippingFrom : null);
     // The buyer agreed to the total on their screen: a price edited (or a discount changed) since is not silently applied.
     if (input.expectedTotal != null && input.expectedTotal !== priced.total) {
       throw new ConflictException({ code: 'PRICE_CHANGED', message: 'Цена изменилась — проверьте сумму', priceTotal: priced.total });
@@ -363,7 +367,8 @@ export class RequestsService {
     const r0 = await this.load(id, buyerId);
     if (r0.buyerId !== buyerId) throw new ForbiddenException({ message: 'Это действие недоступно' });
     const allowed = r0.items.reduce<DeliveryMethod[]>((acc, i) => acc.filter((m) => i.listing.deliveryOptions.includes(m)), DELIVERY_METHODS);
-    await this.validateDelivery(input, allowed, r0.sellerId);
+    const brand = await this.prisma.user.findUnique({ where: { id: r0.sellerId }, select: { brandVerifiedAt: true, freeShippingFrom: true } });
+    await this.validateDelivery(input, allowed, r0.sellerId, r0.priceTotal, brand?.brandVerifiedAt ? brand.freeShippingFrom : null);
     const { r } = await this.transition(id, buyerId, {
       role: 'buyer',
       from: ['ACCEPTED'],

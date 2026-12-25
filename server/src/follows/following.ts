@@ -108,7 +108,7 @@ export class FollowingController {
       // Hidden and deleted accounts drop out of follower lists: their profile would open on «no such wardrobe».
       this.prisma.user.findMany({
         where: { id: { in: ids }, ...PUBLIC_PROFILE },
-        select: { id: true, username: true, city: true, bio: true, createdAt: true, bundleDiscounts: true, brandVerifiedAt: true, brandName: true, avatar: { select: { key: true, provider: true } } },
+        select: { id: true, username: true, city: true, bio: true, createdAt: true, freeShippingFrom: true, deliveryNote: true, bundleDiscounts: true, brandVerifiedAt: true, brandName: true, avatar: { select: { key: true, provider: true } } },
       }),
       this.prisma.listing.groupBy({ by: ['sellerId', 'status'], where: { sellerId: { in: ids }, status: { in: ['PUBLISHED', 'RESERVED', 'SOLD'] } }, _count: { _all: true } }),
       this.prisma.follow.groupBy({ by: ['sellerId'], where: { sellerId: { in: ids } }, _count: { _all: true } }),
@@ -145,7 +145,9 @@ export class FollowingController {
             completedDeals: dealCount.get(user.id) ?? 0,
             isFollowing: !!viewerId && viewerId !== user.id && followed.has(user.id),
             rating: rating?._count._all ? { avg: Math.round((rating._avg.rating ?? 0) * 10) / 10, count: rating._count._all } : null,
-            bundleDiscounts: tiersOf(bundleDiscounts),
+            bundleDiscounts: brandVerifiedAt ? tiersOf(bundleDiscounts) : [],
+          freeShippingFrom: brandVerifiedAt ? user.freeShippingFrom : null,
+          deliveryNote: brandVerifiedAt ? user.deliveryNote : null,
           },
         ] as const;
       }),

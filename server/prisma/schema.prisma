@@ -125,6 +125,8 @@ model User {
   bodyMeasurements  Json?
   /// Seller's bundle discount tiers: [{ minItems, percent }] (ascending, up to 3)
   bundleDiscounts   Json?
+  freeShippingFrom  Int?
+  deliveryNote      String?
   /// Email preferences: { deals: boolean }
   emailPrefs        Json?
   /// How the site looks for this person: { cardStyle?: 'minimal' | 'detailed', theme?: 'system' | 'light' | 'dark' }.
@@ -1119,6 +1121,7 @@ model ListingStat {
   views     Int      @default(0)
   favorites Int      @default(0)
   carts     Int      @default(0)
+  checkouts   Int      @default(0)
   chats     Int      @default(0)
   offers    Int      @default(0)
   requests  Int      @default(0)

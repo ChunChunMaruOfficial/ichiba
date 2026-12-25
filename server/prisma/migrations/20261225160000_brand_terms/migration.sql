@@ -1,0 +1,2 @@
+ALTER TABLE "User" ADD COLUMN "freeShippingFrom" INTEGER, ADD COLUMN "deliveryNote" TEXT;
+ALTER TABLE "ListingStat" ADD COLUMN "checkouts" INTEGER NOT NULL DEFAULT 0;
