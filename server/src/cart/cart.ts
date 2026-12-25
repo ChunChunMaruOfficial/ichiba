@@ -2,12 +2,12 @@ import { Article, articlePipe } from '../common/article.js';
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { AuthUser, CurrentUser, Public } from '../auth/auth.guard.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import type { DeliveryMethod, Prisma } from '../generated/prisma/client.js';
 import { background } from '../common/background.js';
 import { ZodPipe } from '../common/zod.js';
 import { applyDiscount, BundleTier, discountFor, nextTier, tiersOf } from '../listings/bundle.js';
 import { cardInclude, serializeCard } from '../listings/listing.serializer.js';
-import { photoUrls, type StoredPhoto } from '../media/media.service.js';
+import { photoUrls } from '../media/media.service.js';
 import { StatsService } from '../stats/stats.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RecommendationsService } from '../recommendations/recommendations.service.js';
@@ -18,8 +18,9 @@ const DELIVERY_ORDER = ['IN_PERSON', 'DELIVERY'] as const;
 const CART_MAX = 100;
 
 // No body at all is the same as {}: «Добавить образ в корзину» (looks/[id]) posts without one, and was refused with 400.
-const AddDto = z.object({ size: z.string().trim().min(1).max(20).optional() }).default({});
-const PreviewDto = z.object({ items: z.array(z.object({ listingId: Article, size: z.string().trim().max(20).nullish() })).max(50) });
+const extraSizes = z.array(z.string().trim().min(1).max(20)).max(19).optional();
+const AddDto = z.object({ extraSizes, size: z.string().trim().min(1).max(20).optional() }).default({});
+const PreviewDto = z.object({ items: z.array(z.object({ listingId: Article, extraSizes, size: z.string().trim().max(20).nullish() })).max(50) });
 const CART_INCLUDE = { ...cardInclude, seller: { select: { id: true, username: true, city: true, bundleDiscounts: true, brandVerifiedAt: true, brandName: true, avatar: { select: { key: true, provider: true } } } } } satisfies Prisma.ListingInclude;
 
 /**
@@ -60,13 +61,13 @@ export class CartController {
     const listings = await this.prisma.listing.findMany({ where: { id: { in: dto.items.map((i) => i.listingId) } }, include: CART_INCLUDE });
     const byId = new Map(listings.map((l) => [l.id, l]));
     return this.groups(
-      dto.items.flatMap((i) => (byId.has(i.listingId) ? [{ listing: byId.get(i.listingId)!, size: i.size ?? null }] : [])),
+      dto.items.flatMap((i) => (byId.has(i.listingId) ? [{ listing: byId.get(i.listingId)!, size: i.size ?? null, extraSizes: i.extraSizes }] : [])),
       viewer?.id,
     );
   }
 
-  private groups(rows: Array<{ listing: Prisma.ListingGetPayload<{ include: typeof CART_INCLUDE }>; size: string | null }>, viewerId?: string) {
-    const groups = new Map<string, { seller: { id: string; username: string; city: string | null; avatar: unknown }; tiers: BundleTier[]; items: ReturnType<typeof serializeCard>[]; deliveryOptions: string[] }>();
+  private groups(rows: Array<{ listing: Prisma.ListingGetPayload<{ include: typeof CART_INCLUDE }>; size: string | null; extraSizes?: string[] }>, viewerId?: string) {
+    const groups = new Map<string, { seller: { id: string; username: string; city: string | null; avatar: unknown }; tiers: BundleTier[]; items: Array<ReturnType<typeof serializeCard> & { cartSizes: string[]; deliveryOptions: DeliveryMethod[] }>; deliveryOptions: string[] }>();
     for (const r of rows) {
       const l = r.listing;
       // Never shown by id: a deleted item, someone's draft, or one a moderator blocked (its page hides it too).
@@ -76,7 +77,7 @@ export class CartController {
       const { bundleDiscounts, brandVerifiedAt: _brand, avatar, ...seller } = l.seller;
       const g = groups.get(l.sellerId) ?? { seller: { ...seller, avatar: avatar ? photoUrls(avatar) : null }, tiers: tiersOf(bundleDiscounts), items: [], deliveryOptions: [...DELIVERY_ORDER] };
       // The size picked on a listing with several sizes replaces its «S · M · L».
-      g.items.push({ ...serializeCard(l), ...(r.size ? { size: r.size } : {}) });
+      g.items.push({ ...serializeCard(l), deliveryOptions: l.deliveryOptions, cartSizes: r.size ? [r.size, ...(r.extraSizes ?? [])] : [], ...(r.size ? { size: r.size } : {}) });
       // Only methods every available item supports can be offered for the combined request.
       if (l.status === 'PUBLISHED') g.deliveryOptions = g.deliveryOptions.filter((m) => l.deliveryOptions.includes(m as (typeof DELIVERY_ORDER)[number]));
       groups.set(l.sellerId, g);
@@ -84,17 +85,18 @@ export class CartController {
     const result = [...groups.values()].map(({ tiers, ...g }) => {
       const available = g.items.filter((i) => i.status === 'PUBLISHED');
       // Bundle discount for buying several items of this seller in one request (decision: seller-defined tiers).
-      const percent = discountFor(tiers, available.length);
-      const priced = applyDiscount(available.map((i) => i.price ?? 0), percent);
+      const prices = available.flatMap((i) => Array<number>(Math.max(1, i.cartSizes.length)).fill(i.price ?? 0));
+      const percent = discountFor(tiers, prices.length);
+      const priced = applyDiscount(prices, percent);
       return {
         ...g,
         subtotal: priced.subtotal,
         discountPercent: percent,
         discount: priced.discount,
         total: priced.total,
-        availableCount: available.length,
+        availableCount: prices.length,
         bundleTiers: tiers,
-        nextTier: nextTier(tiers, available.length),
+        nextTier: nextTier(tiers, prices.length),
       };
     });
     return { groups: result, count: rows.length };
@@ -111,12 +113,16 @@ export class CartController {
     const multi = listing.sizes.length > 1;
     if (multi && (!dto.size || !listing.sizes.includes(dto.size))) throw new BadRequestException({ message: 'Выберите размер', code: 'SIZE' });
     const size = multi ? dto.size : null;
+    const extras = dto.extraSizes ?? [];
+    if (extras.some((s) => !multi || !listing.sizes.includes(s) || s === size) || new Set(extras).size !== extras.length) {
+      throw new BadRequestException({ message: 'Проверьте выбранные размеры', code: 'SIZE' });
+    }
     const [held, already] = await Promise.all([
       this.prisma.cartItem.count({ where: { userId: user.id } }),
       this.prisma.cartItem.findUnique({ where: { userId_listingId: { userId: user.id, listingId } }, select: { listingId: true } }),
     ]);
     if (!already && held >= CART_MAX) throw new BadRequestException({ message: `В корзине уже ${CART_MAX} вещей — оформите или уберите часть`, code: 'CART_FULL' });
-    await this.prisma.cartItem.upsert({ where: { userId_listingId: { userId: user.id, listingId } }, create: { userId: user.id, listingId, size }, update: { size } });
+    await this.prisma.cartItem.upsert({ where: { userId_listingId: { userId: user.id, listingId } }, create: { userId: user.id, listingId, size, extraSizes: extras }, update: { size, extraSizes: extras } });
     background(this.recs.record(user.id, 'cart', listingId), 'cart signal');
     this.stats.track(listingId, 'carts');
     return { inCart: true, count: already ? held : held + 1 };

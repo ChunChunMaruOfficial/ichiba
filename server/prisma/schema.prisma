@@ -594,7 +594,7 @@ model BuyRequestItem {
   /// order never reserves or sells the listing — it is a model the brand sews again for the next buyer.
   bodyMeasurements Json?
 
-  @@id([requestId, listingId])
+  @@id([requestId, listingId, variantId])
   @@index([listingId])
 }
 
@@ -672,6 +672,7 @@ model Offer {
 }
 
 model CartItem {
+  extraSizes String[] @default([])
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   listingId String
@@ -1148,6 +1149,7 @@ model EmailOutbox {
 
 /// «Образ»: a seller puts several of their own items together into one outfit, shown on the profile.
 model Look {
+  isCollection Boolean @default(false)
   id        String     @id @default(uuid())
   userId    String
   user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)

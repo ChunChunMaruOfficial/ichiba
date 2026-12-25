@@ -1,5 +1,6 @@
 import {
-  ConflictException, BadRequestException, Body, Controller, Injectable, Get, Query, Patch } from '@nestjs/common';
+  ForbiddenException, ConflictException, BadRequestException, Body, Controller, Injectable, Get, Query, Patch } from '@nestjs/common';
+import { ACTIVE_REQUEST } from '../requests/requests.service.js';
 import { z } from 'zod';
 import { findContacts } from '../ai/text-rules.js';
 import { AuthUser, CurrentUser } from '../auth/auth.guard.js';
@@ -29,7 +30,7 @@ export class UsersService {
   /** Session payload: profile + header counters (frame 05: 🔔 unread, wardrobe badge for pending sales). */
   async me(userId: string) {
     const now = new Date();
-    const [user, unreadNotifications, pendingRequests, pendingOffers, cartCount, unreadMessages, listings] = await Promise.all([
+    const [user, unreadNotifications, pendingRequests, pendingOffers, cartCount, unreadMessages, listings, purchases] = await Promise.all([
       this.prisma.user.findUniqueOrThrow({
         where: { id: userId },
         select: {
@@ -73,6 +74,7 @@ export class UsersService {
       this.prisma.cartItem.count({ where: { userId, listing: { status: { in: ['PUBLISHED', 'RESERVED'] } } } }),
       this.chat.unreadCount(userId),
       this.prisma.listing.count({ where: { sellerId: userId, status: { not: 'DELETED' } } }),
+      this.prisma.buyRequest.findMany({ where: { buyerId: userId, status: { in: ACTIVE_REQUEST } }, select: { status: true } }),
     ]);
     const { emailVerifiedAt, emailPrefs, avatar, brandVerifiedAt, tgChatId, tgUsername, tgLinkedAt, tgPrefs, tgSessionVersion, sessionVersion, ...profile } = user;
     // A link made before a password reset (or a block) is void: the bot ignores it, so the page shows it unlinked.
@@ -87,6 +89,7 @@ export class UsersService {
       pendingSales: pendingRequests,
       pendingOffers,
       cartCount,
+      purchaseIndicator: purchases.some((p) => ['ACCEPTED', 'HANDED_OVER', 'WAITING_PAYMENT'].includes(p.status)) ? 'action' : purchases.length ? 'active' : null,
       unreadMessages,
       /** Has listed anything (drafts included): seller tools in the menu only make sense then. */
       isSeller: listings > 0,
@@ -112,7 +115,7 @@ export class UsersService {
     const phoneChange = rest.phone !== undefined ? { phone: rest.phone || null, phoneVerifiedAt: null } : {};
     try {
       await this.prisma.user.update({
-        where: { id: userId },
+        where: { id: userId, ...(rest.brandName !== undefined ? { brandVerifiedAt: { not: null } } : {}) },
         data: {
           ...rest,
           ...phoneChange,
@@ -129,6 +132,9 @@ export class UsersService {
         },
       });
     } catch (e) {
+      if (rest.brandName !== undefined && e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2025') {
+        throw new ForbiddenException({ message: 'Название доступно только подтверждённому бренду' });
+      }
       // The number or the nickname belongs to another account (unique columns): say so instead of a 500.
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
         const target = String((e.meta as { target?: unknown } | undefined)?.target ?? '');
@@ -142,6 +148,7 @@ export class UsersService {
 }
 
 export const UpdateMeDto = z.object({
+  brandName: z.string().trim().min(2, 'Название — минимум 2 символа').max(60).optional(),
   /** The nickname, changed on the wardrobe page itself; the old /u/… address stops working. */
   username: z.string().trim().toLowerCase().regex(USERNAME_RE, 'Латиница, цифры и _, от 3 до 24 символов').optional(),
   city: z.enum(CITIES as [string, ...string[]]).nullish(),

@@ -22,7 +22,7 @@ import { withJobLock } from '../common/job-lock.js';
 import { RedisService } from '../redis/redis.js';
 import { tiersOf } from './bundle.js';
 import { BodyMeasurements, fitHint, PreferredSizes } from './fit.js';
-import { hashDistance, LISTING_MIN_SIDE, MediaService, photoUrls, serializeVideo, usableHash, videoFrameKeys } from '../media/media.service.js';
+import { hashDistance, LISTING_MIN_SIDE, photoSizeError, MediaService, photoUrls, serializeVideo, usableHash, videoFrameKeys } from '../media/media.service.js';
 import { MAX_VIDEO_MS } from '../media/video.js';
 import { cardInclude, CardListing, serializeCard, serializePhoto } from './listing.serializer.js';
 import { LISTING_LABELS, type FeedSort, type ListingInputT, type SearchQueryT } from './listings.dto.js';
@@ -333,8 +333,10 @@ export class ListingsService {
         where: { id: { in: photos.map((p) => p.id) }, ownerId: userId, ...(listingId ? { OR: [{ listingId: null }, { listingId: { not: listingId } }] } : {}) },
         select: { width: true, height: true },
       });
-      if (fresh.some((p) => Math.min(p.width, p.height) < LISTING_MIN_SIDE)) {
-        throw new BadRequestException({ message: 'Фото слишком маленькое — нужно от 400 px по меньшей стороне', code: 'TOO_SMALL', fields: { photos: 'Фото слишком маленькое' } });
+      const small = fresh.find((p) => Math.min(p.width, p.height) < LISTING_MIN_SIDE);
+      if (small) {
+        const message = photoSizeError('listing', small);
+        throw new BadRequestException({ message, code: 'TOO_SMALL', fields: { photos: message } });
       }
     }
     if (videoId) {

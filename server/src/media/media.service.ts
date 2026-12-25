@@ -30,17 +30,16 @@ import { MAX_CHAT_VIDEO_MS, MAX_VIDEO_BYTES, MAX_VIDEO_MS, mp4DurationMs, sniffV
 const VARIANTS = [320, 640, 1280] as const;
 export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 /** Listing photos: the smaller side at least this. Checked again when photos are attached to a listing. */
-export const LISTING_MIN_SIDE = 400;
-const MIN_SIDE = LISTING_MIN_SIDE;
+export const LISTING_MIN_SIDE = 128;
 /** Chat photos are screenshots and quick snaps too: only tiny images are refused. */
 const CHAT_MIN_SIDE = 64;
 /** Profile photos are shown small: 160 px is plenty. */
 const AVATAR_MIN_SIDE = 160;
 /** Where an upload goes: a listing (strict quality rules), a chat message or a profile photo. */
 export type MediaPurpose = 'listing' | 'chat' | 'avatar';
-const minSide = (purpose: MediaPurpose) => (purpose === 'chat' ? CHAT_MIN_SIDE : purpose === 'avatar' ? AVATAR_MIN_SIDE : MIN_SIDE);
-const tooSmall = (purpose: MediaPurpose) =>
-  purpose === 'listing' ? 'Фото слишком маленькое — нужно от 400 px по меньшей стороне' : 'Фото слишком маленькое';
+const minSide = (purpose: MediaPurpose) => (purpose === 'chat' ? CHAT_MIN_SIDE : purpose === 'avatar' ? AVATAR_MIN_SIDE : LISTING_MIN_SIDE);
+export const photoSizeError = (purpose: MediaPurpose, { width, height }: { width: number; height: number }) =>
+  `Фото ${width}×${height} px. Нужно от ${minSide(purpose)} px по каждой стороне`;
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif']);
 /** A browser-captured poster frame is a few hundred KB; anything bigger is not one. */
 const MAX_POSTER_BYTES = 5 * 1024 * 1024;
@@ -169,7 +168,7 @@ export class MediaService implements OnModuleInit {
         throw unreadable();
       }
       if (Math.min(probe.width, probe.height) < minSide(purpose)) {
-        throw new BadRequestException({ message: tooSmall(purpose), code: 'TOO_SMALL' });
+        throw new BadRequestException({ message: photoSizeError(purpose, probe), code: 'TOO_SMALL' });
       }
       // The original is decoded once, into the 1280 px variant; the smaller ones are cut from that buffer.
       // rotate() applies EXIF orientation; sharp drops all metadata (incl. GPS) on output by default.
@@ -226,7 +225,7 @@ export class MediaService implements OnModuleInit {
     }
     if (Math.min(info.width, info.height) < minSide(purpose)) {
       await destroyCloudinary(dto.publicId).catch(() => undefined);
-      throw new BadRequestException({ message: tooSmall(purpose), code: 'TOO_SMALL' });
+      throw new BadRequestException({ message: photoSizeError(purpose, info), code: 'TOO_SMALL' });
     }
     const [quality, dhash, palette] = await withSharp(() =>
       Promise.all([measureQuality(medium).catch(() => null), differenceHash(small).catch(() => null), colorPalette(small).catch(() => null)]),

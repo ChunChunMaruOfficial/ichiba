@@ -367,8 +367,10 @@ export class ShopImportService implements OnApplicationBootstrap {
    * nick belongs to an account the import didn't make (a person's): it is never listed under or given a password.
    */
   private async ensureSeller(cfg: ShopSourceConfig) {
+    // A brand can rename its profile. Keep the existing import bound to the original account.
+    const source = await this.prisma.shopSource.findUnique({ where: { key: cfg.key }, select: { userId: true } });
     const existing = await this.prisma.user.findUnique({
-      where: { username: cfg.key },
+      where: source ? { id: source.userId } : { username: cfg.key },
       select: { id: true, passwordHash: true, bio: true, brandVerifiedAt: true, catalogApprovedAt: true, avatarId: true, ...ADOPT_SELECT },
     });
     if (existing && !importerMayAdopt(existing)) {

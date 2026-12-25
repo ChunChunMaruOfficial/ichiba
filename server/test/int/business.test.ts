@@ -218,6 +218,64 @@ test('one article across markets, legacy links, seasons and featured looks', asy
   assert.ok(!(await looks.featured()).items.some(l => l.id === look.id));
 });
 
+test('partial cart checkout keeps other items, prices two sizes and allows one seller rating', async () => {
+  const { ReviewsService } = await import('../../src/reviews/reviews.js');
+  const reviews = new ReviewsService(prisma, notifications, { client: null } as Any, {} as Any);
+  const seller = await user({ bundleDiscounts: [{ minItems: 2, percent: 10 }] });
+  const buyer = await user();
+  const shirt = await listing(seller.id, { price: 101, sizes: ['S', 'M', 'L'] });
+  const other = await listing(seller.id, { price: 40 });
+  await cart.add(buyer.auth, other.id, {});
+  await rejects(cart.add(buyer.auth, shirt.id, { size: 'S', extraSizes: ['S'] }), 400);
+  await cart.add(buyer.auth, shirt.id, { size: 'M', extraSizes: ['L'] });
+  const order = await requests.create(buyer.id, { listingIds: [shirt.id], source: 'CART', deliveryMethod: 'IN_PERSON', expectedTotal: 181 });
+  assert.deepEqual(order.items.map(i => i.size).sort(), ['L', 'M']);
+  assert.equal(order.priceTotal, 181);
+  assert.equal((await cart.list(buyer.auth)).groups[0].items[0].id, other.id);
+  await rejects(reviews.rateSeller(buyer.id, order.id, { rating: 5 }), 409);
+  await requests.accept(seller.id, order.id);
+  await requests.handedOver(seller.id, order.id);
+  await requests.received(buyer.id, order.id);
+  await rejects(reviews.rateSeller(seller.id, order.id, { rating: 5 }), 403);
+  await reviews.rateSeller(buyer.id, order.id, { rating: 5 });
+  await rejects(reviews.rateSeller(buyer.id, order.id, { rating: 4 }), 409);
+  const completed = (await requests.purchases(buyer.id, 'completed')).items[0];
+  assert.equal(completed.sellerRating, 5);
+  assert.ok(completed.items.every(i => i.canReview));
+});
+
+test('brand approval, profile changes and collections of own items', async () => {
+  const { UsersService, UpdateMeDto } = await import('../../src/users/users.service.js');
+  const users = new UsersService(prisma, { unreadCount: async () => 0 } as Any);
+  const looks = new LooksService(prisma, listings);
+  const owner = await user();
+  const other = await user();
+  const a = await listing(owner.id);
+  const b = await listing(owner.id);
+  const c = await listing(other.id);
+  const dto = { isCollection: true, title: 'Весна', listingIds: [a.id, b.id] };
+  await rejects(users.updateMe(owner.id, { brandName: 'Тест' }), 403);
+  await rejects(looks.create(owner.id, dto), 403);
+  const logo = await prisma.photo.create({ data: { ownerId: owner.id, key: 'logo', width: 400, height: 400 } });
+  const app = await brands.apply(owner.id, { kind: 'BRAND', brandName: 'Тест', legalForm: 'PERSON', contactName: 'Имя', email: 'a@b.by', links: [], description: 'Шьём одежду в Минске с 2020 года', logoMediaId: logo.id } as Any);
+  await brands.review(other.id, app.id, true, null);
+  const updated = await users.updateMe(owner.id, UpdateMeDto.parse({ brandName: ' Весна ', username: 'spring_brand' }));
+  assert.equal(updated.brandName, 'Весна');
+  assert.equal(updated.username, 'spring_brand');
+  assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: owner.id } })).avatarId, logo.id);
+  await rejects(looks.create(owner.id, { ...dto, listingIds: [a.id, c.id] }), 400);
+  const created = await looks.create(owner.id, dto);
+  assert.equal(created.isCollection, true);
+  assert.equal((await looks.byUser(updated.username)).items[0].id, created.id);
+  assert.equal((await looks.mine(owner.id)).items.length, 0);
+  await rejects(looks.addItem(owner.id, created.id, c.id), 400);
+  await rejects(looks.update(owner.id, created.id, { ...dto, listingIds: [a.id, c.id] }), 400);
+  await looks.update(owner.id, created.id, { ...dto, listingIds: [b.id, a.id] });
+  assert.equal((await looks.one(created.id)).items[0].id, b.id);
+  await looks.remove(owner.id, created.id);
+  await rejects(looks.one(created.id), 404);
+});
+
 test('home serves a compact brand row and consistent pages', async () => {
   const seller = await user({ brandVerifiedAt: new Date(), brandName: 'Showcase' });
   for (let i = 0; i < 6; i++) await listing(seller.id, { market: 'CATALOG', liftedAt: new Date(1900000000000 + i * 1000) });

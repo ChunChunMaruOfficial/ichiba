@@ -21,11 +21,12 @@ const MAX_LOOKS = 30;
 /** What a look shows: items others can see; the viewer's own hidden items too. Never deleted ones or drafts. */
 const VISIBLE: ListingStatus[] = ['PUBLISHED', 'RESERVED', 'SOLD'];
 
-type LookRow = { id: string; title: string; userId: string; createdAt: Date; items: Array<{ listingId: string; position: number }> };
+type LookRow = { isCollection: boolean; id: string; title: string; userId: string; createdAt: Date; items: Array<{ listingId: string; position: number }> };
 
 const LookDto = z.object({
+  isCollection: z.boolean().optional(),
   title: z.string().trim().min(1, 'Назовите образ').max(60, 'До 60 символов'),
-  listingIds: z.array(Article).min(2, 'Выберите хотя бы 2 вещи').max(8, 'Не больше 8 вещей'),
+  listingIds: z.array(Article).min(2, 'Выберите хотя бы 2 вещи').max(24, 'Не больше 24 вещей'),
 });
 
 @Injectable()
@@ -55,6 +56,7 @@ export class LooksService {
       const onSale = found.filter((f) => f.row.status === 'PUBLISHED');
       return {
         id: look.id,
+        isCollection: look.isCollection,
         title: look.title,
         createdAt: look.createdAt,
         isOwner: viewerId === look.userId,
@@ -69,6 +71,7 @@ export class LooksService {
   async featured(viewerId?: string) {
     const looks = await this.prisma.look.findMany({
       where: {
+        isCollection: false,
         user: PUBLIC_PROFILE,
         items: { some: {}, every: { listing: {
           market: 'CATALOG', status: 'PUBLISHED', seller: PUBLIC_PROFILE,
@@ -85,14 +88,14 @@ export class LooksService {
 
   async byUser(username: string, viewerId?: string) {
     const user = await visibleProfile(this.prisma, username, viewerId);
-    const looks = await this.prisma.look.findMany({ where: { userId: user.id }, include: { items: true }, orderBy: { createdAt: 'desc' } });
+    const looks = await this.prisma.look.findMany({ where: { userId: user.id, OR: [{ isCollection: false }, { user: { brandVerifiedAt: { not: null } } }] }, include: { items: true }, orderBy: { createdAt: 'desc' } });
     const out = await this.serializeMany(looks, viewerId);
     // A look whose items were all sold off and deleted has nothing left to show.
     return { items: out.filter((l) => l.items.length > 0) };
   }
 
   async one(id: string, viewerId?: string) {
-    const look = await this.prisma.look.findUnique({ where: { id }, include: { items: true, user: { select: { username: true, avatar: { select: { key: true, provider: true } } } } } });
+    const look = await this.prisma.look.findUnique({ where: { id, OR: [{ isCollection: false }, { user: { ...PUBLIC_PROFILE, brandVerifiedAt: { not: null } } }] }, include: { items: true, user: { select: { username: true, avatar: { select: { key: true, provider: true } } } } } });
     if (!look) throw new NotFoundException({ message: 'Образ не найден' });
     const body = await this.serialize(look, viewerId);
     if (!body.items.length) throw new NotFoundException({ message: 'Образ не найден' });
@@ -100,7 +103,7 @@ export class LooksService {
   }
 
   async withListing(listingId: string, viewerId?: string) {
-    const looks = await this.prisma.look.findMany({ where: { items: { some: { listingId } } }, include: { items: true }, orderBy: { createdAt: 'desc' }, take: 3 });
+    const looks = await this.prisma.look.findMany({ where: { items: { some: { listingId } }, OR: [{ isCollection: false }, { user: { ...PUBLIC_PROFILE, brandVerifiedAt: { not: null } } }] }, include: { items: true }, orderBy: { createdAt: 'desc' }, take: 3 });
     const out = await this.serializeMany(looks, viewerId);
     return { items: out.filter((l) => l.items.length > 1) };
   }
@@ -115,12 +118,12 @@ export class LooksService {
 
   /** «В образ» on an item page: the viewer's looks, to add the item to one of them. */
   async mine(userId: string) {
-    const looks = await this.prisma.look.findMany({ where: { userId }, include: { items: true }, orderBy: { updatedAt: 'desc' } });
+    const looks = await this.prisma.look.findMany({ where: { userId, isCollection: false }, include: { items: true }, orderBy: { updatedAt: 'desc' } });
     return { items: await this.serializeMany(looks, userId) };
   }
 
   async addItem(userId: string, id: string, listingId: string) {
-    await this.own(userId, id);
+    if ((await this.own(userId, id)).isCollection) throw new BadRequestException({ message: 'Измените коллекцию в профиле' });
     await this.checkItems(userId, [listingId]);
     const count = await this.prisma.lookItem.count({ where: { lookId: id } });
     if (count >= 8) throw new BadRequestException({ message: 'В образе уже 8 вещей' });
@@ -129,11 +132,26 @@ export class LooksService {
     return { ok: true };
   }
 
+  private async selection(userId: string, ids: string[], collection: boolean) {
+    const unique = [...new Set(ids)];
+    if (unique.length < 2) throw new BadRequestException({ message: 'Выберите хотя бы две разные вещи' });
+    if (!collection) {
+      if (unique.length > 8) throw new BadRequestException({ message: 'Не больше 8 вещей в образе' });
+      return this.checkItems(userId, unique);
+    }
+    const brand = await this.prisma.user.findUnique({ where: { id: userId }, select: { brandVerifiedAt: true } });
+    if (!brand?.brandVerifiedAt) throw new ForbiddenException({ message: 'Коллекции доступны только брендам' });
+    const count = await this.prisma.listing.count({ where: { id: { in: unique }, sellerId: userId, status: { in: VISIBLE } } });
+    if (count !== unique.length) throw new BadRequestException({ message: 'Выберите опубликованные вещи своего бренда' });
+    return unique;
+  }
+
   async create(userId: string, dto: z.infer<typeof LookDto>) {
-    if ((await this.prisma.look.count({ where: { userId } })) >= MAX_LOOKS) throw new BadRequestException({ message: `Не больше ${MAX_LOOKS} образов` });
-    const ids = await this.checkItems(userId, dto.listingIds);
+    const isCollection = dto.isCollection ?? false;
+    if ((await this.prisma.look.count({ where: { userId, isCollection } })) >= MAX_LOOKS) throw new BadRequestException({ message: `Не больше ${MAX_LOOKS} ${isCollection ? 'коллекций' : 'образов'}` });
+    const ids = await this.selection(userId, dto.listingIds, isCollection);
     const look = await this.prisma.look.create({
-      data: { userId, title: dto.title, items: { create: ids.map((listingId, position) => ({ listingId, position })) } },
+      data: { userId, isCollection, title: dto.title, items: { create: ids.map((listingId, position) => ({ listingId, position })) } },
       include: { items: true },
     });
     recordActivity(this.prisma, userId, 'look_created', { detail: look.title ?? null });
@@ -148,8 +166,8 @@ export class LooksService {
   }
 
   async update(userId: string, id: string, dto: z.infer<typeof LookDto>) {
-    await this.own(userId, id);
-    const ids = await this.checkItems(userId, dto.listingIds);
+    const current = await this.own(userId, id);
+    const ids = await this.selection(userId, dto.listingIds, current.isCollection);
     const look = await this.prisma.$transaction(async (tx) => {
       await tx.lookItem.deleteMany({ where: { lookId: id } });
       return tx.look.update({

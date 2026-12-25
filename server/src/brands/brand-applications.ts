@@ -268,9 +268,12 @@ export class BrandApplicationsService {
       const { count } = await tx.brandApplication.updateMany({ where: { id, status: 'PENDING' }, data: { status: approve ? 'APPROVED' : 'REJECTED', adminNote: note, reviewedAt: new Date() } });
       if (!count) throw new ConflictException({ message: 'Заявка уже рассмотрена' });
       if (approve) {
+        const logo = kind === 'BRAND' && a.logoMediaId
+          ? await tx.photo.findFirst({ where: { id: a.logoMediaId, ownerId: a.userId, listingId: null, messageId: null }, select: { id: true } })
+          : null;
         const user = await tx.user.update({
           where: { id: a.userId },
-          data: kind === 'BRAND' ? { brandVerifiedAt: new Date(), brandName: name } : { catalogApprovedAt: new Date() },
+          data: kind === 'BRAND' ? { brandVerifiedAt: new Date(), brandName: name, ...(logo ? { avatarId: logo.id } : {}) } : { catalogApprovedAt: new Date() },
           select: { brandVerifiedAt: true, catalogApprovedAt: true },
         });
         // The seller's items follow the rules again; items an admin placed by hand stay where they are.

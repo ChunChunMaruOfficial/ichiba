@@ -7,7 +7,6 @@ import {
   Get,
   Injectable,
   Logger,
-  NotFoundException,
   UploadedFiles,
   UseInterceptors,
   Param,
@@ -59,6 +58,7 @@ const CreateReviewDto = ReviewDto.extend({
   text: z.string().trim().min(1, 'Напишите отзыв').max(1000),
   fit: z.enum(['small', 'true', 'large']),
 });
+const SellerRatingDto = ReviewDto.pick({ rating: true }).extend({ text: z.string().trim().max(300).optional() });
 const ReplyDto = z.object({ text: z.string().trim().min(2, 'Напишите ответ').max(1000, 'До 1000 символов') });
 
 export const reviewInclude = {
@@ -119,6 +119,29 @@ export class ReviewsService {
       canReply: viewerId === r.sellerId && !r.hidden,
       isSeller: viewerId === r.sellerId,
     };
+  }
+
+  async rateSeller(buyerId: string, requestId: string, dto: z.infer<typeof SellerRatingDto>) {
+    const text = dto.text || null;
+    const moderation = verdict(text ?? '');
+    const saved = await this.prisma.$transaction(async (tx) => {
+      const [order] = await tx.$queryRaw<{ sellerId: string; status: string }[]>`
+        SELECT "sellerId", status FROM "BuyRequest" WHERE id=${requestId} AND "buyerId"=${buyerId} FOR UPDATE`;
+      if (!order) throw new ForbiddenException('Оценку оставляет покупатель');
+      if (order.status !== 'COMPLETED') throw new ConflictException('Сначала завершите сделку');
+      if (await tx.review.findFirst({ where: { requestId, orderItemId: null, listingId: null } })) {
+        throw new ConflictException('Вы уже оценили продавца');
+      }
+      const row = await tx.review.create({
+        data: { requestId, sellerId: order.sellerId, authorId: buyerId, rating: dto.rating, text, tags: [], moderation, hidden: moderation === 'flagged' },
+        include: reviewInclude,
+      });
+      await audit(tx, buyerId, row.id, 'create');
+      if (row.hidden) await alertFlag(tx, row.id);
+      else await enqueue(tx, 'review:' + row.id, 'Новая оценка продавца · ' + row.rating + '/5', [row.sellerId]);
+      return row;
+    });
+    return { rating: saved.rating };
   }
 
   async create(buyerId: string, requestId: string, dto: z.infer<typeof CreateReviewDto>, files: Express.Multer.File[] = []) {
@@ -337,6 +360,12 @@ export class ReviewsController {
     const cursor = before ? new Date(before) : undefined;
     if (cursor && Number.isNaN(cursor.getTime())) throw new BadRequestException({ message: 'Некорректная дата' });
     return this.reviews.forSeller(username, user?.id, { before: cursor, rating: Number.isInteger(r) && r >= 1 && r <= 5 ? r : undefined });
+  }
+
+  @Post('requests/:id/seller-rating')
+  @Throttle({ default: { limit: 30, ttl: 3600_000 } })
+  rateSeller(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(SellerRatingDto)) dto: z.infer<typeof SellerRatingDto>) {
+    return this.reviews.rateSeller(user.id, id, dto);
   }
 
   @Post('requests/:id/review')

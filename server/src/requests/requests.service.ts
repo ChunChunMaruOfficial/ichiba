@@ -31,7 +31,7 @@ const requestInclude = {
   buyer: { select: { id: true, username: true, phone: true } },
   seller: { select: { id: true, username: true, phone: true, city: true } },
   threads: { select: { id: true }, take: 1 },
-  reviews: { select: { id: true, orderItemId: true, replyModeration: true, rating: true, text: true, tags: true, reply: true, createdAt: true, repliedAt: true, hidden: true } },
+  reviews: { select: { id: true, listingId: true, orderItemId: true, replyModeration: true, rating: true, text: true, tags: true, reply: true, createdAt: true, repliedAt: true, hidden: true } },
 } satisfies Prisma.BuyRequestInclude;
 type RequestRow = Prisma.BuyRequestGetPayload<{ include: typeof requestInclude }>;
 
@@ -169,6 +169,7 @@ export class RequestsService {
       sellerCity: r.seller.city,
       threadId: r.threads[0]?.id ?? null,
       needsMyAction: this.needsAction(r, role),
+      sellerRating: role === 'buyer' ? r.reviews.find((v) => !v.orderItemId && !v.listingId)?.rating ?? null : null,
       review: items.find(i=>i.review)?.review ?? null,
       canReview: items.some(i=>i.canReview),
     };
@@ -233,15 +234,19 @@ export class RequestsService {
     const allowed = listings.reduce<DeliveryMethod[]>((acc, l) => acc.filter((m) => l.deliveryOptions.includes(m)), DELIVERY_METHODS);
     await this.validateDelivery(input, allowed, listings[0].sellerId);
     const measurements = input.madeToMeasure ? await this.sewingMeasurements(buyerId, listings) : null;
-    const picked: Record<string, string | null> =
-      input.source === 'CART'
-        ? Object.fromEntries((await this.prisma.cartItem.findMany({ where: { userId: buyerId, listingId: { in: ids } } })).map((c) => [c.listingId, c.size]))
-        : (input.sizes ?? {});
-    // Sewn to measure, the size grid doesn't apply.
-    for (const l of measurements ? [] : listings.filter(multiSize)) {
-      const size = picked[l.id];
-      if (!size || !l.sizes.includes(size)) throw new BadRequestException({ message: `Выберите размер: ${l.title}`, code: 'SIZE', fields: { size: 'Выберите размер' } });
-    }
+    const cart = input.source === 'CART'
+      ? await this.prisma.cartItem.findMany({ where: { userId: buyerId, listingId: { in: ids } } })
+      : [];
+    const lines = listings.flatMap((listing) => {
+      const row = cart.find((c) => c.listingId === listing.id);
+      const size = row?.size ?? input.sizes?.[listing.id];
+      const sizes = measurements ? [] : [...(size ? [size] : []), ...(row?.extraSizes ?? [])];
+      if (!measurements && ((multiSize(listing) && !sizes.length) || sizes.some((s) => !sizeInStock(listing, s)) || new Set(sizes).size !== sizes.length)) {
+        throw new BadRequestException({ message: `Проверьте размер: ${listing.title}`, code: 'SIZE', fields: { size: 'Проверьте размер' } });
+      }
+      return (sizes.length ? sizes : [null]).map((size) => ({ listing, size }));
+    });
+    if (lines.length > 20) throw new BadRequestException({ message: 'Не больше 20 вещей у одного продавца за раз' });
 
     const existing = await this.prisma.buyRequest.findFirst({
       where: { buyerId, status: { in: ACTIVE_REQUEST }, items: { some: { listingId: { in: ids } } } },
@@ -252,8 +257,8 @@ export class RequestsService {
     const sellerId = listings[0].sellerId;
     // Several items of one seller: the seller's bundle discount applies (feature 10).
     const seller = await this.prisma.user.findUniqueOrThrow({ where: { id: sellerId }, select: { bundleDiscounts: true } });
-    const percent = listings.length > 1 ? discountFor(tiersOf(seller.bundleDiscounts), listings.length) : 0;
-    const priced = applyDiscount(listings.map((l) => l.price!), percent);
+    const percent = lines.length > 1 ? discountFor(tiersOf(seller.bundleDiscounts), lines.length) : 0;
+    const priced = applyDiscount(lines.map(({ listing }) => listing.price!), percent);
     // The buyer agreed to the total on their screen: a price edited (or a discount changed) since is not silently applied.
     if (input.expectedTotal != null && input.expectedTotal !== priced.total) {
       throw new ConflictException({ code: 'PRICE_CHANGED', message: 'Цена изменилась — проверьте сумму', priceTotal: priced.total });
@@ -274,10 +279,10 @@ export class RequestsService {
         status: 'PENDING_SELLER',
         expiresAt: new Date(Date.now() + REPLY_MS),
         items: {
-          create: listings.map((l, i) => ({
+          create: lines.map(({ listing: l, size }, i) => ({
             listingId: l.id,
             price: priced.itemPrices[i],
-            size: !measurements && multiSize(l) ? picked[l.id] : null,
+            size,
             ...(measurements ? { bodyMeasurements: measurements } : {}),
           })),
         },
@@ -417,7 +422,7 @@ export class RequestsService {
     const r = await this.load(id, sellerId);
     if (r.sellerId !== sellerId) throw new ForbiddenException({ message: 'Это действие недоступно' });
     if (r.status !== 'PENDING_SELLER') throw new ConflictException({ message: 'Статус сделки уже изменился — обновите страницу' });
-    const listingIds = r.items.map((i) => i.listingId);
+    const listingIds = [...new Set(r.items.map((i) => i.listingId))];
 
     const single = await this.prisma.$transaction(async (tx) => {
       // A size the seller has taken off since the request (sold elsewhere) can't be sold again — also when the
