@@ -17,7 +17,7 @@ import { useSession } from "./session";
 import { usePrefs } from "@/lib/prefs";
 import { OwnerActions } from "./owner-stats";
 import { Nefuda } from "./shop/nefuda";
-import { BrandMark, Hanko, IconHeart, Seal, StatusBadge } from "./ui";
+import { Hanko, IconHeart, Seal, StatusBadge } from "./ui";
 
 function BuyButton({ card, className }: { card: Card; className?: string }) {
   const router = useRouter();
@@ -159,9 +159,6 @@ export function ItemCard({ card, source = "search", eager, uniform }: { card: Ca
         <Link href={itemHref(card)} className="relative block overflow-hidden rounded-[18px]">
           <ItemPhoto card={card} eager={eager} uniform={uniform} onZoom={onZoom} className="rounded-[18px] transition duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:brightness-95" />
           {!negotiable && <PriceTag price={price} previous={referenceShown} className="absolute bottom-2.5 left-0 transition-opacity md:group-hover:opacity-0 md:[@media(hover:none)]:opacity-0" />}
-          {!card.cartSizes && card.seller.brand && card.status === "PUBLISHED" && (
-            <span className="absolute left-2.5 top-2.5 rounded-md bg-[#fffaf1] p-0.5 shadow-sm"><BrandMark /></span>
-          )}
           <span className="pointer-events-none absolute right-2.5 top-2.5 flex flex-col items-end gap-1 transition-opacity md:group-hover:opacity-0 md:[@media(hover:none)]:opacity-0">
             <CardMarks card={card} discount={discount} />
             <CardSeal card={card} stuck />
@@ -229,7 +226,7 @@ export function ItemCard({ card, source = "search", eager, uniform }: { card: Ca
               {reference && <s className="ml-1.5 text-sm font-normal text-muted">{referenceShown}</s>}
               {size && <span className="ml-2 text-sm font-normal text-ink-2">{size}</span>}
             </p>
-            <p className="flex items-center gap-1 text-sm"><span className="truncate">{card.title}</span>{mine && card.seller.brand && <BrandMark />}</p>
+            <p className="truncate text-sm">{card.title}</p>
             {card.scheduledAt ? (
               <p className="truncate text-xs font-medium text-indigo">Опубликуется {scheduleLabel(card.scheduledAt)}</p>
             ) : (
@@ -245,7 +242,6 @@ export function ItemCard({ card, source = "search", eager, uniform }: { card: Ca
             {/* A brand signs its items with its name («MIRARWEAR»), not with its account's nickname. */}
             <Link href={`/u/${card.seller.username}`} className="-my-1 flex min-w-0 items-center gap-1 py-1 text-xs text-muted hover:text-ink">
               <span className="truncate">{card.seller.brand || `@${card.seller.username}`}</span>
-              {card.seller.brand && <BrandMark />}
             </Link>
             {/* "Похожие" as on Wildberries: the closest matches to this card. */}
             {live && (

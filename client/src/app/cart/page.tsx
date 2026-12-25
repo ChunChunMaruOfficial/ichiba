@@ -319,7 +319,7 @@ function Cart({ me }: { me: Me | null }) {
             <div id="mobile-checkout" className="scroll-mt-24 lg:hidden">{checkoutForm("m", true)}</div>
             {available.length > 0 && <div className="my-4 flex items-center justify-between gap-2 text-sm">
               <label className="flex min-h-10 cursor-pointer items-center gap-2 font-medium">
-                <input type="checkbox" className="size-5 accent-indigo" disabled={busy} checked={all} onChange={e => toggle(available, e.target.checked)} />
+                <input type="checkbox" className="size-5 accent-shu" disabled={busy} checked={all} onChange={e => toggle(available, e.target.checked)} />
                 Выбрать всё
               </label>
               <span className="text-muted" aria-live="polite">Выбрано: {totalCount}</span>
@@ -332,7 +332,7 @@ function Cart({ me }: { me: Me | null }) {
               return (
                 <section key={seller.id} className="mb-7">
                   <div className="mb-3 flex min-h-10 items-center gap-2 border-t border-line pt-3">
-                    {groups.length > 1 && !!live.length && <input type="checkbox" aria-label={`Все вещи @${seller.username}`} checked={live.every(i => !excluded.has(i.id))} disabled={busy} className="size-5 shrink-0 accent-indigo" onChange={e => toggle(live, e.target.checked)} />}
+                    {groups.length > 1 && !!live.length && <input type="checkbox" aria-label={`Все вещи @${seller.username}`} checked={live.every(i => !excluded.has(i.id))} disabled={busy} className="size-5 shrink-0 accent-shu" onChange={e => toggle(live, e.target.checked)} />}
                     <Avatar username={seller.username} avatar={seller.avatar} className="size-7" />
                     <Link href={`/u/${seller.username}`} className="truncate font-semibold hover:underline">{group.items[0].seller.brand || `@${seller.username}`}</Link>
                     {!!selected?.discount && <span className="ml-auto shrink-0 text-sm text-ok">−{selected.discountPercent}% · {money.format(selected.discount)}</span>}
@@ -340,8 +340,8 @@ function Cart({ me }: { me: Me | null }) {
                   <Masonry items={group.items} source="search" breakpoints={[[0, 2], [720, 3]]} overlayPos="tl" overlay={card => (
                     <div className="flex flex-col items-start gap-1">
                       <div className="flex gap-1">
-                        {card.status === "PUBLISHED" && <label className="grid size-8 cursor-pointer place-items-center rounded-xl bg-surface/95 shadow-sm">
-                          <input className="size-5 cursor-pointer rounded-md accent-indigo" type="checkbox" aria-label={`Выбрать «${card.title}»`} checked={!excluded.has(card.id)} disabled={busy} onChange={e => toggle([card], e.target.checked)} />
+                        {card.status === "PUBLISHED" && <label className="grid size-10 cursor-pointer place-items-center rounded-xl bg-surface/95 shadow-sm focus-within:ring-2 focus-within:ring-ink">
+                          <input className="size-6 cursor-pointer accent-shu" type="checkbox" aria-label={`Выбрать «${card.title}»`} checked={!excluded.has(card.id)} disabled={busy} onChange={e => toggle([card], e.target.checked)} />
                         </label>}
                         <button type="button" disabled={busy} aria-label={`Убрать «${card.title}» из корзины`} onClick={() => void remove(card.id)} className="grid size-8 place-items-center rounded-full bg-surface/90 shadow-sm hover:bg-surface"><IconX className="size-4" /></button>
                       </div>
