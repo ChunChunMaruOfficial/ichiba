@@ -339,15 +339,15 @@ export function WardrobeView({ username, initial }: { username: string; initial?
                   <h1 title={name} className={clsx("min-w-0 font-bold leading-[1.05] [overflow-wrap:anywhere] md:text-6xl", name.length > 12 ? "text-xl" : name.length > 8 ? "text-2xl" : "text-3xl")}>
                     <span className="block md:truncate">{name}</span>
                   </h1>
-                  {s.brand && <BrandSeal className="shrink-0" />}
                   <SyncSeal sync={s.sync} />
                 </div>
-                <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-ink-2" title={`На ichiba с ${sinceLabel(s.createdAt)}`}>
+                <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-ink-2 [overflow-wrap:anywhere]" title={`На ichiba с ${sinceLabel(s.createdAt)}`}>
                   {s.brand && <>@{s.username} · </>}
                   {s.city && <>{s.city} · </>}
                   {!hideReg && <span>на ichiba с {sinceLabel(s.createdAt)}</span>}
                 </div>
               </div>
+              {s.brand && <BrandSeal className="shrink-0 scale-75 md:scale-100" />}
             </div>
             {/* The counts in a line, as on the item page. A zero is left out: «0 продано · 0 подписчиков» in big type
                 made a brand new on ichiba look abandoned. */}
@@ -378,7 +378,7 @@ export function WardrobeView({ username, initial }: { username: string; initial?
               s.bio && <p className="mt-4 max-w-xl [overflow-wrap:anywhere] text-[17px] leading-relaxed text-ink">{s.bio}</p>
             )}
           </div>
-          <div className="flex flex-col gap-4 max-md:[&>*]:w-full">
+          <div className={clsx("flex flex-col gap-4 max-md:[&>*]:w-full", !owner && "md:hidden")}>
             {!owner && me?.username !== s.username && (
               <span className="md:hidden">
                 <FollowButton seller={s} onChange={onFollow} block />
@@ -405,7 +405,7 @@ export function WardrobeView({ username, initial }: { username: string; initial?
             ) : null}
           </div>
           {/* How buying here goes, for a visitor: под кнопками, тихой последней строкой обложки. */}
-          {!owner && <p className="text-sm text-ink-2/90">Оплата при получении · способ получения указан у каждой вещи</p>}
+          {!owner && <p className="ml-auto self-end text-right text-sm text-ink-2/90 md:max-w-[42%] md:pt-16">Оплата при получении · способ получения указан у каждой вещи</p>}
         </header>
       )}
       {s && (

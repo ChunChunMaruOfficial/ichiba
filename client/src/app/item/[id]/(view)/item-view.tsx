@@ -692,15 +692,14 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
       <section ref={sellerStart} className="mt-16 overflow-hidden rounded-[28px] bg-surface shadow-[var(--shadow-paper)] ring-1 ring-line md:mt-24">
         <div className="flex items-center gap-4 p-5 md:gap-6 md:p-7">
           <Link href={`/u/${seller.username}`} aria-label={seller.brand ? `Профиль бренда ${seller.brand}` : `Профиль @${seller.username}`} className="shrink-0 transition hover:brightness-95">
-            <Avatar username={seller.username} avatar={seller.avatar} className="size-24 md:size-36" />
+            <Avatar username={seller.username} avatar={seller.avatar} className={seller.brand ? "size-16 sm:size-24 md:size-36" : "size-24 md:size-36"} />
           </Link>
           <div className="min-w-0 flex-1">
             {/* A brand by its name, the nickname small beside the city; zero counts are left out (see the wardrobe cover). */}
             <Link href={`/u/${seller.username}`} className="flex items-center gap-2 text-xl font-bold hover:underline md:text-2xl">
               <span className="truncate">{seller.brand || seller.username}</span>
-              {seller.brand && <BrandSeal className="shrink-0" />}
             </Link>
-            <p className="text-sm text-muted">
+            <p className="text-sm text-muted [overflow-wrap:anywhere]">
               {[
                 seller.brand && `@${seller.username}`,
                 seller.city,
@@ -719,6 +718,7 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
               className="mt-3"
             />
           </div>
+          {seller.brand && <BrandSeal className="shrink-0 scale-75 md:scale-90" />}
           {!l.isOwner && (
             <div className="hidden shrink-0 md:block">
               <FollowButton seller={seller} onChange={(v) => setSeller((s) => ({ ...s, isFollowing: v, followers: s.followers + (v ? 1 : -1) }))} />
