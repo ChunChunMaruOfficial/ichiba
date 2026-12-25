@@ -13,6 +13,8 @@ type Row = BrandApplication & {
   user: { id: string; username: string; email: string | null; createdAt: string; brandVerifiedAt: string | null; catalogApprovedAt: string | null; _count: { listings: number } };
 };
 
+const formatSize = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} МБ` : `${Math.max(1, Math.round(bytes / 1024))} КБ`);
+
 const TABS = [
   ["PENDING", "Новые"],
   ["APPROVED", "Одобренные"],
@@ -35,19 +37,36 @@ export default function AdminBrandsPage() {
 
   const act = async (r: Row, approve: boolean) => {
     const catalog = r.kind === "CATALOG";
-    const note = approve
-      ? (await confirm(
-          catalog
-            ? { title: `Допустить @${r.user.username} в основной каталог?`, message: `Новые вещи с биркой этого продавца будут в каталоге, поношенные и без бирки — на вторичке. Проверьте происхождение товаров. Ответ уйдёт на ${r.email ?? "почту из анкеты"}.`, confirmLabel: "Допустить" }
-            : { title: `Дать статус бренда «${r.brandName}»?`, message: `@${r.user.username} получит печать «Бренд», новые вещи встанут в основной каталог. Ответ уйдёт на ${r.email ?? "почту из анкеты"}.`, confirmLabel: "Одобрить" },
-        ))
-        ? ""
-        : null
-      : await prompt({ title: `Отклонить «${r.brandName}»?`, label: "Причина — её увидят в уведомлениях и в письме", multiline: true, confirmLabel: "Отклонить", danger: true });
-    if (note === null || (!approve && !note)) return;
+    let note: string | null = null;
+    let brandName: string | undefined;
+    if (approve && !catalog) {
+      // The brand's public name can be corrected here, like in the Telegram admin (brands.ts).
+      const name = await prompt({
+        title: `Дать статус бренда «${r.brandName}»?`,
+        message: `@${r.user.username} получит печать «Бренд», новые вещи встанут в основной каталог. Ответ уйдёт на ${r.email ?? "почту из анкеты"}.`,
+        label: "Название бренда на площадке",
+        initial: r.brandName,
+        placeholder: "Название бренда",
+        confirmLabel: "Одобрить",
+      });
+      if (name === null || !name.trim()) return;
+      brandName = name.trim();
+    } else if (approve) {
+      const ok = await confirm({
+        title: `Допустить @${r.user.username} в основной каталог?`,
+        message: `Новые вещи с биркой этого продавца будут в каталоге, поношенные и без бирки — на вторичке. Проверьте происхождение товаров. Ответ уйдёт на ${r.email ?? "почту из анкеты"}.`,
+        confirmLabel: "Допустить",
+      });
+      if (!ok) return;
+    } else {
+      note = await prompt({ title: `Отклонить «${r.brandName}»?`, label: "Причина — её увидят в уведомлениях и в письме", multiline: true, confirmLabel: "Отклонить", danger: true });
+      if (!note) return;
+    }
     setBusy(r.id);
     try {
-      await api(`/admin/brand-applications/${r.id}/${approve ? "approve" : "reject"}`, { body: { note: note || null } });
+      await api(`/admin/brand-applications/${r.id}/${approve ? "approve" : "reject"}`, {
+        body: approve ? { note: null, ...(brandName ? { brandName } : {}) } : { note },
+      });
       toast(approve ? (catalog ? "Продавец допущен в каталог" : "Статус бренда выдан") : "Заявка отклонена");
       await mutate();
     } catch (e) {
@@ -112,6 +131,30 @@ export default function AdminBrandsPage() {
                 </dd>
                 <dt className="text-muted">Контакт</dt>
                 <dd>{[r.contactName, r.email, r.phone, r.telegram].filter(Boolean).join(" · ")}</dd>
+                {r.logo?.m && (
+                  <>
+                    <dt className="text-muted">Логотип</dt>
+                    <dd>
+                      <img src={r.logo.m} alt={`Логотип «${r.brandName}»`} className="size-20 rounded-2xl object-cover" />
+                    </dd>
+                  </>
+                )}
+                {!!r.documents?.length && (
+                  <>
+                    <dt className="text-muted">Документы</dt>
+                    <dd className="flex flex-col gap-1">
+                      {r.documents.map((d) => (
+                        <a
+                          key={d.id}
+                          href={`/api/admin/brand-applications/${r.id}/documents/${d.id}`}
+                          className="truncate underline underline-offset-4"
+                        >
+                          {d.originalName} <span className="text-muted">· {formatSize(d.size)}</span>
+                        </a>
+                      ))}
+                    </dd>
+                  </>
+                )}
                 {r.links.length > 0 && (
                   <>
                     <dt className="text-muted">Ссылки</dt>

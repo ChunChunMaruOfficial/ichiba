@@ -9,6 +9,7 @@ import { useMoney } from "@/lib/money";
 import type { Deal } from "@/lib/types";
 import { useSession } from "./session";
 import { useToast } from "./toast";
+import { paymentLabel } from "./shipping";
 import { DeliveryLabel } from "./delivery-label";
 import { Button, ButtonLink, DealBadge, Field, Input, Modal } from "./ui";
 
@@ -220,6 +221,7 @@ export function DealCard({ deal, onChange, plain }: { deal: Deal; onChange: (d: 
         </p>
         <p className="text-xs text-muted">
           <DeliveryLabel method={deal.deliveryMethod} />
+          {deal.deliveryPayer && " · " + paymentLabel(deal.deliveryPayer)}
           {deal.sellerCity ? `, ${deal.sellerCity}` : ""} · {timeAgo(deal.createdAt)}
         </p>
         {/* Quick actions answer right here; they must not also open the chat. */}

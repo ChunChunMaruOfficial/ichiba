@@ -10,6 +10,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RedisService } from '../redis/redis.js';
 import { ACTIVE_REQUEST } from '../requests/requests.service.js';
+import { privateUploads } from '../brands/private-storage.js';
 
 const DAY = 24 * 3600 * 1000;
 
@@ -49,6 +50,11 @@ export class PrivacyService {
     if (leading) throw new ConflictException({ message: 'Вы участвуете в аукционе — дождитесь его окончания', code: 'ACTIVE_BIDS' });
 
     const listingIds = (await this.prisma.listing.findMany({ where: { sellerId: userId, status: { not: 'DELETED' } }, select: { id: true } })).map((l) => l.id);
+    // Private documents of the account's brand applications: the rows go with the application, the files go here.
+    const applicationDocs = await this.prisma.brandApplicationDocument.findMany({
+      where: { application: { userId } },
+      select: { storageKey: true },
+    });
     await this.prisma.$transaction([
       this.prisma.auction.updateMany({ where: { listingId: { in: listingIds }, status: 'ACTIVE' }, data: { status: 'CANCELLED' } }),
       this.prisma.listing.updateMany({ where: { id: { in: listingIds }, status: { not: 'SOLD' } }, data: { status: 'DELETED' } }),
@@ -119,6 +125,7 @@ export class PrivacyService {
         },
       }),
     ]);
+    await Promise.allSettled(applicationDocs.map((d) => privateUploads().delete(d.storageKey)));
     forgetSessionStatus(userId);
     this.logger.log(`account ${userId} deleted by its owner`);
   }

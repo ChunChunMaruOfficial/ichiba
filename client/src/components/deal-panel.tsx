@@ -6,6 +6,7 @@ import { useState } from "react";
 import { DealActions } from "@/components/deal-actions";
 import { DealReview } from "@/components/reviews";
 import { useToast } from "@/components/toast";
+import { paymentLabel } from "./shipping";
 import { DeliveryLabel } from "@/components/delivery-label";
 import { Button, ButtonLink, DealBadge, Field, IconCheck, IconChevronDown, Modal, Textarea } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
@@ -186,6 +187,7 @@ export function DealPanel({ deal, onChange }: { deal: Deal; onChange: (d?: Deal)
             </p>
             <p className="text-muted">
               <DeliveryLabel method={deal.deliveryMethod} />
+              {deal.deliveryPayer && " · " + paymentLabel(deal.deliveryPayer)}
               {deal.deliveryPoint ? ` · ${deal.deliveryPoint}` : deal.sellerCity ? ` · ${deal.sellerCity}` : ""}
             </p>
           </div>

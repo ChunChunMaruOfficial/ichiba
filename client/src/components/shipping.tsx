@@ -10,9 +10,23 @@ export const carriers = { BELPOST: "Белпочта", EUROPOST: "Европоч
 export type Carrier = keyof typeof carriers;
 export const codes = Object.keys(carriers) as Carrier[];
 export type Origin = { name: string; phone: string; city: string; address: string };
-export type Recipient = Origin & { pointCode?: string; carrier: Carrier; kind: "POINT" | "DOOR"; postalCode: string };
+export type Payer = "BUYER" | "SELLER";
+export function paymentLabel(p?: Payer | null) {
+  return p === "SELLER"
+    ? "Доставку оплачивает продавец"
+    : p === "BUYER"
+      ? "Доставку оплачивает покупатель"
+      : "Оплату доставки уточните в чате";
+}
+export type Recipient = Origin & {
+  payer?: Payer;
+  pointCode?: string;
+  carrier: Carrier;
+  kind: "POINT" | "DOOR";
+  postalCode: string;
+};
 export type Parcel = { name: string; weight: number; length: number; width: number; height: number };
-export type Dispatch = { origin: Origin; carriers: Carrier[]; templates: Parcel[] };
+export type Dispatch = { payer?: Payer | "CHOICE"; origin: Origin; carriers: Carrier[]; templates: Parcel[] };
 export type Profile = { revision: number; addresses: Recipient[]; dispatch: Dispatch | null };
 export const blank = (phone = "", carrier: Carrier = "BELPOST"): Recipient => ({
   name: "",
@@ -180,19 +194,24 @@ export function ParcelFields({ value: p, onChange: set }: { value: Parcel; onCha
 }
 export function useCheckoutShipping(id: string | undefined, ids: string[], phone: string) {
   const profile = useShippingProfile(id);
-  const options = useSWR(id && ids.length ? ["/shipping/options", ids] : null, () =>
-    api<Record<string, Carrier[]>>("/shipping/options", { body: { ids } }),
+  const options = useSWR(id && ids.length ? ["/shipping/checkout", ids] : null, () =>
+    api<Record<string, { carriers: Carrier[]; payer: Payer | "CHOICE" }>>("/shipping/checkout", { body: { ids } }),
   );
+  const [payers, setPayers] = useState<Record<string, Payer>>({});
+  function payer(s: string): Payer {
+    const rule = options.data?.[s]?.payer;
+    return rule && rule !== "CHOICE" ? rule : (payers[s] ?? "BUYER");
+  }
   const [editing, edit] = useState<Record<string, boolean>>({});
   const [edits, set] = useState<Record<string, Recipient>>({});
   function selection(s: string) {
-    const allowed = options.data?.[s] ?? codes;
+    const allowed = options.data?.[s]?.carriers ?? codes;
     const saved = profile.data?.addresses.filter((a) => allowed.includes(a.carrier)) ?? [];
     const current = allowed.includes(edits[s]?.carrier) ? edits[s] : (saved[0] ?? blank(phone, allowed[0]));
     return { allowed, saved, current };
   }
   return {
-    recipient: (s: string) => selection(s).current,
+    recipient: (s: string) => ({ ...selection(s).current, payer: payer(s) }),
     ready: !!options.data && !!(profile.data || profile.error),
     render(s: string) {
       if (options.error)
@@ -249,6 +268,29 @@ export function useCheckoutShipping(id: string | undefined, ids: string[], phone
           ) : (
             <RecipientFields sellerId={s} value={current} options={allowed} onChange={change} />
           )}
+          <fieldset className="min-w-0 space-y-2 border-t border-line pt-4">
+            <legend className="text-sm font-bold">Кто оплачивает доставку</legend>
+            {(options.data[s]?.payer ?? "CHOICE") === "CHOICE" ? (
+              <div className="flex flex-wrap gap-2">
+                {(["BUYER", "SELLER"] as const).map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    className={chip(payer(s) === v)}
+                    aria-pressed={payer(s) === v}
+                    onClick={() => setPayers((prev) => ({ ...prev, [s]: v }))}
+                  >
+                    {v === "BUYER" ? "Я, покупатель" : "Продавец"}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm">{paymentLabel(payer(s))}</p>
+            )}
+            <p className="text-xs text-ink-2">
+              Доставка оплачивается отдельно. Согласуйте способ оплаты с продавцом до отправки.
+            </p>
+          </fieldset>
           <Estimate a={current} sellerId={s} key={JSON.stringify(current)} />
           <Link href="/settings/shipping" target="_blank" className="text-sm text-indigo underline underline-offset-4">
             Мои адреса ↗

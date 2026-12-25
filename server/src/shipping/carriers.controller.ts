@@ -38,7 +38,7 @@ export class CarriersController {
   private async service(sellerId: string) {
     const cfg = accountFor(sellerId);
     if (!cfg) throw new ServiceUnavailableException('СДЭК оформляется вручную');
-    const row = await this.db.shippingProfile.findFirst({ where: { userId: sellerId, user: { brandVerifiedAt: { not: null } } } });
+    const row = await this.db.shippingProfile.findFirst({ where: { userId: sellerId } });
     const settings = dispatch.safeParse(row?.dispatch).data;
     if (!settings?.carriers.includes('CDEK')) throw new NotFoundException('СДЭК отключён');
     return { api: new Cdek(cfg), settings };
@@ -73,6 +73,7 @@ export class CarriersController {
   @Post(':id/register')
   async register(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(approve)) b: z.infer<typeof approve>) {
     const { row, api, a, d } = await this.load(u.id, id);
+    if (a.payer === 'BUYER') throw new BadRequestException('Оплату получателем оформите в кабинете службы');
     if (!api.cfg.live || !api.cfg.allowOrders || d.mode !== 'MANUAL' || d.preparedAt !== b.preparedAt || row.status !== 'WAITING_HANDOVER')
       throw new ConflictException('Регистрация недоступна. Обновите сделку');
     const route = await api.route(a);

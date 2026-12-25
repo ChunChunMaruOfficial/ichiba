@@ -7,6 +7,7 @@ import useSWR, { useSWRConfig } from "swr";
 import { forgetAccount, rememberAccount, type RememberedAccount } from "@/lib/accounts";
 import { api, ApiError } from "@/lib/api";
 import { notificationHref, notificationText, type NotificationRow } from "@/lib/notifications";
+import { safeNext } from "@/lib/next-path";
 import { connectRealtime, type RealtimeStatus } from "@/lib/realtime";
 import type { ChatMessage, Me, MessageRisk, Meta } from "@/lib/types";
 import { AuthModal } from "./auth-modal";
@@ -21,7 +22,8 @@ interface SessionValue {
   switchAccount: (account: RememberedAccount) => Promise<void>;
   /** Runs `action` now if signed in; otherwise opens the auth modal and runs it after sign-in (frame 18). */
   requireAuth: (action: (me: Me) => void | Promise<void>) => void;
-  openAuth: () => void;
+  /** Opens sign-in; `next` is a path on this site to open right after sign-in (checked by safeNext). */
+  openAuth: (next?: string) => void;
   /** "live" when the socket is up; otherwise pages poll for fresh data. */
   realtime: RealtimeStatus;
 }
@@ -111,8 +113,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [authOpen, setAuthOpen] = useState(false);
   const pending = useRef<((me: Me) => void | Promise<void>) | null>(null);
+  const nextPath = useRef<string | null>(null);
 
-  const openAuth = useCallback(() => setAuthOpen(true), []);
+  const openAuth = useCallback((next?: string) => {
+    nextPath.current = safeNext(next);
+    setAuthOpen(true);
+  }, []);
 
   const user = data?.user ?? null;
   const userId = user?.id;
@@ -228,6 +234,15 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       setAuthOpen(false);
       const action = pending.current;
       pending.current = null;
+      const next = nextPath.current;
+      nextPath.current = null;
+      // A page asking for sign-in and a return path (RequireAuth on /sellers/apply): back there right away, for new
+      // accounts too (onboarding is optional).
+      if (next) {
+        router.replace(next);
+        if (action) await action(me);
+        return;
+      }
       // New accounts go through the optional swipe onboarding first (frame 18), then the original action.
       if (isNew && !me.onboardedAt) {
         router.push("/welcome");
@@ -298,6 +313,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         open={authOpen}
         onClose={() => {
           pending.current = null;
+          nextPath.current = null;
           setAuthOpen(false);
         }}
         onSignedIn={onSignedIn}

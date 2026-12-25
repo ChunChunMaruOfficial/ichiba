@@ -382,6 +382,8 @@ model Photo {
   owner     User          @relation("PhotoOwner", fields: [ownerId], references: [id])
   /// Set when this photo is someone's profile photo (kept by the orphan cleanup).
   avatarOf  User?         @relation("UserAvatar")
+  /// Set when this photo is the logo of a brand application.
+  brandApplicationLogos BrandApplication[] @relation("BrandApplicationLogo")
   /// Set when this photo is the cover of a reader's journal article (kept by the orphan cleanup).
   articleCoverOf JournalArticle? @relation("JournalCover")
   listingId String?
@@ -1254,11 +1256,32 @@ model BrandApplication {
   status      String    @default("PENDING")
   adminNote   String?
   reviewedAt  DateTime?
+  /// The brand's logo (a photo of the applicant: POST /media?for=avatar).
+  logoMediaId String?
+  logo        Photo?    @relation("BrandApplicationLogo", fields: [logoMediaId], references: [id], onDelete: SetNull)
+  documents   BrandApplicationDocument[]
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
   @@index([status, createdAt])
   @@index([userId])
+}
+
+/// A private document attached to a brand application (trademark certificate, distributor letter …). The file lives in
+/// the private storage (PRIVATE_UPLOADS_*), never in the public media storage; only admins download it
+/// (GET /admin/brand-applications/:id/documents/:docId).
+model BrandApplicationDocument {
+  id            String           @id @default(uuid())
+  applicationId String
+  application   BrandApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  /// Random key in the private storage, never a path from the client.
+  storageKey    String           @unique
+  originalName  String
+  mime          String
+  size          Int
+  createdAt     DateTime         @default(now())
+
+  @@index([applicationId])
 }
 
 /// «Жалобы и обращения» (/complaint): the electronic complaint form with an answer that a marketplace must run

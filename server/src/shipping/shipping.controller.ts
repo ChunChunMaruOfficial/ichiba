@@ -1,15 +1,4 @@
-import {
-  BadRequestException,
-  Body,
-  ConflictException,
-  Controller,
-  ForbiddenException,
-  Get,
-  Param,
-  ParseUUIDPipe,
-  Post,
-  Put,
-} from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Get, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
 import { z } from 'zod';
 import { AuthUser, CurrentUser } from '../auth/auth.guard.js';
 import { ZodPipe } from '../common/zod.js';
@@ -26,7 +15,7 @@ const profile = z.object({
 const sellers = z.object({ ids: z.array(z.string().min(1).max(80)).max(100) });
 
 import { accountFor } from './cdek.js';
-import { shippingOptions } from './options.js';
+import { checkoutOptions, shippingOptions } from './options.js';
 
 @Controller('shipping')
 export class ShippingController {
@@ -44,7 +33,7 @@ export class ShippingController {
     if (!id) return {};
     const row = await this.db.shippingProfile.findFirst({ where: { userId: id, user: { brandVerifiedAt: { not: null } } } });
     const settings = dispatch.safeParse(row?.dispatch).data;
-    return settings?.carriers.includes('EUROPOST') ? { weight: settings.templates[0]?.weight } : {};
+    return settings?.carriers.includes('EUROPOST') ? { business: true, weight: settings.templates[0]?.weight } : {};
   }
 
   @Post('connections')
@@ -60,10 +49,6 @@ export class ShippingController {
 
   @Put('profile')
   async save(@CurrentUser() user: AuthUser, @Body(new ZodPipe(profile)) body: z.infer<typeof profile>) {
-    if (body.dispatch) {
-      const owner = await this.db.user.findUniqueOrThrow({ where: { id: user.id }, select: { brandVerifiedAt: true } });
-      if (!owner.brandVerifiedAt) throw new ForbiddenException({ message: 'Настройки отправителя доступны брендам' });
-    }
     const data = { addresses: body.addresses, dispatch: body.dispatch ?? Prisma.DbNull };
     try {
       if (body.revision === 0) await this.db.shippingProfile.create({ data: { userId: user.id, ...data } });
@@ -83,6 +68,11 @@ export class ShippingController {
   }
 
   // Only the enabled carrier codes are public to other shoppers.
+  @Post('checkout')
+  checkout(@Body(new ZodPipe(sellers)) body: z.infer<typeof sellers>) {
+    return checkoutOptions(this.db, body.ids);
+  }
+
   @Post('options')
   options(@Body(new ZodPipe(sellers)) body: z.infer<typeof sellers>) {
     return shippingOptions(this.db, body.ids);
@@ -97,10 +87,9 @@ export class ShippingController {
     const { onlyNew, ...box } = input;
     const row = await this.db.shippingProfile.findUnique({
       where: { userId: user.id },
-      select: { dispatch: true, user: { select: { brandVerifiedAt: true } } },
+      select: { dispatch: true },
     });
-    if (!row?.user.brandVerifiedAt) throw new ForbiddenException();
-    if (!row.dispatch) throw new BadRequestException({ message: 'Заполните данные отправителя в настройках' });
+    if (!row?.dispatch) throw new BadRequestException({ message: 'Заполните данные отправителя в настройках' });
     const shipment = { mode: 'MANUAL', origin: dispatch.parse(row.dispatch).origin, parcel: box, preparedAt: new Date().toISOString() };
     const saved = await this.db.buyRequest.updateMany({
       where: {

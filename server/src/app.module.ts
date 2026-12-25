@@ -62,6 +62,7 @@ import { UsersController, UsersService } from './users/users.service.js';
 import { NotifyEmailController } from './users/notify-email.js';
 import { TgPostParser } from './tg/parse.js';
 import { AdminBrandApplicationsController, BrandApplicationsController, BrandApplicationsService } from './brands/brand-applications.js';
+import { PrivateUploadsService } from './brands/private-storage.js';
 import { AdminComplaintsController, ComplaintsController, ComplaintsService } from './complaints/complaints.js';
 import { AdminJournalController, JournalController, JournalService } from './journal/journal.js';
 import { MediaBackupService } from './backup/media-backup.js';
@@ -183,6 +184,7 @@ const BEHIND_EDGE = !!(process.env.TRUST_PROXY || process.env.RAILWAY_ENVIRONMEN
     ShopImportService,
     HandListingsService,
     BrandApplicationsService,
+    PrivateUploadsService,
     ComplaintsService,
     JournalService,
     MediaBackupService,

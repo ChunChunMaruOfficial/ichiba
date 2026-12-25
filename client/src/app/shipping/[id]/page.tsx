@@ -1,4 +1,5 @@
 "use client";
+import { paymentLabel } from "@/components/shipping";
 import { Registration, Rate, type SavedDraft } from "@/components/shipping-services";
 import { DeliveryHistory, type DeliveryEvent } from "@/components/delivery-history";
 import Link from "next/link";
@@ -44,7 +45,9 @@ const date = (v: string) =>
   new Date(v).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 export default function Page() {
   const { id } = useParams<{ id: string }>();
-  return <RequireAuth reason="чтобы посмотреть доставку">{(me) => <Shipment key={id + me.id} id={id} me={me} />}</RequireAuth>;
+  return (
+    <RequireAuth reason="чтобы посмотреть доставку">{(me) => <Shipment key={id + me.id} id={id} me={me} />}</RequireAuth>
+  );
 }
 function Shipment({ id, me }: { id: string; me: Me }) {
   const {
@@ -53,7 +56,7 @@ function Shipment({ id, me }: { id: string; me: Me }) {
     mutate,
   } = useSWR<Order>(["/requests/" + id, me.id], () => api<Order>("/requests/" + id), { refreshInterval: 30000 });
   const seller = d?.role === "seller";
-  const profile = useShippingProfile(seller && me.isBrand ? me.id : undefined);
+  const profile = useShippingProfile(seller ? me.id : undefined);
   const toast = useToast();
   const [chosen, pick] = useState<Parcel>();
   const [track, enter] = useState("");
@@ -68,7 +71,9 @@ function Shipment({ id, me }: { id: string; me: Me }) {
     );
   const settings = profile.data?.dispatch;
   const parcel = chosen ?? d.shipment?.parcel ?? settings?.templates[0] ?? box;
-  const address = d.recipient ? formatAddress(d.recipient) : [d.deliveryPoint, d.counterpart.phone].filter(Boolean).join(", ");
+  const address = d.recipient
+    ? formatAddress(d.recipient)
+    : [d.deliveryPoint, d.counterpart.phone].filter(Boolean).join(", ");
   async function copy(text: string) {
     try {
       await navigator.clipboard.writeText(text);
@@ -99,6 +104,7 @@ function Shipment({ id, me }: { id: string; me: Me }) {
       <TitleWithKanji kanji="便">{d.recipient ? route(d.recipient.carrier) : "Доставка"}</TitleWithKanji>
       <section className={card + " space-y-4 break-words"}>
         <h2 className="text-xl font-bold">{stages[d.status]}</h2>
+        <p className="rounded-2xl bg-indigo/5 px-4 py-3 font-medium text-indigo">{paymentLabel(d.deliveryPayer)}</p>
         <p>{d.items.map((i) => i.title).join(" · ")}</p>
         {d.trackingNumber && (
           <div className="border-y border-dashed border-line py-4">
@@ -138,7 +144,7 @@ function Shipment({ id, me }: { id: string; me: Me }) {
           </Button>
         </section>
       )}
-      {seller && me.isBrand && d.status === "WAITING_HANDOVER" && (!d.shipment?.mode || d.shipment.mode === "MANUAL") && (
+      {seller && d.status === "WAITING_HANDOVER" && (!d.shipment?.mode || d.shipment.mode === "MANUAL") && (
         <section className={card + " space-y-4 break-words"}>
           <h2 className="text-lg font-bold">Черновик отправления</h2>
           {d.shipment && (
@@ -169,7 +175,7 @@ function Shipment({ id, me }: { id: string; me: Me }) {
                   </button>
                 ))}
               </div>
-              {d.recipient && <Rate a={d.recipient} weight={parcel.weight} />}
+              {d.recipient && <Rate business={!!me.isBrand} a={d.recipient} weight={parcel.weight} />}
               <ParcelFields value={parcel} onChange={pick} />
               <Button type="submit" loading={busy}>
                 Сохранить черновик
@@ -183,9 +189,15 @@ function Shipment({ id, me }: { id: string; me: Me }) {
                   variant="secondary"
                   onClick={() =>
                     copy(
-                      [address, origin?.name, origin?.phone, origin?.city, origin?.address, formatBox(d.shipment!.parcel)].join(
-                        "\n",
-                      ),
+                      [
+                        address,
+                        paymentLabel(d.deliveryPayer),
+                        origin?.name,
+                        origin?.phone,
+                        origin?.city,
+                        origin?.address,
+                        formatBox(d.shipment!.parcel),
+                      ].join("\n"),
                     )
                   }
                 >
@@ -196,20 +208,17 @@ function Shipment({ id, me }: { id: string; me: Me }) {
           )}
         </section>
       )}
-      {seller &&
-        me.isBrand &&
-        d.recipient?.carrier === "CDEK" &&
-        d.shipment &&
-        ["WAITING_HANDOVER", "IN_TRANSIT"].includes(d.status) && (
-          <Registration
-            key={d.shipment.preparedAt}
-            id={id}
-            sellerId={me.id}
-            draft={d.shipment}
-            refresh={() => void mutate()}
-            enter={enter}
-          />
-        )}
+      {seller && d.recipient?.carrier === "CDEK" && d.shipment && ["WAITING_HANDOVER", "IN_TRANSIT"].includes(d.status) && (
+        <Registration
+          key={d.shipment.preparedAt}
+          id={id}
+          sellerId={me.id}
+          buyerPays={d.deliveryPayer === "BUYER"}
+          draft={d.shipment}
+          refresh={() => void mutate()}
+          enter={enter}
+        />
+      )}
       {seller && d.status === "WAITING_HANDOVER" && (
         <form
           className={card + " grid gap-4"}
@@ -223,7 +232,14 @@ function Shipment({ id, me }: { id: string; me: Me }) {
             htmlFor="tracking"
             hint="Подтвердите только после передачи посылки службе. Покупатель получит уведомление."
           >
-            <Input id="tracking" required minLength={4} maxLength={40} value={track} onChange={(e) => enter(e.target.value)} />
+            <Input
+              id="tracking"
+              required
+              minLength={4}
+              maxLength={40}
+              value={track}
+              onChange={(e) => enter(e.target.value)}
+            />
           </Field>
           <Button type="submit" loading={busy}>
             Подтвердить отправку

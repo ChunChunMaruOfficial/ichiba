@@ -57,7 +57,7 @@ function Book({ me, initial, update }: { me: Me; initial: Profile; update: (v: P
     try {
       const result = await api<Profile>("/shipping/profile", {
         method: "PUT",
-        body: { ...p, dispatch: me.isBrand ? p.dispatch : null },
+        body: { ...p, dispatch: p.dispatch },
       });
       setProfile(result);
       update(result);
@@ -150,74 +150,97 @@ function Book({ me, initial, update }: { me: Me; initial: Profile; update: (v: P
           )
         )}
       </section>
-      {me.isBrand && (
-        <form
-          id="dispatch"
-          className="scroll-mt-24 space-y-5 border-t border-line pt-8"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save({ ...profile, dispatch: d });
-          }}
-        >
-          <h2 className="text-xl font-bold">Отправка от бренда</h2>
-          <p className="text-sm text-ink-2">
-            Выберите службы для покупателей. Если автоматическое оформление недоступно, перенесите данные из черновика в
-            кабинет службы.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {codes.map((c) => {
-              const on = d.carriers.includes(c);
-              return (
-                <button
-                  key={c}
-                  className={chip(on)}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => change({ ...d, carriers: on ? d.carriers.filter((k) => k !== c) : [...d.carriers, c] })}
-                >
-                  {route(c)}
-                </button>
-              );
-            })}
-          </div>
-          {!d.carriers.length && <p role="alert">Выберите хотя бы одну службу</p>}
-          <div className={card}>
-            <ContactFields sender value={d.origin} onChange={(origin) => change({ ...d, origin })} />
-          </div>
-          <ConnectionInfo key={profile.revision} sellerId={me.id} />
-          <h3 className="text-lg font-bold">Шаблоны упаковки</h3>
-          <p className="text-sm text-ink-2">Первый шаблон подставится в черновик. Укажите вес вместе с упаковкой.</p>
-          {d.templates.map((p, i) => (
-            <div key={i} className={card + " space-y-4"}>
-              <p className="text-sm text-ink-2">{formatBox(p)}</p>
-              <ParcelFields
-                value={p}
-                onChange={(v) => change({ ...d, templates: d.templates.map((x, j) => (j === i ? v : x)) })}
-              />
+      <form
+        id="dispatch"
+        className="scroll-mt-24 space-y-5 border-t border-line pt-8"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save({ ...profile, dispatch: d });
+        }}
+      >
+        <h2 className="text-xl font-bold">{me.isBrand ? "Отправка от бренда" : "Мои отправления"}</h2>
+        <p className="text-sm text-ink-2">
+          Выберите службы для покупателей. Если автоматическое оформление недоступно, перенесите данные из черновика в
+          кабинет службы.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {codes.map((c) => {
+            const on = d.carriers.includes(c);
+            return (
               <button
+                key={c}
+                className={chip(on)}
                 type="button"
-                className="text-sm text-shu"
-                onClick={() => change({ ...d, templates: d.templates.filter((_, j) => j !== i) })}
+                aria-pressed={on}
+                onClick={() => change({ ...d, carriers: on ? d.carriers.filter((k) => k !== c) : [...d.carriers, c] })}
               >
-                Удалить шаблон
+                {route(c)}
               </button>
-            </div>
-          ))}
-          {d.templates.length < 20 && (
-            <Button
+            );
+          })}
+        </div>
+        <fieldset className={card + " space-y-3"}>
+          <legend className="font-bold">Кто оплачивает доставку</legend>
+          <div className="flex flex-wrap gap-2">
+            {(["CHOICE", "SELLER", "BUYER"] as const).map((payer) => (
+              <button
+                key={payer}
+                type="button"
+                aria-pressed={(d.payer ?? "CHOICE") === payer}
+                className={chip((d.payer ?? "CHOICE") === payer)}
+                onClick={() => change({ ...d, payer })}
+              >
+                {{ CHOICE: "На выбор покупателя", SELLER: "Я, продавец", BUYER: "Покупатель" }[payer]}
+              </button>
+            ))}
+          </div>
+          <p className="text-sm text-ink-2">
+            Условие действует для новых заказов. Стоимость доставки оплачивается отдельно от товара.
+          </p>
+        </fieldset>
+        {!d.carriers.length && <p role="alert">Выберите хотя бы одну службу</p>}
+        <div className={card}>
+          <ContactFields sender value={d.origin} onChange={(origin) => change({ ...d, origin })} />
+        </div>
+        {me.isBrand ? (
+          <ConnectionInfo key={profile.revision} sellerId={me.id} />
+        ) : (
+          <p className="text-sm text-ink-2">
+            Сохраните черновик в заказе, перенесите данные в кабинет службы и укажите трек после отправки.
+          </p>
+        )}
+        <h3 className="text-lg font-bold">Шаблоны упаковки</h3>
+        <p className="text-sm text-ink-2">Первый шаблон подставится в черновик. Укажите вес вместе с упаковкой.</p>
+        {d.templates.map((p, i) => (
+          <div key={i} className={card + " space-y-4"}>
+            <p className="text-sm text-ink-2">{formatBox(p)}</p>
+            <ParcelFields
+              value={p}
+              onChange={(v) => change({ ...d, templates: d.templates.map((x, j) => (j === i ? v : x)) })}
+            />
+            <button
               type="button"
-              variant="secondary"
-              onClick={() => change({ ...d, templates: [...d.templates, { ...box }] })}
+              className="text-sm text-shu"
+              onClick={() => change({ ...d, templates: d.templates.filter((_, j) => j !== i) })}
             >
-              ＋ Добавить шаблон
-            </Button>
-          )}
-          {editing && <p>Сначала сохраните или закройте адрес.</p>}
-          <Button block type="submit" disabled={!d.carriers.length || !!editing} loading={busy}>
-            Сохранить настройки отправки
+              Удалить шаблон
+            </button>
+          </div>
+        ))}
+        {d.templates.length < 20 && (
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => change({ ...d, templates: [...d.templates, { ...box }] })}
+          >
+            ＋ Добавить шаблон
           </Button>
-        </form>
-      )}
+        )}
+        {editing && <p>Сначала сохраните или закройте адрес.</p>}
+        <Button block type="submit" disabled={!d.carriers.length || !!editing} loading={busy}>
+          Сохранить настройки отправки
+        </Button>
+      </form>
     </div>
   );
 }

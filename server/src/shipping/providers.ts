@@ -11,6 +11,7 @@ export const providers = {
 export const recipient = z
   .object({
     carrier,
+    payer: z.enum(['BUYER', 'SELLER']).optional(),
     pointCode: z.string().trim().max(40).optional(),
     kind: z.enum(['POINT', 'DOOR']),
     name: text(100, 2),
@@ -32,6 +33,7 @@ export const parcel = z.object({
   height: dimension,
 });
 export const dispatch = z.object({
+  payer: z.enum(['BUYER', 'SELLER', 'CHOICE']).optional(),
   carriers: z
     .array(carrier)
     .min(1)

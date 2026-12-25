@@ -76,7 +76,7 @@ export default function MiniApp() {
       {me ? <Pocket key={me.id} me={me}/> : <section className="rounded-3xl bg-surface p-6">
         <h1 className="font-display text-3xl mb-3">Всё под рукой</h1>
         <p className="mb-6 text-muted">Следите за покупками, отвечайте на предложения и управляйте вещами в Telegram.</p>
-        <Button disabled={loading || signingIn} onClick={openAuth}>{loading || signingIn ? "Входим…" : "Войти в ichiba"}</Button>
+        <Button disabled={loading || signingIn} onClick={() => openAuth()}>{loading || signingIn ? "Входим…" : "Войти в ichiba"}</Button>
         {error && <p role="status">{error}</p>}
       </section>}
     </div>

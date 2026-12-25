@@ -174,7 +174,7 @@ export function euroRate(grams: number, door: boolean) {
   const cents = (kg <= 1 ? 528 : kg <= 2 ? 608 : kg <= 5 ? 712 : 1045) + Math.max(0, kg - 10) * 135 + (door ? 550 : 0);
   return (Math.round(cents * 1.2) / 100).toFixed(2);
 }
-export function Rate({ a, weight }: { a: Recipient; weight: number }) {
+export function Rate({ a, weight, business }: { a: Recipient; weight: number; business: boolean }) {
   if (a.carrier === "BELPOST")
     return (
       <a className="text-sm text-indigo underline" href="https://tarifikator.belpost.by/" target="_blank" rel="noreferrer">
@@ -182,6 +182,17 @@ export function Rate({ a, weight }: { a: Recipient; weight: number }) {
       </a>
     );
   if (a.carrier !== "EUROPOST") return null;
+  if (!business)
+    return (
+      <a
+        href="https://evropochta.by/services/tariffs_fl/"
+        target="_blank"
+        rel="noreferrer"
+        className="text-sm text-indigo underline"
+      >
+        Тарифы Европочты для физических лиц ↗
+      </a>
+    );
   const price = euroRate(weight, a.kind === "DOOR");
   return (
     <div className="grid gap-1 text-sm text-ink-2">
@@ -209,10 +220,10 @@ const describe = (q: Quote) =>
 export function Estimate({ a, sellerId }: { a: Recipient; sellerId: string }) {
   const connected = useConnection(a.carrier === "CDEK" ? sellerId : undefined);
   const { data } = useSWR(a.carrier === "EUROPOST" ? ["weight", sellerId] : null, () =>
-    api<{ weight?: number }>("/shipping/weight", { body: { ids: [sellerId] } }),
+    api<{ weight?: number; business?: boolean }>("/shipping/weight", { body: { ids: [sellerId] } }),
   );
   const [result, set] = useState("");
-  if (a.carrier !== "CDEK") return <Rate a={a} weight={data?.weight ?? 0} />;
+  if (a.carrier !== "CDEK") return <Rate business={!!data?.business} a={a} weight={data?.weight ?? 0} />;
   if (!connected?.live) return null;
   return (
     <div className="grid gap-2 text-sm">
@@ -227,7 +238,7 @@ export function Estimate({ a, sellerId }: { a: Recipient; sellerId: string }) {
                 describe(await api<Quote>("/shipping/cdek/estimate", { body: { sellerId, recipient: a } })),
             );
           } catch {
-            set("Проверьте поля и выбранный ПВЗ. Если расчёт недоступен, уточните цену у бренда.");
+            set("Проверьте поля и выбранный ПВЗ. Если расчёт недоступен, уточните цену у продавца.");
           }
         }}
       >
@@ -245,6 +256,7 @@ export type SavedDraft = {
   invoiceId?: string;
 };
 export function Registration({
+  buyerPays,
   id,
   sellerId,
   draft,
@@ -253,6 +265,7 @@ export function Registration({
 }: {
   id: string;
   sellerId: string;
+  buyerPays: boolean;
   draft: SavedDraft;
   refresh: () => void;
   enter: (v: string) => void;
@@ -295,7 +308,7 @@ export function Registration({
   }
   return (
     <section className="grid gap-3 rounded-3xl border border-line bg-surface p-5 text-sm">
-      <h2 className="text-lg font-bold">СДЭК · {connection.live ? "договор бренда" : "тестовый режим"}</h2>
+      <h2 className="text-lg font-bold">СДЭК · {connection.live ? "договор продавца" : "тестовый режим"}</h2>
       {draft.mode === "CDEK" ? (
         <>
           <Button disabled={busy} onClick={() => run("status")}>
@@ -317,7 +330,10 @@ export function Registration({
             Рассчитать по сохранённому черновику
           </Button>
           {quote && <b>{describe(quote)}</b>}
-          {quote && connection.orders && (
+          {buyerPays && (
+            <p>Доставку оплачивает покупатель. Оформите отправку вручную и согласуйте способ оплаты с получателем.</p>
+          )}
+          {quote && !buyerPays && connection.orders && (
             <>
               <label className="flex gap-3">
                 <input type="checkbox" checked={paid} onChange={(e) => confirmPaid(e.target.checked)} />

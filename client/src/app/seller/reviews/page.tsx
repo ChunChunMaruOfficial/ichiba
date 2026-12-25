@@ -45,7 +45,7 @@ export default function Page() {
       <h1 className="mb-6 mt-3 text-3xl font-semibold md:text-4xl">Отзывы покупателей</h1>
       {me ? <Inbox key={me.id} sellerId={me.id} /> : loading ? <Loading /> : (
         <EmptyState title="Войдите, чтобы увидеть отзывы о ваших вещах" kanji="評">
-          <Button onClick={openAuth}>Войти</Button>
+          <Button onClick={() => openAuth()}>Войти</Button>
         </EmptyState>
       )}
     </section>

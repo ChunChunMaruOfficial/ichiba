@@ -403,6 +403,7 @@ export interface Deal {
   source: "BUY" | "OFFER" | "CART" | "AUCTION";
   deliveryMethod: DeliveryMethod;
   deliveryPoint: string | null;
+  deliveryPayer?: "BUYER" | "SELLER" | null;
   buyerComment: string | null;
   trackingNumber: string | null;
   reason: string | null;

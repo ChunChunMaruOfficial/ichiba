@@ -1,5 +1,9 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, Injectable, Logger, NotFoundException, Param, ParseUUIDPipe, Post, Query, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
+import { randomUUID } from 'node:crypto';
+import type { Response } from 'express';
+import { memoryStorage } from 'multer';
 import { z } from 'zod';
 import { AuthUser, CurrentUser } from '../auth/auth.guard.js';
 import { background } from '../common/background.js';
@@ -11,7 +15,10 @@ import { AdminGuard } from '../moderation/moderation.js';
 import { reclassifySeller } from '../listings/market.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { photoUrls } from '../media/media.service.js';
 import { recordActivity } from '../activity/activity.js';
+import { detectDocumentMime, DOCUMENT_EXT, MAX_DOCUMENTS, MAX_DOCUMENT_BYTES, sanitizeFileName } from './documents.js';
+import { PrivateUploadsService } from './private-storage.js';
 
 /**
  * «Статус бренда»: a signed-in seller fills the form at /sellers/apply (the brand's details, an email and at least one
@@ -63,28 +70,47 @@ const ApplicationDto = z
       .transform((l) => l.filter(Boolean).slice(0, 5))
       .refine((l) => l.length > 0, 'Укажите соцсеть или сайт — по ним мы проверяем бренд'),
     description: z.string().trim().min(20, 'Расскажите о бренде хотя бы в паре предложений').max(2000),
+    /// A photo of the applicant's own uploads (POST /media?for=avatar); checked against the owner in apply().
+    logoMediaId: z.uuid('Логотип не найден — загрузите его ещё раз').nullish(),
   })
   .refine((d) => !['IP', 'LLC'].includes(d.legalForm) || d.unp, { message: 'Для ИП и организации нужен УНП', path: ['unp'] });
 
+/** What the form and the admin screen show with an application: its logo URLs and the private documents' names. */
+const applicationInclude = {
+  logo: { select: { key: true, provider: true } },
+  documents: { select: { id: true, originalName: true, mime: true, size: true, createdAt: true }, orderBy: { createdAt: 'asc' as const } },
+};
+
+type ApplicationWithMedia = { logo?: { key: string; provider: 'LOCAL' | 'CLOUDINARY' } | null } & Record<string, unknown>;
+const serializeApplication = <T extends ApplicationWithMedia>(a: T) => {
+  const { logo, ...rest } = a;
+  return { ...rest, logo: logo ? photoUrls(logo) : null };
+};
+
 @Injectable()
 export class BrandApplicationsService {
+  private readonly logger = new Logger('BrandApplications');
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
     private readonly outbox: EmailOutbox,
     private readonly telegram: TelegramNotifier,
+    private readonly files: PrivateUploadsService,
   ) {}
 
   async mine(userId: string) {
     const [user, last] = await Promise.all([
-      this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { brandVerifiedAt: true, brandName: true, catalogApprovedAt: true } }),
-      this.prisma.brandApplication.findFirst({ where: { userId }, orderBy: { createdAt: 'desc' } }),
+      this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { brandVerifiedAt: true, brandName: true, catalogApprovedAt: true, avatarId: true } }),
+      this.prisma.brandApplication.findFirst({ where: { userId }, orderBy: { createdAt: 'desc' }, include: applicationInclude }),
     ]);
     return {
       brand: user.brandVerifiedAt ? { name: user.brandName, since: user.brandVerifiedAt } : null,
       /** Admitted to the main catalogue without being a brand. */
       catalog: user.catalogApprovedAt ? { since: user.catalogApprovedAt } : null,
-      application: last,
+      /** The profile photo the form offers as the default logo. */
+      avatarId: user.avatarId,
+      application: last ? serializeApplication(last) : null,
     };
   }
 
@@ -93,10 +119,63 @@ export class BrandApplicationsService {
     if (brand) throw new ConflictException({ message: 'У вас уже есть статус бренда' });
     if (dto.kind === 'CATALOG' && catalog) throw new ConflictException({ message: 'Вы уже размещаетесь в основном каталоге' });
     if (application?.status === 'PENDING') throw new ConflictException({ message: 'Заявка уже на рассмотрении' });
-    const created = await this.prisma.brandApplication.create({ data: { userId, ...dto } });
+    if (dto.logoMediaId) await this.assertOwnPhoto(userId, dto.logoMediaId);
+    const created = await this.prisma.brandApplication.create({
+      data: { userId, ...dto, logoMediaId: dto.logoMediaId ?? null },
+    });
     recordActivity(this.prisma, userId, 'brand_applied', { detail: `${dto.kind === 'CATALOG' ? 'магазин' : 'бренд'}: ${dto.brandName}` });
     background(this.tellAdmins(dto), 'brand-application-telegram');
     return created;
+  }
+
+  /** The logo must be a photo this account uploaded itself (nobody attaches another user's media). */
+  private async assertOwnPhoto(userId: string, photoId: string) {
+    const photo = await this.prisma.photo.findUnique({ where: { id: photoId }, select: { ownerId: true, listingId: true, messageId: true } });
+    if (!photo || photo.ownerId !== userId || photo.listingId || photo.messageId) {
+      this.logger.warn('brand application: logo rejected (not the applicant\'s upload)');
+      throw new BadRequestException({ message: 'Логотип не найден — загрузите его ещё раз', fields: { logo: 'Загрузите логотип ещё раз' } });
+    }
+  }
+
+  /**
+   * Attaches a private document to the account's application that is being reviewed. The type is read from the
+   * file's first bytes (PDF/JPG/PNG), the size is capped at 10 MB, at most 3 documents per application.
+   */
+  async uploadDocument(userId: string, file?: Express.Multer.File) {
+    if (!file) throw new BadRequestException({ message: 'Файл не получен' });
+    const app = await this.prisma.brandApplication.findFirst({
+      where: { userId, status: 'PENDING' },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, _count: { select: { documents: true } } },
+    });
+    if (!app) throw new ConflictException({ message: 'Документы прикрепляются к анкете на рассмотрении — сначала отправьте анкету' });
+    if (app._count.documents >= MAX_DOCUMENTS) throw new ConflictException({ message: `Не больше ${MAX_DOCUMENTS} документов` });
+    if (file.size > MAX_DOCUMENT_BYTES) throw new BadRequestException({ message: 'Документ больше 10 МБ' });
+    const mime = detectDocumentMime(file.buffer);
+    if (!mime) {
+      this.logger.warn(`brand application: document rejected by content (${file.mimetype || 'unknown'}, ${file.size} bytes)`);
+      throw new BadRequestException({ message: 'Документ должен быть PDF, JPG или PNG' });
+    }
+    const storageKey = randomUUID();
+    const originalName = sanitizeFileName(file.originalname);
+    await this.files.put(storageKey, file.buffer, mime);
+    try {
+      return await this.prisma.brandApplicationDocument.create({
+        data: { applicationId: app.id, storageKey, originalName, mime, size: file.size },
+        select: { id: true, originalName: true, mime: true, size: true, createdAt: true },
+      });
+    } catch (e) {
+      await this.files.delete(storageKey).catch(() => undefined);
+      throw e;
+    }
+  }
+
+  /** The admin's download: only a document that belongs to this application. */
+  async documentForAdmin(applicationId: string, docId: string) {
+    const doc = await this.prisma.brandApplicationDocument.findUnique({ where: { id: docId } });
+    if (!doc || doc.applicationId !== applicationId) throw new NotFoundException({ message: 'Документ не найден' });
+    const buffer = await this.files.get(doc.storageKey);
+    return { ...doc, buffer };
   }
 
   /** A Telegram line to every admin with a linked chat: a brand is waiting to be let in. */
@@ -149,13 +228,17 @@ export class BrandApplicationsService {
     await this.outbox.enqueue({ to: a.email, ...mail, kind: `${type}_direct`, userId: a.userId });
   }
 
-  list(status: string) {
-    return this.prisma.brandApplication.findMany({
+  async list(status: string) {
+    const rows = await this.prisma.brandApplication.findMany({
       where: status === 'all' ? {} : { status },
       orderBy: { createdAt: 'desc' },
       take: 200,
-      include: { user: { select: { id: true, username: true, email: true, createdAt: true, brandVerifiedAt: true, catalogApprovedAt: true, _count: { select: { listings: { where: { status: 'PUBLISHED' } } } } } } },
+      include: {
+        ...applicationInclude,
+        user: { select: { id: true, username: true, email: true, createdAt: true, brandVerifiedAt: true, catalogApprovedAt: true, _count: { select: { listings: { where: { status: 'PUBLISHED' } } } } } },
+      },
     });
+    return rows.map(serializeApplication);
   }
 
   /**
@@ -221,6 +304,14 @@ export class BrandApplicationsController {
   apply(@CurrentUser() user: AuthUser, @Body(new ZodPipe(ApplicationDto)) dto: z.infer<typeof ApplicationDto>) {
     return this.brands.apply(user.id, dto);
   }
+
+  /** A private document (PDF/JPG/PNG, up to 10 MB) for the application that is being reviewed. */
+  @Post('documents')
+  @Throttle({ default: { limit: 20, ttl: 3600_000 } })
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: MAX_DOCUMENT_BYTES } }))
+  uploadDocument(@CurrentUser() user: AuthUser, @UploadedFile() file?: Express.Multer.File) {
+    return this.brands.uploadDocument(user.id, file);
+  }
 }
 
 const ReviewDto = z.object({
@@ -249,6 +340,18 @@ export class AdminBrandApplicationsController {
   @HttpCode(200)
   reject(@CurrentUser() admin: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(ReviewDto)) dto: z.infer<typeof ReviewDto>) {
     return this.brands.review(admin.id, id, false, dto.note);
+  }
+
+  /** Download of a private application document: attachment, never shown in the browser, only for admins. */
+  @Get(':id/documents/:docId')
+  async downloadDocument(@Param('id', ParseUUIDPipe) id: string, @Param('docId', ParseUUIDPipe) docId: string, @Res() res: Response) {
+    const doc = await this.brands.documentForAdmin(id, docId);
+    const ext = DOCUMENT_EXT[doc.mime as keyof typeof DOCUMENT_EXT] ?? 'bin';
+    res.setHeader('Content-Type', doc.mime);
+    res.setHeader('Content-Disposition', `attachment; filename="document.${ext}"; filename*=UTF-8''${encodeURIComponent(doc.originalName)}`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(doc.buffer);
   }
 
   @Post('users/:userId/revoke')

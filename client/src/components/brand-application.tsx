@@ -4,10 +4,19 @@ import clsx from "clsx";
 import Link from "next/link";
 import { useState } from "react";
 import useSWR from "swr";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, type PhotoUrls } from "@/lib/api";
 import type { Me } from "@/lib/types";
+import { uploadPhoto } from "@/lib/upload";
 import { useToast } from "./toast";
 import { Badge, BrandSeal, Button, ButtonLink, Chip, Field, Input, Spinner, Textarea } from "./ui";
+
+export interface ApplicationDocument {
+  id: string;
+  originalName: string;
+  mime: string;
+  size: number;
+  createdAt?: string;
+}
 
 export interface BrandApplication {
   id: string;
@@ -25,6 +34,9 @@ export interface BrandApplication {
   description: string;
   status: "PENDING" | "APPROVED" | "REJECTED";
   adminNote: string | null;
+  logoMediaId?: string | null;
+  logo?: PhotoUrls | null;
+  documents?: ApplicationDocument[];
   createdAt: string;
   reviewedAt: string | null;
 }
@@ -41,6 +53,8 @@ type Kind = BrandApplication["kind"];
 interface Mine {
   brand: { name: string; since: string } | null;
   catalog: { since: string } | null;
+  /** The profile photo offered as the default logo. */
+  avatarId: string | null;
   application: BrandApplication | null;
 }
 
@@ -50,6 +64,15 @@ const KINDS: Array<{ kind: Kind; seal: string; title: string; who: string }> = [
 ];
 
 const date = (s: string) => new Date(s).toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+
+/** Как сервер (brands/brand-applications.ts): максимум 3 документа, до 10 МБ каждый, PDF/JPG/PNG. */
+const MAX_DOCUMENTS = 3;
+const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
+const DOC_TYPES = ["application/pdf", "image/jpeg", "image/png"];
+const LOGO_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const formatSize = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} МБ` : `${Math.max(1, Math.round(bytes / 1024))} КБ`);
+const docAllowed = (f: File) =>
+  DOC_TYPES.includes(f.type) || (!f.type && /\.(pdf|jpe?g|png)$/i.test(f.name));
 
 // Клиентская проверка формата — сервер повторяет её своими правилами (brands/brand-applications.ts).
 /** Доменная ссылка: instagram.com/..., t.me/... , https://site.by —_scheme необязателен, «просто текст» — нет. */
@@ -88,6 +111,12 @@ export function BrandApplicationPage({ me, initialKind }: { me: Me; initialKind:
         </div>
         <div className="mt-5 flex flex-wrap gap-3">
           <ButtonLink href="/sell">Выставить вещь</ButtonLink>
+          <ButtonLink href="/sales" variant="secondary">
+            Продажи и статистика
+          </ButtonLink>
+          <ButtonLink href="/settings" variant="secondary">
+            Настройки
+          </ButtonLink>
           <ButtonLink href={`/u/${me.username}`} variant="secondary">
             Мой профиль
           </ButtonLink>
@@ -98,14 +127,20 @@ export function BrandApplicationPage({ me, initialKind }: { me: Me; initialKind:
 
   if (a?.status === "PENDING") {
     return (
-      <Card tone="ai">
-        <p className="flex flex-wrap items-center gap-2 text-lg font-semibold">
-          Анкета «{a.brandName}» <Badge tone="ai">на проверке</Badge>
-        </p>
-        <p className="mt-2 text-[15px] leading-relaxed text-ink-2">
-          Отправлена {date(a.createdAt)}. Обычно отвечаем за пару дней — ответ придёт на {a.email ?? "почту"} и в уведомления на сайте.
-        </p>
-      </Card>
+      <div className="flex flex-col gap-6">
+        <Card tone="ai">
+          <p className="flex flex-wrap items-center gap-2 text-lg font-semibold">
+            Анкета «{a.brandName}» <Badge tone="ai">на проверке</Badge>
+          </p>
+          <p className="mt-2 text-[15px] leading-relaxed text-ink-2">
+            Отправлена {date(a.createdAt)}. Обычно отвечаем за пару дней — ответ придёт на {a.email ?? "почту"} и в уведомления на сайте.
+            Пока анкета на рассмотрении, её нельзя менять.
+          </p>
+        </Card>
+        <Card tone="ai">
+          <ApplicationDetails a={a} />
+        </Card>
+      </div>
     );
   }
 
@@ -130,9 +165,21 @@ export function BrandApplicationPage({ me, initialKind }: { me: Me; initialKind:
           <p className="text-lg font-semibold">Анкету «{a.brandName}» пока не одобрили</p>
           {a.adminNote && <p className="mt-1 text-[15px] text-ink-2">Причина: {a.adminNote}</p>}
           <p className="mt-1 text-sm text-ink-2">Поправьте анкету ниже и отправьте снова.</p>
+          <Button variant="secondary" className="mt-4" onClick={() => setAgain(true)}>
+            Подать заново
+          </Button>
         </Card>
       )}
-      <Form me={me} previous={a} initialKind={data.catalog ? "BRAND" : initialKind} lockKind={!!data.catalog} onSent={() => void mutate()} />
+      {(a?.status !== "REJECTED" || again) && (
+        <Form
+          me={me}
+          previous={a}
+          defaultLogoId={data.avatarId}
+          initialKind={data.catalog ? "BRAND" : initialKind}
+          lockKind={!!data.catalog}
+          onSent={() => void mutate()}
+        />
+      )}
     </div>
   );
 }
@@ -141,17 +188,79 @@ function Card({ tone, children }: { tone: "ok" | "ai" | "warn"; children: React.
   return <div className={clsx("rounded-[28px] p-6 md:p-7", tone === "ok" ? "bg-ok-soft" : tone === "ai" ? "bg-ai-soft" : "bg-warn-soft")}>{children}</div>;
 }
 
-function Form({ me, previous, initialKind, lockKind, onSent }: { me: Me; previous: BrandApplication | null; initialKind: Kind; lockKind: boolean; onSent: () => void }) {
+/** The application as it was sent: shown read-only while it is being reviewed. */
+function ApplicationDetails({ a }: { a: BrandApplication }) {
+  const shop = a.kind === "CATALOG";
+  return (
+    <div className="flex flex-col gap-4">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2 text-[15px]">
+        <dt className="text-muted">Заявка</dt>
+        <dd>{shop ? "Магазин оригиналов" : "Бренд"} · «{a.brandName}»</dd>
+        <dt className="text-muted">Контакт</dt>
+        <dd>{[a.contactName, a.email, a.phone, a.telegram].filter(Boolean).join(" · ")}</dd>
+        {a.links.length > 0 && (
+          <>
+            <dt className="text-muted">Ссылки</dt>
+            <dd className="flex flex-col">
+              {a.links.map((u) => (
+                <a key={u} href={/^https?:\/\//.test(u) ? u : `https://${u}`} target="_blank" rel="noreferrer noopener" className="truncate underline underline-offset-4">
+                  {u}
+                </a>
+              ))}
+            </dd>
+          </>
+        )}
+        <dt className="text-muted">О себе</dt>
+        <dd className="whitespace-pre-line">{a.description}</dd>
+      </dl>
+      {a.logo?.m && (
+        <div>
+          <p className="text-sm text-muted">Логотип</p>
+          <img src={a.logo.m} alt={`Логотип «${a.brandName}»`} className="mt-2 size-20 rounded-2xl object-cover" />
+        </div>
+      )}
+      {!!a.documents?.length && (
+        <div>
+          <p className="text-sm text-muted">Документы</p>
+          <ul className="mt-2 flex flex-col gap-1 text-[15px]">
+            {a.documents.map((d) => (
+              <li key={d.id}>
+                {d.originalName} <span className="text-muted">· {formatSize(d.size)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Form({
+  me,
+  previous,
+  defaultLogoId,
+  initialKind,
+  lockKind,
+  onSent,
+}: {
+  me: Me;
+  previous: BrandApplication | null;
+  defaultLogoId: string | null;
+  initialKind: Kind;
+  lockKind: boolean;
+  onSent: () => void;
+}) {
   const toast = useToast();
+  // Priority: the previous application > the profile > empty. Everything stays editable.
   const [v, setV] = useState(() => ({
-    kind: lockKind ? "BRAND" : (previous?.kind ?? initialKind),
-    brandName: previous?.brandName ?? "",
+    kind: lockKind ? ("BRAND" as Kind) : (previous?.kind ?? initialKind),
+    brandName: previous?.brandName ?? me.brandName ?? me.username ?? "",
     links: previous?.links.length ? previous.links : [""],
     email: previous?.email ?? me.notifyEmail ?? me.email ?? "",
-    contactName: previous?.contactName ?? "",
-    phone: previous?.phone ?? "",
+    contactName: previous?.contactName ?? me.authorName ?? me.username ?? "",
+    phone: previous?.phone ?? me.phone ?? "",
     telegram: previous?.telegram ?? "",
-    description: previous?.description ?? "",
+    description: previous?.description ?? me.bio ?? "",
     legalForm: previous?.legalForm ?? ("PERSON" as LegalForm),
     legalName: previous?.legalName ?? "",
     unp: previous?.unp ?? "",
@@ -159,10 +268,66 @@ function Form({ me, previous, initialKind, lockKind, onSent }: { me: Me; previou
   const [legal, setLegal] = useState(!!previous && previous.legalForm !== "PERSON");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [logo, setLogo] = useState<{ id: string; url: string } | null>(() => {
+    if (previous?.logoMediaId) return { id: previous.logoMediaId, url: previous.logo?.m ?? "" };
+    if (defaultLogoId && me.avatar) return { id: defaultLogoId, url: me.avatar.m };
+    return null;
+  });
+  const [logoBusy, setLogoBusy] = useState(false);
+  const [logoError, setLogoError] = useState<string | null>(null);
+  const [docs, setDocs] = useState<File[]>([]);
+  const [docError, setDocError] = useState<string | null>(null);
   const set = (p: Partial<typeof v>) => setV((x) => ({ ...x, ...p }));
   const shop = v.kind === "CATALOG";
   const needsUnp = v.legalForm === "IP" || v.legalForm === "LLC";
   const setLink = (i: number, value: string) => set({ links: v.links.map((l, j) => (j === i ? value : l)) });
+
+  /** Логотип: загрузка через обычный media-флоу (POST /media?for=avatar), в заявку идёт его id. */
+  const pickLogo = async (file: File | undefined) => {
+    if (!file) return;
+    setLogoError(null);
+    if (!LOGO_TYPES.includes(file.type)) {
+      setLogoError("Логотип — JPG, PNG или WebP");
+      return;
+    }
+    if (file.size > MAX_DOCUMENT_BYTES) {
+      setLogoError("Логотип больше 10 МБ");
+      return;
+    }
+    setLogoBusy(true);
+    try {
+      const photo = await uploadPhoto(file, undefined, undefined, "avatar");
+      setLogo({ id: photo.id, url: photo.urls.m });
+    } catch (e) {
+      setLogoError(e instanceof ApiError ? e.message : "Логотип не загрузился. Повторите");
+    } finally {
+      setLogoBusy(false);
+    }
+  };
+
+  const addDocs = (list: FileList | null) => {
+    if (!list?.length) return;
+    setDocError(null);
+    const next = [...docs];
+    let error: string | null = null;
+    for (const f of Array.from(list)) {
+      if (next.length >= MAX_DOCUMENTS) {
+        error = `Не больше ${MAX_DOCUMENTS} документов`;
+        break;
+      }
+      if (!docAllowed(f)) {
+        error = `«${f.name}» — нужен PDF, JPG или PNG`;
+        continue;
+      }
+      if (f.size > MAX_DOCUMENT_BYTES) {
+        error = `«${f.name}» больше 10 МБ`;
+        continue;
+      }
+      if (!next.some((d) => d.name === f.name && d.size === f.size)) next.push(f);
+    }
+    setDocs(next);
+    setDocError(error);
+  };
 
   /** Формат полей проверяем сразу на клиенте: ссылки как адреса, почта с @ и точкой, телефон по числу цифр. */
   const validate = () => {
@@ -189,8 +354,22 @@ function Form({ me, previous, initialKind, lockKind, onSent }: { me: Me; previou
     }
     setBusy(true);
     try {
-      await api("/brand-application", { body: { ...v, links: v.links.map((l) => l.trim()).filter(Boolean) } });
-      toast("Анкета отправлена — ответ придёт на почту");
+      await api("/brand-application", {
+        body: { ...v, links: v.links.map((l) => l.trim()).filter(Boolean), logoMediaId: logo?.id ?? null },
+      });
+      // Документы прикрепляются к созданной заявке в статусе «на рассмотрении».
+      const failed: string[] = [];
+      for (const f of docs) {
+        const form = new FormData();
+        form.append("file", f, f.name);
+        try {
+          await api("/brand-application/documents", { body: form });
+        } catch (e) {
+          failed.push(e instanceof ApiError ? e.message : `«${f.name}» не загрузился`);
+        }
+      }
+      if (failed.length) toast(`Анкета отправлена, но документы не загрузились: ${failed[0]}`, { tone: "error" });
+      else toast(docs.length ? "Анкета и документы отправлены — ответ придёт на почту" : "Анкета отправлена — ответ придёт на почту");
       window.scrollTo({ top: 0, behavior: "smooth" });
       onSent();
     } catch (e) {
@@ -199,6 +378,7 @@ function Form({ me, previous, initialKind, lockKind, onSent }: { me: Me; previou
         const fields = Object.fromEntries(Object.entries(e.fields).map(([k, m]) => [k.startsWith("links") ? "links" : k, m]));
         setErrors(fields);
         if (fields.unp || fields.legalName) setLegal(true);
+        if (fields.logo) setLogoError(fields.logo);
         toast(Object.keys(fields).length ? "Проверьте отмеченные поля" : e.message, { tone: "error" });
       } else toast("Не удалось отправить анкету", { tone: "error" });
     } finally {
@@ -246,6 +426,42 @@ function Form({ me, previous, initialKind, lockKind, onSent }: { me: Me; previou
       <Field label={shop ? "Название магазина" : "Название бренда"} required htmlFor="ba-name" error={errors.brandName}>
         <Input id="ba-name" value={v.brandName} onChange={(e) => set({ brandName: e.target.value })} error={errors.brandName} placeholder={shop ? "Например, ne net store" : "Например, MIRARWEAR"} maxLength={60} />
       </Field>
+
+      <div>
+        <p className="text-sm font-medium text-ink-2">Логотип бренда</p>
+        <div className="mt-2 flex flex-wrap items-center gap-4">
+          {logo?.url ? (
+            <img src={logo.url} alt="Логотип бренда" className="size-20 rounded-2xl object-cover shadow-[inset_0_0_0_1px_var(--line)]" />
+          ) : (
+            <span className="grid size-20 place-items-center rounded-2xl bg-surface text-xs text-muted shadow-[inset_0_0_0_1px_var(--line)]">нет</span>
+          )}
+          <div className="flex flex-col gap-1.5">
+            <label className="inline-flex cursor-pointer items-center gap-2 self-start rounded-xl border border-line-strong px-4 py-2 text-sm font-medium hover:border-ink">
+              {logo ? "Сменить логотип" : "Загрузить логотип"}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="sr-only"
+                disabled={logoBusy}
+                onChange={(e) => {
+                  void pickLogo(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+            {logoBusy && <span className="text-sm text-muted">Загружаем…</span>}
+            {logo && !logoBusy && (
+              <button type="button" onClick={() => setLogo(null)} className="self-start text-sm text-ink-2 underline underline-offset-4 hover:text-ink">
+                Убрать логотип
+              </button>
+            )}
+            <p className="text-xs text-ink-2">
+              JPG, PNG или WebP. {defaultLogoId && me.avatar && previous?.logoMediaId == null ? "По умолчанию — фото вашего профиля." : "Можно оставить пустым."}
+            </p>
+          </div>
+        </div>
+        {logoError && <p className="mt-2 text-sm text-danger">{logoError}</p>}
+      </div>
 
       {/* The one thing that must be there: the admin opens these to see the brand is real. */}
       <div className="rounded-2xl bg-kraft/40 p-4 md:p-5">
@@ -305,6 +521,42 @@ function Form({ me, previous, initialKind, lockKind, onSent }: { me: Me; previou
       >
         <Textarea id="ba-about" rows={4} value={v.description} onChange={(e) => set({ description: e.target.value })} error={errors.description} maxLength={2000} />
       </Field>
+
+      <div className="rounded-2xl bg-kraft/40 p-4 md:p-5">
+        <p className="font-semibold">Документы</p>
+        <p className="mt-1 text-sm text-ink-2">
+          Необязательно. Свидетельство на товарный знак, письмо-разрешение дистрибьютора и т.п. — до {MAX_DOCUMENTS} файлов, PDF, JPG или PNG, до 10 МБ каждый. Документы видит только модератор.
+        </p>
+        <div className="mt-3 flex flex-col gap-2">
+          {docs.map((f, i) => (
+            <div key={`${f.name}-${f.size}-${i}`} className="flex items-center justify-between gap-3 rounded-xl bg-paper px-3 py-2 text-sm">
+              <span className="min-w-0 truncate">
+                {f.name} <span className="text-muted">· {formatSize(f.size)}</span>
+              </span>
+              <Button type="button" variant="ghost" aria-label={`Убрать ${f.name}`} onClick={() => setDocs(docs.filter((_, j) => j !== i))}>
+                ✕
+              </Button>
+            </div>
+          ))}
+        </div>
+        {errors.documents && <p className="mt-2 text-sm text-danger">{errors.documents}</p>}
+        {docError && <p className="mt-2 text-sm text-danger">{docError}</p>}
+        {docs.length < MAX_DOCUMENTS && (
+          <label className="mt-3 inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line-strong px-4 py-2 text-sm font-medium hover:border-ink">
+            Добавить документ
+            <input
+              type="file"
+              accept="application/pdf,image/jpeg,image/png"
+              multiple
+              className="sr-only"
+              onChange={(e) => {
+                addDocs(e.target.files);
+                e.target.value = "";
+              }}
+            />
+          </label>
+        )}
+      </div>
 
       <div>
         <button type="button" aria-expanded={legal} onClick={() => setLegal((x) => !x)} className="text-sm font-medium text-ink-2 underline underline-offset-4 hover:text-ink">

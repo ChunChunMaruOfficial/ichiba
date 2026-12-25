@@ -53,7 +53,7 @@ function GuestSettings() {
         <AppearanceSection me={null} />
         <CurrencySection />
         <Section title="Аккаунт" hint="Телефон, размеры и уведомления — после входа. Выбранный здесь вид карточек перейдёт в аккаунт.">
-          <Button onClick={openAuth}>Войти</Button>
+          <Button onClick={() => openAuth()}>Войти</Button>
         </Section>
       </div>
     </div>
@@ -195,7 +195,7 @@ function Settings({ me }: { me: Me }) {
       <CurrencySection />
       <PhoneSection me={me} />
       <Section id="shipping" title="Доставка" hint="Выберите основной адрес для следующих покупок.">
-        <Link className="font-medium text-indigo underline underline-offset-4" href="/settings/shipping">{me.isBrand ? "Адреса и настройки отправки" : "Мои адреса"} →</Link>
+        <Link className="font-medium text-indigo underline underline-offset-4" href="/settings/shipping">Адреса и настройки отправки →</Link>
       </Section>
       <SizesSection me={me} />
       {me.isSeller && <BundleSection me={me} />}

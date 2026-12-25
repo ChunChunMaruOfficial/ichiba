@@ -19,7 +19,7 @@ const { SearchQuery, ListingInput } = await import('../../src/listings/listings.
 const { ListingsService } = await import('../../src/listings/listings.service.js');
 const { RequestsService } = await import('../../src/requests/requests.service.js');
 const { DisputesService, AdminDisputesController } = await import('../../src/requests/disputes.js');
-const { BrandApplicationsService } = await import('../../src/brands/brand-applications.js');
+const { BrandApplicationsService, AdminBrandApplicationsController } = await import('../../src/brands/brand-applications.js');
 const { AdminController, AdminGuard } = await import('../../src/moderation/moderation.js');
 const { AdminDataController } = await import('../../src/moderation/admin-data.js');
 const { CartController } = await import('../../src/cart/cart.js');
@@ -42,7 +42,19 @@ const chat: Any = { open: async () => ({ id: 'x' }), send: async () => {} };
 const listings = new ListingsService(prisma, recs, notifications, moderator, stats, media);
 const requests = new RequestsService(prisma, listings, notifications, recs, stats, chat);
 const disputes = new DisputesService(prisma, listings, notifications);
-const brands = new BrandApplicationsService(prisma, notifications);
+const filesMap = new Map<string, Buffer>();
+const privateFiles: Any = {
+  put: async (key: string, body: Buffer) => void filesMap.set(key, body),
+  get: async (key: string) => {
+    const body = filesMap.get(key);
+    if (!body) throw new Error('missing');
+    return body;
+  },
+  delete: async (key: string) => void filesMap.delete(key),
+};
+const outbox: Any = { enqueue: async () => {} };
+const telegram: Any = { adminChats: async () => [], send: async () => {} };
+const brands = new BrandApplicationsService(prisma, notifications, outbox, telegram, privateFiles);
 const admin = new AdminController(prisma, notifications, listings);
 const adminData = new AdminDataController(prisma, { deleteAccount: async () => {} } as Any, listings);
 const cart = new CartController(prisma, recs, stats);
@@ -101,18 +113,26 @@ test('shipping snapshots stay private and manual drafts never mark orders in tra
   const address = { ...origin, name: 'Получатель', address: 'Отделение 4', carrier: 'BELPOST' as const, kind: 'POINT' as const, postalCode: '220004' };
   const parcel = { name: 'Худи', weight: 800, length: 30, width: 20, height: 10 };
   const dispatch = { origin, carriers: ['BELPOST' as const], templates: [parcel] };
-  await rejects(shipping.save(buyer.auth, { revision: 0, addresses: [], dispatch }), 403);
+  await shipping.save(buyer.auth, {revision:0,addresses:[],dispatch:{...dispatch,payer:'SELLER'}});
+  const resale=await listing(buyer.id,{deliveryOptions:['DELIVERY']});
+  const orderInput={listingIds:[resale.id],source:'BUY' as const,deliveryMethod:'DELIVERY' as const};
+  await rejects(requests.create(seller.id,{...orderInput,recipient:{...address,payer:'BUYER'}}),400);
+  const sale=await requests.create(seller.id,{...orderInput,recipient:{...address,payer:'SELLER'}});
+  assert.equal((await requests.get(sale.id,buyer.id)).deliveryPayer,'SELLER');
+  await requests.accept(buyer.id,sale.id);
+  await shipping.draft(buyer.auth,sale.id,parcel);
   await shipping.save(seller.auth, { revision: 0, addresses: [], dispatch });
-  await shipping.save(buyer.auth, { revision: 0, addresses: [address], dispatch: null });
+  await shipping.save(buyer.auth, { revision: 1, addresses: [address], dispatch: null });
   assert.deepEqual(await shipping.options({ ids: [seller.id] }), { [seller.id]: ['BELPOST'] });
   const input = { listingIds: [item.id], source: 'BUY' as const, deliveryMethod: 'DELIVERY' as const };
   await rejects(requests.create(buyer.id, { ...input, recipient: { ...address, carrier: 'CDEK' } }), 400);
   const order = await requests.create(buyer.id, { ...input, recipient: address });
-  await shipping.save(buyer.auth, { revision: 1, addresses: [], dispatch: null });
+  await shipping.save(buyer.auth, { revision: 2, addresses: [], dispatch: null });
   assert.equal((await requests.get(order.id, seller.id)).recipient, null);
   await rejects(shipping.draft(seller.auth, order.id, parcel), 409);
   await requests.accept(seller.id, order.id);
-  assert.deepEqual((await requests.get(order.id, seller.id)).recipient, address);
+  assert.deepEqual((await requests.get(order.id, seller.id)).recipient, {...address,payer:'BUYER'});
+  assert.equal((await requests.get(sale.id,seller.id)).deliveryPayer,'SELLER');
   await shipping.draft(seller.auth, order.id, parcel);
   const view = await requests.get(order.id, buyer.id);
   assert.equal(view.shipment, null);
@@ -131,7 +151,7 @@ test('shipping CDEK registration uses one saved draft, isolates sellers and wait
   const buyer = await user();
   const item = await listing(seller.id, { deliveryOptions: ['DELIVERY'] });
   const origin = { name: 'Магазин', phone: '+375291234567', city: 'Минск', address: 'ул. Ленина 5' };
-  const recipient = { ...origin, city:'Москва', name:'Получатель', address:'MOS1, Тест 1', pointCode:'MOS1', carrier:'CDEK' as const, kind:'POINT' as const, postalCode:'' };
+  const recipient = { ...origin,payer:'SELLER' as const, city:'Москва', name:'Получатель', address:'MOS1, Тест 1', pointCode:'MOS1', carrier:'CDEK' as const, kind:'POINT' as const, postalCode:'' };
   const parcel = { name:'Худи', weight:800, length:30, width:20, height:10 };
   const prev=process.env.CDEK_ACCOUNTS_JSON;
   t.after(()=>{if(prev===undefined) delete process.env.CDEK_ACCOUNTS_JSON;else process.env.CDEK_ACCOUNTS_JSON=prev});
@@ -378,6 +398,39 @@ describe('admin placement and seller status', () => {
     assert.equal(await marketOfRow(worn.id), 'RESALE');
     assert.equal(sent.at(-1)?.type, 'catalog_approved');
   });
+
+  test('a brand application takes only the applicant\'s logo and keeps its documents private', async () => {
+    const owner = await user();
+    const stranger = await user();
+    const otherPhoto = await prisma.photo.create({ data: { ownerId: stranger.id, key: 'k1', width: 400, height: 400 } });
+    const ownPhoto = await prisma.photo.create({ data: { ownerId: owner.id, key: 'k2', width: 400, height: 400 } });
+    const base = { kind: 'BRAND', brandName: 'S', legalForm: 'PERSON', contactName: 'Имя', email: 'a@b.by', links: [], description: 'Шьём одежду в Минске с 2020 года' };
+    await rejects(brands.apply(owner.id, { ...base, logoMediaId: otherPhoto.id } as Any), 400);
+    const app = await brands.apply(owner.id, { ...base, logoMediaId: ownPhoto.id } as Any);
+    assert.equal(app.logoMediaId, ownPhoto.id);
+    // A second application while this one is pending is refused.
+    await rejects(brands.apply(owner.id, base as Any), 409);
+    const file = (name: string, buffer: Buffer, mimetype = 'application/pdf') => ({ buffer, mimetype, originalname: name, size: buffer.length }) as Any;
+    const pdf = Buffer.from('%PDF-1.4\n...');
+    // The stored name is the base name only; the key is random and the file is in the private storage.
+    const doc = await brands.uploadDocument(owner.id, file('../../свидетельство.pdf', pdf));
+    assert.equal(doc.originalName, 'свидетельство.pdf');
+    assert.equal(doc.mime, 'application/pdf');
+    const stored = await prisma.brandApplicationDocument.findUniqueOrThrow({ where: { id: doc.id } });
+    assert.notEqual(stored.storageKey, doc.originalName);
+    assert.ok(filesMap.has(stored.storageKey));
+    // Content decides the type: a text file called .pdf is refused.
+    await rejects(brands.uploadDocument(owner.id, file('fake.pdf', Buffer.from('not a pdf'), 'application/pdf')), 400);
+    // The admin download is bound to the application it belongs to.
+    assert.equal((await brands.documentForAdmin(app.id, doc.id)).mime, 'application/pdf');
+    await rejects(brands.documentForAdmin(randomUUID(), doc.id), 404);
+    // No documents without an application that is being reviewed.
+    await rejects(brands.uploadDocument((await user()).id, file('a.pdf', pdf)), 409);
+    // At most 3 documents per application (PNG and JPG are recognised by their first bytes).
+    await brands.uploadDocument(owner.id, file('a.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), 'image/png'));
+    await brands.uploadDocument(owner.id, file('a.jpg', Buffer.from([0xff, 0xd8, 0xff, 0xe0]), 'image/jpeg'));
+    await rejects(brands.uploadDocument(owner.id, file('b.pdf', pdf)), 409);
+  });
 });
 
 // ---------- admin rights ----------
@@ -410,7 +463,7 @@ describe('admin rights come from the database', () => {
   });
 
   test('disputes and the database tools are admin-only', () => {
-    for (const c of [AdminDisputesController, AdminDataController]) assert.ok((Reflect.getMetadata(GUARDS_METADATA, c) as unknown[]).includes(AdminGuard));
+    for (const c of [AdminDisputesController, AdminDataController, AdminBrandApplicationsController]) assert.ok((Reflect.getMetadata(GUARDS_METADATA, c) as unknown[]).includes(AdminGuard));
   });
 });
 

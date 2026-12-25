@@ -35,7 +35,7 @@ const requestInclude = {
 } satisfies Prisma.BuyRequestInclude;
 type RequestRow = Prisma.BuyRequestGetPayload<{ include: typeof requestInclude }>;
 
-import { shippingOptions } from '../shipping/options.js';
+import { checkoutOptions } from '../shipping/options.js';
 import type { Recipient } from '../shipping/providers.js';
 export interface DeliveryInput {
   recipient?: Recipient;
@@ -147,6 +147,7 @@ export class RequestsService {
       listPriceTotal: r.items.reduce((s, i) => s + (i.listing.price ?? i.price), 0),
       source: r.source,
       deliveryMethod: r.deliveryMethod,
+      deliveryPayer: (r.recipient as Recipient | null)?.payer ?? null,
       // The buyer's address reaches the seller only for a live, accepted deal; before that (and after a decline or
       // cancel) just the city, so a request alone never hands out someone's home address.
       deliveryPoint: role === 'buyer' || CONTACTS_SHOWN.includes(r.status) ? r.deliveryPoint : cityOf(r.deliveryPoint),
@@ -187,10 +188,13 @@ export class RequestsService {
 
   private async validateDelivery(input: DeliveryInput, allowed: DeliveryMethod[], sellerId: string) {
     if (input.deliveryMethod === 'DELIVERY') {
-      const options = (await shippingOptions(this.prisma, [sellerId]))[sellerId];
+      const options = (await checkoutOptions(this.prisma, [sellerId]))[sellerId];
       const a = input.recipient;
-      if (options && (!a || !options.includes(a.carrier))) throw new BadRequestException({ message: 'Выберите службу доставки продавца' });
+      if (options && (!a || !options.carriers.includes(a.carrier))) throw new BadRequestException({ message: 'Выберите службу доставки продавца' });
       if (a) {
+        const policy = options?.payer ?? 'CHOICE';
+        if (policy !== 'CHOICE' && a.payer !== policy) throw new BadRequestException({ message: 'Условия оплаты доставки изменились. Обновите заказ.' });
+        a.payer ??= 'BUYER';
         input.deliveryPoint = [a.city, a.address, a.postalCode].filter(Boolean).join(', ');
         input.contactPhone = a.phone;
       }

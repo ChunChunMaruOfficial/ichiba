@@ -1,4 +1,5 @@
 "use client";
+import { paymentLabel } from "@/components/shipping";
 import Link from "next/link";
 import { useState } from "react";
 import useSWR from "swr";
@@ -24,7 +25,9 @@ type Row = {
   items: { listingId: string; listing: { title: string } }[];
 };
 const recipient = (r: Row) =>
-  r.recipient ? formatAddress(r.recipient) : [r.deliveryPoint, r.contactPhone].filter(Boolean).join(", ");
+  r.recipient
+    ? formatAddress(r.recipient) + " · " + paymentLabel(r.recipient.payer)
+    : [r.deliveryPoint, r.contactPhone].filter(Boolean).join(", ");
 const title = (r: Row) => r.items.map((i) => i.listing.title + " · " + i.listingId).join(", ");
 const sender = (r: Row) => (r.shipment ? Object.values(r.shipment.origin).join(", ") : "");
 function printSheets(rows: Row[]) {
@@ -75,11 +78,7 @@ async function invoices(rows: Row[]) {
   setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 }
 export default function Page() {
-  return (
-    <RequireAuth reason="чтобы открыть отправления">
-      {(me) => (me.isBrand ? <Desk key={me.id} userId={me.id} /> : <Link href="/sales">Перейти к продажам</Link>)}
-    </RequireAuth>
-  );
+  return <RequireAuth reason="чтобы открыть отправления">{(me) => <Desk key={me.id} userId={me.id} />}</RequireAuth>;
 }
 function Desk({ userId }: { userId: string }) {
   const [pages, page] = useState<number[]>([]);
@@ -93,7 +92,9 @@ function Desk({ userId }: { userId: string }) {
   const [messages, note] = useState<Record<string, string>>({});
   const toast = useToast();
   const { data: profile } = useShippingProfile(userId);
-  const { data, error, mutate } = useSWR<{ rows: Row[]; next: number | null }>("/shipping/desk?after=" + (pages.at(-1) ?? ""));
+  const { data, error, mutate } = useSWR<{ rows: Row[]; next: number | null }>(
+    "/shipping/desk?after=" + (pages.at(-1) ?? ""),
+  );
   const options = profile?.dispatch?.templates ?? [];
   const rows = (data?.rows ?? []).filter(
     (r) =>
