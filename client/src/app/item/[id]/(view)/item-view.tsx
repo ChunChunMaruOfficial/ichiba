@@ -278,7 +278,6 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
   const params: Array<[string, React.ReactNode]> = [
     ["Размер", l.size ? (
       <div>
-        <SizeChart system={l.sizeSystem} popup />
         {multiSize ? (
           // One listing, several sizes in stock: the buyer picks one here.
           <span role={l.isOwner ? undefined : "radiogroup"} aria-label="Размер" className={clsx("inline-flex flex-wrap gap-1.5 rounded-lg align-middle transition-shadow", sizeNudge && !pickedSize && "shadow-[0_0_0_2px_var(--danger)]")}>
@@ -397,16 +396,6 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
           <Button variant="secondary" onClick={() => actions.markSold(l.id)}>
             Пометить проданным
           </Button>
-        )}
-        {(l.status === "PUBLISHED" || l.status === "HIDDEN") && (
-          <>
-            <p className="px-1 text-xs leading-snug text-ink-2">
-              {l.status === "PUBLISHED"
-                ? "Пауза: вещь скроется, ♡ покупателей сохранятся. Вернёте через день и позже — все, кто сохранил, узнают «Снова в продаже», а вещь поднимется в ленте."
-                : "Все, кто сохранил вещь, узнают «Снова в продаже», а вещь поднимется в ленте (если снята больше суток назад)."}
-            </p>
-            <p className="px-1 text-xs leading-snug text-ink-2">Вещь останется в гардеробе с печатью «Продано» и войдёт в счётчик продаж профиля — покупатели видят, что у вас берут.</p>
-          </>
         )}
       </div>
       {reserved && <p className="text-sm text-muted">Идёт сделка — завершите или отмените её в «Мои продажи».</p>}
@@ -640,7 +629,7 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
               .filter(([, v]) => v)
               .map(([k, v]) => (
                 <div key={k} className="contents">
-                  <dt className="text-muted">{k}</dt>
+                  <dt className={clsx("text-muted", k === "Размер" && "self-center")}>{k}</dt>
                   <dd>{v}</dd>
                 </div>
               ))}
@@ -661,6 +650,11 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
               )}
             </dd>
           </dl>
+          {l.size && (
+            <div className="text-[15px] [&>button]:mt-3">
+              <SizeChart system={l.sizeSystem} popup />
+            </div>
+          )}
           {showMeasurements && (
             <p className="mt-2 rounded-xl bg-surface px-4 py-3 text-sm text-ink-2">
               {measurements.map(([k, v]) => `${measurementLabel(k)} ${v} см`).join(" · ")}

@@ -10,11 +10,10 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
-import { useMoney } from "@/lib/money";
 import { ItemPhoto } from "./item-photo";
 import { editHref } from "./owner-stats";
 import { scheduleLabel } from "./schedule-picker";
-import { PRICE_ON_REQUEST, plural } from "@/lib/labels";
+import { plural } from "@/lib/labels";
 import { usePrefsLive } from "@/lib/prefs";
 import { useListingActions } from "@/lib/listing-actions";
 import { usePresence } from "@/lib/presence";
@@ -155,26 +154,23 @@ function OwnerMenu({ card, onDone }: { card: Card; onDone: () => void }) {
 
 function DraftCards({ items, view, onDone }: { items: Card[]; view: WardrobeView; onDone: () => void }) {
   const { remove } = useListingActions(onDone);
-  const money = useMoney();
   const list = view === "list";
   return (
     <ul className={list ? "divide-y divide-line" : "grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 min-[700px]:grid-cols-3 min-[1000px]:grid-cols-4 min-[1400px]:grid-cols-5"}>
       {items.map(card => (
-        <li key={card.id} className={list ? "flex items-center gap-3 py-4" : "relative"}>
+        <li key={card.id} aria-label={card.title || "Черновик"} className={clsx("group/draft", list ? "flex items-center gap-3 py-4" : "relative")}>
           <ItemPhoto card={card} uniform={list ? 1 : 1.25} className={list ? "w-20 shrink-0 rounded-2xl md:w-32" : "rounded-[18px]"} />
-          <div className={clsx("min-w-0", list ? "flex-1" : "mt-2 md:absolute md:inset-x-2 md:bottom-2 md:rounded-2xl md:bg-surface/90 md:p-3 md:shadow-lg md:backdrop-blur-md")}>
-            <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-              <p className="min-w-0 flex-1 basis-20 truncate text-sm font-medium">{card.title || "Без названия"}</p>
-              <span className="tabular text-sm font-bold">
-                {card.priceNegotiable ? PRICE_ON_REQUEST : card.price == null ? "Без цены" : money.format(card.price)}
-              </span>
-            </div>
-            {card.scheduledAt && <p className="text-xs text-indigo">Опубликуется {scheduleLabel(card.scheduledAt)}</p>}
-            <div className="mt-2 flex max-w-sm gap-1.5 text-xs font-semibold sm:gap-2 sm:text-sm">
-              <button type="button" className="btn-wa btn-wa-shu min-h-10 flex-1 rounded-xl px-1" onClick={() => void remove(card.id)}>
+          <div className={clsx(
+            "@container min-w-0 transition-opacity md:[@media(hover:hover)_and_(pointer:fine)]:pointer-events-none md:[@media(hover:hover)_and_(pointer:fine)]:opacity-0",
+            "group-hover/draft:pointer-events-auto! group-hover/draft:opacity-100! group-focus-within/draft:pointer-events-auto! group-focus-within/draft:opacity-100!",
+            list ? "flex-1" : "absolute inset-x-2 bottom-2",
+          )}>
+            {card.scheduledAt && <p className="on-photo mb-1 rounded-xl px-2 py-1 text-xs text-indigo">Опубликуется {scheduleLabel(card.scheduledAt)}</p>}
+            <div className="grid max-w-sm grid-cols-1 gap-1.5 text-center text-sm font-semibold @[14rem]:grid-cols-[1fr_1.3fr]">
+              <button type="button" className="btn-wa btn-wa-shu min-h-10 px-1" onClick={() => void remove(card.id)}>
                 Удалить
               </button>
-              <Link href={editHref(card)} className="btn-wa btn-wa-ink flex min-h-10 flex-[1.3] items-center justify-center rounded-xl px-1">
+              <Link href={editHref(card)} className="btn-wa btn-wa-ink flex min-h-10 items-center justify-center px-1">
                 Продолжить
               </Link>
             </div>

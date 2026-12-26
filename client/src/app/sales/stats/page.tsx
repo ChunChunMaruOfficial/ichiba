@@ -20,7 +20,6 @@ export default function StatsPage() {
 
 /** Change against the previous period of the same length. */
 function Delta({ now, prev }: { now: number; prev: number }) {
-  if (!prev && !now) return <span className="text-xs text-muted">—</span>;
   if (!prev) return <span className="text-xs font-medium text-ok">новое</span>;
   const pct = Math.round(((now - prev) / prev) * 100);
   return <span className={clsx("tabular text-xs font-medium", pct > 0 ? "text-ok" : pct < 0 ? "text-danger" : "text-muted")}>{pct > 0 ? `+${pct}%` : `${pct}%`}</span>;
@@ -79,9 +78,11 @@ function Stats() {
               <div key={label} className="rounded-2xl bg-surface p-4">
                 <dd className="tabular text-2xl font-semibold"><RollingNumber value={now} format={label === "Выручка" ? money.format : undefined} countUp /></dd>
                 <dt className="mt-0.5 text-xs text-muted">{label}</dt>
-                <div className="mt-1">
-                  <Delta now={now} prev={prev} />
-                </div>
+                {now !== prev && (
+                  <div className="mt-1">
+                    <Delta now={now} prev={prev} />
+                  </div>
+                )}
               </div>
             ))}
           </dl>

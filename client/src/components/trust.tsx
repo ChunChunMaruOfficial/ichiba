@@ -325,44 +325,48 @@ export function ListingStatsCard({ listingId, onBumped }: { listingId: string; o
   if (!data) return <div className="h-40 animate-pulse rounded-2xl bg-surface" />;
   const t = data.last30;
   return (
-    <div className="rounded-2xl bg-surface p-4 text-sm">
-      <div className="flex items-baseline justify-between">
-        <p className="font-medium">Статистика за 30 дней</p>
-        <Link href="/sales/stats" className="text-xs text-ink-2 underline underline-offset-4">
-          Вся статистика
-        </Link>
-      </div>
-      <Bars values={data.series.map((d) => d.views)} labels={data.series.map((d) => d.day)} className="mt-3" title="Просмотры по дням" />
-      <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
-        {(
-          [
-            ["Просмотры", t.views],
-            ["В ♡", t.favorites],
-            ["Написали", t.chats + t.offers],
-          ] as const
-        ).map(([k, v]) => (
-          <div key={k} className="rounded-xl bg-paper px-2 py-2">
-            <dd className="tabular text-lg font-semibold">{v}</dd>
-            <dt className="text-xs text-muted">{k}</dt>
+    <div className="@container rounded-2xl bg-surface p-4 text-sm">
+      <div className={clsx("grid gap-4", data.tips.length > 0 && "@[26rem]:grid-cols-[minmax(13rem,1fr)_1.1fr]")}>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+            <p className="font-medium">Статистика за 30 дней</p>
+            <Link href="/sales/stats" className="text-xs text-ink-2 underline underline-offset-4">
+              Вся статистика
+            </Link>
           </div>
-        ))}
-      </dl>
-      {data.bump && (
-        <div className="mt-3">
-          <BumpButton listingId={listingId} bump={data.bump} block onDone={() => (void mutate(), onBumped())} />
-          <p className="mt-1.5 text-center text-xs text-muted">Бесплатно, раз в 72 часа{data.bump.count ? ` · поднимали ${data.bump.count} раз` : ""}</p>
-        </div>
-      )}
-      {data.tips.length > 0 && (
-        <div className="mt-4 border-t border-line pt-3">
-          <p className="font-medium">Подсказки</p>
-          <ul className="mt-2 flex list-disc flex-col gap-1.5 pl-5 text-ink-2 marker:text-shu">
-            {data.tips.map((tip) => (
-              <li key={tip}>{tip}</li>
+          <Bars values={data.series.map((d) => d.views)} labels={data.series.map((d) => d.day)} className="mt-3" title="Просмотры по дням" />
+          <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
+            {(
+              [
+                ["Просмотры", t.views],
+                ["В ♡", t.favorites],
+                ["Написали", t.chats + t.offers],
+              ] as const
+            ).map(([k, v]) => (
+              <div key={k} className="rounded-xl bg-paper px-1 py-2">
+                <dd className="tabular text-lg font-semibold">{v}</dd>
+                <dt className="text-[11px] text-muted">{k}</dt>
+              </div>
             ))}
-          </ul>
+          </dl>
+          {data.bump && (
+            <div className="mt-3">
+              <BumpButton listingId={listingId} bump={data.bump} block onDone={() => (void mutate(), onBumped())} />
+              <p className="mt-1.5 text-center text-xs text-muted">Бесплатно, раз в 72 часа{data.bump.count ? ` · поднимали ${data.bump.count} раз` : ""}</p>
+            </div>
+          )}
         </div>
-      )}
+        {data.tips.length > 0 && (
+          <div className="border-t border-line pt-3 @[26rem]:border-t-0 @[26rem]:border-l @[26rem]:pt-0 @[26rem]:pl-4">
+            <p className="font-medium">Подсказки</p>
+            <ul className="mt-2 flex list-disc flex-col gap-1.5 pl-4 text-[13px] leading-snug text-ink-2 marker:text-shu">
+              {data.tips.map((tip) => (
+                <li key={tip}>{tip}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
