@@ -35,6 +35,7 @@ function Stats() {
 
   if (error) return <ErrorState message="Не удалось загрузить статистику" onRetry={() => mutate()} />;
 
+  const funnelMax = Math.max(1, ...(data?.funnel.map(stage => stage.value) ?? []));
   return (
     <div className="mx-auto max-w-[1280px] px-4 py-6 md:px-6 md:py-10">
       <Link href="/sales" className="text-sm text-ink-2 hover:text-ink">
@@ -102,7 +103,7 @@ function Stats() {
               <h2 className="font-semibold">Воронка</h2>
               <ol className="mt-4 flex flex-col gap-3">
                 {data.funnel.map((f, i) => {
-                  const top = data.funnel[0].value || 1;
+                  const width = f.value > 0 ? Math.min(100, Math.max(2, 100 * f.value / funnelMax)) : 0;
                   // Share of all views (the stages aren't strictly nested: one viewer may write and also buy).
                   const share = i > 0 && data.funnel[0].value ? (f.value / data.funnel[0].value) * 100 : null;
                   return (
@@ -115,7 +116,7 @@ function Stats() {
                         </span>
                       </div>
                       <div className="mt-1 h-2 rounded-full bg-ink/5">
-                        <div className="h-full rounded-full bg-ink/80 transition-[width] duration-300" style={{ width: `${Math.max(f.value ? 2 : 0, (f.value / top) * 100)}%` }} />
+                        <div className="h-full rounded-full bg-ink/80 transition-[width] duration-300" style={{ width: `${width}%` }} />
                       </div>
                     </li>
                   );
@@ -125,7 +126,7 @@ function Stats() {
           </div>
 
           {data.tips.length > 0 && (
-            <section className="mt-6 rounded-3xl bg-kraft/50 p-5">
+            <section className="mt-6 rounded-3xl bg-surface p-5">
               <h2 className="font-semibold">Что можно улучшить</h2>
               <ul className="mt-3 flex flex-col gap-2 text-sm">
                 {data.tips.map((t, i) => (

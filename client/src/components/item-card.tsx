@@ -126,7 +126,7 @@ function CardMarks({ card, discount, sealsBelow }: { card: Card; discount: numbe
  * «minimal» is the photo with the price tag, the rest on hover; «detailed» has price, size, title, condition and the
  * seller under the photo. `source` says what the list is (for likes and impressions), never how the card looks.
  */
-export function ItemCard({ card, source = "search", eager, uniform }: { card: Card; source?: "feed" | "search" | "wardrobe"; eager?: boolean; uniform?: number }) {
+export function ItemCard({ card, source = "search", eager, uniform, photoControls }: { photoControls?: React.ReactNode; card: Card; source?: "feed" | "search" | "wardrobe"; eager?: boolean; uniform?: number }) {
   const inCart = card.cartSizes !== undefined;
   const minimal = usePrefs().prefs.cardStyle === "minimal";
   // Цена в валюте посетителя (настройки); курс не пришёл — в BYN (lib/money.ts).
@@ -141,7 +141,7 @@ export function ItemCard({ card, source = "search", eager, uniform }: { card: Ca
   const negotiable = !card.auction && !!card.priceNegotiable;
   const price = card.auction ? auctionPrice(card.auction, money) : negotiable ? PRICE_ON_REQUEST : card.price == null ? "Без цены" : money.format(card.price);
   const referenceShown = reference != null ? money.format(reference) : null;
-  const size = card.cartSizes && card.stockSizes?.length ? null : shownSize(card.size);
+  const size = photoControls || (card.cartSizes && card.stockSizes?.length) ? null : shownSize(card.size);
   const { me } = useSession();
   // One's own items (drafts included) can't be liked, and only live items have «Похожие».
   const mine = me?.id === card.seller.id;
@@ -158,15 +158,16 @@ export function ItemCard({ card, source = "search", eager, uniform }: { card: Ca
       <article ref={shownRef} data-unavailable-item={unavailable ? card.id : undefined} className="reveal group relative">
         <Link href={itemHref(card)} className="relative block overflow-hidden rounded-[18px]">
           <ItemPhoto card={card} eager={eager} uniform={uniform} onZoom={onZoom} className="rounded-[18px] transition duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:brightness-95" />
-          {!negotiable && <PriceTag price={price} previous={referenceShown} className="absolute bottom-2.5 left-0 transition-opacity md:group-hover:opacity-0 md:[@media(hover:none)]:opacity-0" />}
+          {!negotiable && <PriceTag price={price} previous={referenceShown} className={clsx("absolute bottom-2.5 left-0", !inCart && "transition-opacity md:group-hover:opacity-0 md:[@media(hover:none)]:opacity-0")} />}
           {!inCart && <span className="pointer-events-none absolute right-2.5 top-2.5 flex flex-col items-end gap-1 transition-opacity md:group-hover:opacity-0 md:[@media(hover:none)]:opacity-0">
             <CardMarks card={card} discount={discount} />
             <CardSeal card={card} stuck />
           </span>}
           <StatusMark card={card} className={inCart ? "absolute left-3 top-14" : "absolute left-3 top-3"} />
         </Link>
+        {photoControls}
         {/* Desktop hover / keyboard focus panel; on tablets (no hover) it is always shown, else Buy and ♡ are out of reach. */}
-        <div className="bg-[#fffaf2]/85 text-black shadow-lg backdrop-blur-md pointer-events-none absolute inset-x-2 bottom-2 hidden translate-y-1 rounded-[20px] p-3 opacity-0 transition-[opacity,transform] duration-200 group-focus-within:pointer-events-auto group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100 md:block [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:translate-y-0 [@media(hover:none)]:opacity-100">
+        <div style={inCart ? { bottom: "3.25rem" } : undefined} className="bg-[#fffaf2]/85 text-black shadow-lg backdrop-blur-md pointer-events-none absolute inset-x-2 bottom-2 hidden translate-y-1 rounded-[20px] p-3 opacity-0 transition-[opacity,transform] duration-200 group-focus-within:pointer-events-auto group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100 md:block [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:translate-y-0 [@media(hover:none)]:opacity-100">
           <div className="flex flex-wrap items-baseline justify-between gap-x-2">
             <Link href={itemHref(card)} tabIndex={-1} className="min-w-0 flex-1 basis-20 truncate text-sm font-medium hover:underline">
               {card.title}
@@ -197,6 +198,7 @@ export function ItemCard({ card, source = "search", eager, uniform }: { card: Ca
         <Link href={itemHref(card)} className="block overflow-hidden rounded-[18px]" tabIndex={-1} aria-hidden>
           <ItemPhoto card={card} eager={eager} uniform={uniform} onZoom={onZoom} className="rounded-[18px] transition duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:brightness-95" />
         </Link>
+        {photoControls}
         <StatusMark card={card} className={inCart ? "absolute left-3 top-14" : "absolute left-3 top-3"} />
         {!inCart && <>
         <CardSeal card={card} />

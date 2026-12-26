@@ -77,7 +77,7 @@ export function DeliveryHistory({ deal: d, refresh }: { deal: Deal & { deliveryL
       )}
       {returns && (
         <p className="text-sm text-ink-2">
-          Здесь можно согласовать возврат заказа. Обратную доставку и возврат денег стороны оформляют самостоятельно.
+          Обратную доставку и возврат денег стороны оформляют самостоятельно.
         </p>
       )}
       {seller && d.status === "WAITING_HANDOVER" && (

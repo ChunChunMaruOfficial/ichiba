@@ -45,13 +45,13 @@
   --danger: #a31621;
   --danger-soft: #f7e1de;
   --on-danger: #fbf8f2;
-  --warn: #855400;
-  --warn-soft: #f4e8cb;
-  --amber: #c98a00; /* marks and stars, never text */
+  --warn: var(--indigo);
+  --warn-soft: var(--surface);
+  --amber: var(--shu); /* marks and stars, never text */
   --ok: #3d6631;
   --ok-soft: #e2ead6;
-  --ai: #5e4c8f;
-  --ai-soft: #e9e4f1;
+  --ai: var(--indigo);
+  --ai-soft: var(--surface);
   --skeleton: #e7e0d2;
   --skeleton-hi: #f1ebe0;
   --shadow-paper: 0 1px 2px rgb(28 26 23 / 0.06), 0 8px 24px rgb(28 26 23 / 0.06);
@@ -89,13 +89,13 @@
   --danger: #f27377;
   --danger-soft: #3b1c1c;
   --on-danger: #14120f;
-  --warn: #e2b457;
-  --warn-soft: #33280f;
-  --amber: #e2b457;
+  --warn: var(--indigo);
+  --warn-soft: var(--surface);
+  --amber: var(--shu);
   --ok: #93bf80;
   --ok-soft: #1c2a17;
-  --ai: #b9ace3;
-  --ai-soft: #2a2438;
+  --ai: var(--indigo);
+  --ai-soft: var(--surface);
   --skeleton: #24211c;
   --skeleton-hi: #2d2923;
   --shadow-paper: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.35);
@@ -1401,7 +1401,7 @@ html[data-immersive] [data-chrome="main"] {
   --indigo-soft: rgb(195 208 234 / 0.16);
   --shu: #e0353f;
   --on-shu: #fbf8f2;
-  --amber: #e9bd5c;
+  --amber: var(--shu);
   --skeleton: #2a4169;
   background-color: #1f3354;
   color: var(--ink);
@@ -1787,13 +1787,27 @@ html[data-immersive] [data-chrome="main"] {
 
 /* The cover photo while the AI reads the photos on the sell page (components/photo-manager.tsx): a breathing
    glow in the AI's violet around the tile instead of a line of text under it. */
-@keyframes ai-reading {
-  0%, 100% { box-shadow: 0 0 0 2px var(--ai), 0 0 14px 2px color-mix(in srgb, var(--ai) 40%, transparent); }
-  50% { box-shadow: 0 0 0 3px var(--ai), 0 0 28px 8px color-mix(in srgb, var(--ai) 65%, transparent); }
+#sell-form [data-error] {
+  outline: 1px solid var(--danger);
+  outline-offset: 5px;
+  border-radius: 12px;
 }
-.ai-reading { animation: ai-reading 1.8s ease-in-out infinite; }
+@keyframes ai-reading {
+  from { transform: translateY(-110%); }
+  to { transform: translateY(310%); }
+}
+.ai-reading::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: 0 0 auto;
+  height: 34%;
+  background: linear-gradient(transparent, rgb(255 255 255 / .42));
+  border-bottom: 2px solid rgb(255 255 255 / .9);
+  animation: ai-reading 1.65s ease-in-out infinite;
+}
 @media (prefers-reduced-motion: reduce) {
-  .ai-reading { animation: none; box-shadow: 0 0 0 2px var(--ai), 0 0 18px 4px color-mix(in srgb, var(--ai) 50%, transparent); }
+  .ai-reading::after { animation: none; }
 }
 
 /* Native placeholder state also covers prefilled, uncontrolled and cleared fields.
@@ -1856,9 +1870,13 @@ html[data-immersive] [data-chrome="main"] {
   /* Вырезаем только верх рамки и внутреннюю тень. Под прозрачной подписью виден настоящий фон. */
   .floating-control:is(:focus, :is(input, textarea):not(:placeholder-shown), :autofill, [data-filled], [aria-expanded="true"]) {
     --caption-right: calc(var(--caption-left) + var(--caption-width, 0px));
+    /* При дробном масштабе браузер округляет рамку и контур обрезки
+       по-разному. Оставляем запас со всех сторон, кроме выреза под подпись. */
+    --clip-end: calc(100% + 4px);
     clip-path: polygon(
-      0 0, var(--caption-left) 0, var(--caption-left) 3px,
-      var(--caption-right) 3px, var(--caption-right) 0, 100% 0, 100% 100%, 0 100%
+      -4px -4px, var(--caption-left) -4px, var(--caption-left) 3px,
+      var(--caption-right) 3px, var(--caption-right) -4px,
+      var(--clip-end) -4px, var(--clip-end) var(--clip-end), -4px var(--clip-end)
     );
   }
   .floating-control:is(:focus, :is(input, textarea):not(:placeholder-shown), :autofill, [data-filled], [aria-expanded="true"]) + .floating-caption,

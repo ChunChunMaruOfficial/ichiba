@@ -39,7 +39,7 @@ export default function SimilarPage({ source: src }: { source: SimilarSource | n
         {!list.data ? (
           <MasonrySkeleton />
         ) : list.items.length === 0 ? (
-          <EmptyState art={<UmeBranch className="mb-2 w-56" />} title="Похожих вещей пока нет" hint="Загляните позже — новые вещи появляются каждый день">
+          <EmptyState art={<UmeBranch className="mb-2 w-56" />} title="Похожих вещей пока нет">
             <ButtonLink href="/">Смотреть новинки</ButtonLink>
           </EmptyState>
         ) : (

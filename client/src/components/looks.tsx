@@ -13,7 +13,7 @@ import { useMoney } from "@/lib/money";
 import type { Card, Cover, Look } from "@/lib/types";
 import { useSession } from "./session";
 import { useToast } from "./toast";
-import { Button, Field, IconPlus, Input, Modal, Skeleton } from "./ui";
+import { Button, Field, IconHanger, IconPlus, Input, Modal, Skeleton } from "./ui";
 
 /** Up to four item covers in a grid (2×2, or side by side for two). */
 export function LookCollage({ covers, className, round }: { covers: (Cover | null)[]; className?: string; round?: boolean }) {
@@ -36,16 +36,9 @@ export function LookHighlights({ username, owner, onCreate, onCollection }: { on
   const looks = data.items.filter((l) => !l.isCollection);
   return (
     <>
-    {onCollection && (owner || collections.length > 0) && (
+    {onCollection && collections.length > 0 && (
       <section className="mb-6">
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="text-xl font-bold">Коллекции</h2>
-          {owner && <button type="button" onClick={onCollection} className="inline-flex min-h-10 items-center gap-1 text-sm font-medium text-indigo hover:underline">
-            <IconPlus className="size-4" /> Создать коллекцию
-          </button>}
-        </div>
-        {!collections.length && <p className="text-sm text-ink-2">Соберите вещи одного сезона или серии. Первая вещь станет обложкой.</p>}
-        {!!collections.length && <DragRow role="navigation" aria-label="Коллекции" className="gap-3">
+        <DragRow role="navigation" aria-label="Коллекции" className="gap-3">
           {collections.map((l) => (
             <Link key={l.id} href={`/looks/${l.id}`} className="group w-52 shrink-0 md:w-64">
               <span className="grid aspect-[3/2] grid-cols-[2fr_1fr] grid-rows-2 gap-0.5 overflow-hidden rounded-2xl bg-skeleton">
@@ -62,18 +55,23 @@ export function LookHighlights({ username, owner, onCreate, onCollection }: { on
               </span>
             </Link>
           ))}
-        </DragRow>}
+        </DragRow>
       </section>
     )}
     {(owner || looks.length > 0) && <DragRow role="navigation" aria-label="Образы" viewportClassName="-mx-4 md:mx-0" className="gap-4 px-4 pb-1 md:px-0">
-      {owner && (
-        <button type="button" onClick={onCreate} className="flex w-[76px] shrink-0 flex-col items-center gap-1.5 text-center">
-          <span className="grid size-[68px] place-items-center rounded-full border-2 border-dashed border-line-strong text-ink-2 transition-colors hover:border-shu hover:text-shu">
-            <IconPlus className="size-6" />
+      {owner && [onCreate, onCollection].map((create, i) => create && (
+        <button key={i} type="button" onClick={create} aria-label={i ? "Создать коллекцию" : "Новый образ"} className="group flex w-[76px] shrink-0 flex-col items-center gap-1.5 text-indigo">
+          <span className="relative grid size-[68px] place-items-center rounded-full border border-dashed border-indigo/40 bg-surface/50 transition-colors group-hover:bg-surface">
+            {i ? (
+              <svg aria-hidden viewBox="0 0 24 24" className="size-7" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinejoin="round" strokeLinecap="round">
+                <path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5" />
+              </svg>
+            ) : <IconHanger className="size-8" />}
+            <span className="absolute bottom-0 right-0 grid size-5 place-items-center rounded-full bg-indigo text-white ring-2 ring-surface"><IconPlus className="size-4" /></span>
           </span>
-          <span className="w-full truncate text-[11px] text-ink-2">Новый образ</span>
+          <span className="text-xs">{i ? "Коллекция" : "Новый образ"}</span>
         </button>
-      )}
+      ))}
       {looks.map((l) => (
         <Link key={l.id} href={`/looks/${l.id}`} className="group flex w-[76px] shrink-0 flex-col items-center gap-1.5 text-center">
           <span className="block size-[68px] rounded-full bg-[conic-gradient(from_200deg,var(--shu),var(--amber),var(--shu))] p-[2.5px] transition group-hover:brightness-95">
@@ -204,11 +202,7 @@ export function LookEditor({ username, open, onClose, look, initial, onSaved, co
         </div>
 
         {loadError ? <button type="button" className="text-sm underline" onClick={() => void reload()}>Не удалось загрузить вещи. Повторить</button> : !data ? (
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-            {Array.from({ length: 8 }, (_, i) => (
-              <Skeleton key={i} className="aspect-[4/5] rounded-xl" />
-            ))}
-          </div>
+          <Skeleton className="h-16 rounded-xl" />
         ) : items.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted">{source === "favorites" ? "В избранном пока пусто" : source === "mine" ? "В гардеробе пока нет вещей" : "Ничего не нашли"}</p>
         ) : (

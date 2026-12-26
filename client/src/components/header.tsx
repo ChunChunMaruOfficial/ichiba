@@ -58,7 +58,7 @@ function Logo({ className }: { className?: string }) {
       onMouseEnter={() => matchMedia("(hover: hover)").matches && play()}
       onTouchStart={play}
     >
-      <span key={wave} className={clsx("flex", wave > 0 && "wm-wave")}>
+      <span key={wave} className={clsx("pointer-events-none flex", wave > 0 && "wm-wave")}>
         <Wordmark className="h-[26px] w-auto md:h-[30px]" />
       </span>
     </Link>
@@ -276,7 +276,7 @@ function NotificationsMenu({ unread }: { unread: number }) {
           {!data ? (
             <p className="px-3 py-6 text-sm text-muted">Загружаем…</p>
           ) : data.items.length === 0 ? (
-            <p className="px-3 py-6 text-sm text-muted">Здесь появятся ответы продавцов, новые запросы и снижение цен</p>
+            <p className="px-3 py-6 text-sm text-muted">Уведомлений пока нет</p>
           ) : (
             <ul>
               {data.items.map((n) => (

@@ -21,7 +21,6 @@ import { useMeta, useSession } from "@/components/session";
 import { usePrefsLive } from "@/lib/prefs";
 import { useToast } from "@/components/toast";
 import { AuctionPanel } from "@/components/auction";
-import { AddToCollection } from "@/components/collections";
 import { AddToLook, LooksWithItem } from "@/components/looks";
 import { VerifiedBrand } from "@/components/ui";
 import { Avatar } from "@/components/avatar";
@@ -168,7 +167,6 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
   const offer = offerData?.offer && offerData.offer.status !== "CANCELLED" ? offerData.offer : null;
   const [offerOpen, setOfferOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
-  const [collectionOpen, setCollectionOpen] = useState(false);
   const [appealOpen, setAppealOpen] = useState(false);
   const [inCart, setInCart] = useState(l.inCart);
   const guestItems = useGuestCart();
@@ -443,6 +441,23 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
     </div>
   );
 
+  const purchaseInfo = (
+    <ul className="grid grid-cols-2 gap-2 text-xs sm:text-sm font-semibold text-ink">
+      {!l.isOwner && !sold && (
+        <li className="flex items-center gap-2">
+          <InfoSeal><IconWallet className="size-[18px]" /></InfoSeal>
+          Оплата при получении
+        </li>
+      )}
+      {deliveryWays(l.deliveryOptions).map((w) => (
+        <li key={w} className="last:odd:col-span-2 flex items-center gap-2">
+          <InfoSeal>{w === "DELIVERY" ? <IconTruck className="size-[18px]" /> : <IconPin className="size-[18px]" />}</InfoSeal>
+          {w === "DELIVERY" ? "Доставка по Беларуси" : l.city ? `Передача лично · ${l.city}` : "Передача лично"}
+        </li>
+      ))}
+    </ul>
+  );
+
   const buyerPanel = !l.isOwner && (
     <div className="flex flex-col gap-3">
       {reserved && <p className="rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn">Зарезервировано — продавец принял запрос другого покупателя. Сохраните: если сделка сорвётся, мы сообщим.</p>}
@@ -497,15 +512,15 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
             {(canBuy || shownInCart) && <CartButton inCart={shownInCart} onClick={toggleCart} />}
           </div>
           )}
-          {seller.brand && !sold && !auctionRunning && (
-            <div className="space-y-1 text-sm leading-snug text-ink-2">
-              {l.deliveryOptions.includes("DELIVERY") && <>
-                <p className="font-medium text-indigo">{l.shipping?.payer === "SELLER" ? "Бесплатная доставка" : seller.freeShippingFrom == null ? "Доставка" :
-                  (l.price ?? 0) >= seller.freeShippingFrom ? "Бесплатная доставка" : "Бесплатная доставка от " + money.format(seller.freeShippingFrom)}</p>
-                {(l.shipping || !seller.deliveryNote) && <p className="break-words">{l.shipping?.carriers.map(code => carriers[code]).join(" · ") || (!seller.deliveryNote && "Службу доставки можно выбрать при оформлении.")}</p>}
-                {seller.deliveryNote && <p className="break-words">{seller.deliveryNote}</p>}
-              </>}
-              {deliveryWays(l.deliveryOptions).includes("IN_PERSON") && <p>Личная встреча{seller.city && " · " + seller.city}</p>}
+          {!sold && !auctionRunning && purchaseInfo}
+          {seller.brand && !sold && !auctionRunning && l.deliveryOptions.includes("DELIVERY") && (
+            <div className="space-y-1 text-sm leading-snug text-ink-2 empty:hidden">
+              {(l.shipping?.payer === "SELLER" || seller.freeShippingFrom != null) && (
+                <p className="font-medium text-indigo">{seller.freeShippingFrom == null || l.shipping?.payer === "SELLER" || (l.price ?? 0) >= seller.freeShippingFrom
+                  ? "Бесплатная доставка" : "Бесплатная доставка от " + money.format(seller.freeShippingFrom)}</p>
+              )}
+              {!!l.shipping?.carriers.length && <p>{l.shipping.carriers.map(code => carriers[code]).join(" · ")}</p>}
+              {seller.deliveryNote && <p className="break-words">{seller.deliveryNote}</p>}
             </div>
           )}
           {canSew && (
@@ -526,11 +541,6 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
         <Button variant="secondary" onClick={() => ask()}>
           <IconMessage className="size-5" /> Задать вопрос
         </Button>
-      )}
-      {isFavorite && (
-        <button className="self-start text-sm text-ink-2 underline underline-offset-4 hover:text-ink" onClick={() => setCollectionOpen(true)}>
-          Добавить в коллекцию
-        </button>
       )}
       {l.madeToMeasure && !sold && !auctionRunning && <MadeToMeasureNote days={l.madeToMeasure.days} />}
       {!sold && !auctionRunning && <BundleNote tiers={seller.bundleDiscounts ?? []} username={seller.username} />}
@@ -673,21 +683,7 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
 
           <div className="mt-6">{l.isOwner ? ownerPanel : buyerPanel}</div>
 
-          {/* How buying goes, right under the buttons: each way as a short line behind its own small seal. */}
-          <ul className="mt-5 flex flex-col gap-2.5 text-sm font-semibold text-ink">
-            {!l.isOwner && !sold && (
-              <li className="flex items-center gap-3">
-                <InfoSeal><IconWallet className="size-[18px]" /></InfoSeal>
-                Оплата при получении
-              </li>
-            )}
-            {deliveryWays(l.deliveryOptions).map((w) => (
-              <li key={w} className="flex items-center gap-3">
-                <InfoSeal>{w === "DELIVERY" ? <IconTruck className="size-[18px]" /> : <IconPin className="size-[18px]" />}</InfoSeal>
-                {w === "DELIVERY" ? "Доставка по Беларуси" : l.city ? `Передача лично · ${l.city}` : "Передача лично"}
-              </li>
-            ))}
-          </ul>
+          {(l.isOwner || sold || auctionRunning) && purchaseInfo}
 
           <LooksWithItem listingId={l.id} />
 
@@ -808,7 +804,6 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
       )}
       {lookOpen && <AddToLook card={{ id: l.id, title: l.title, price: l.price, status: l.status, cover: l.photos[0] ? { urls: l.photos[0].urls, width: l.photos[0].width, height: l.photos[0].height } : null } as unknown as Card} open onClose={() => setLookOpen(false)} />}
       <ReportModal open={reportOpen} onClose={() => setReportOpen(false)} targetType="LISTING" targetId={l.id} title={l.title} />
-      <AddToCollection listingId={l.id} open={collectionOpen} onClose={() => setCollectionOpen(false)} />
       {l.isOwner && <AppealModal open={appealOpen} onClose={() => setAppealOpen(false)} listingId={l.id} onDone={refresh} />}
 
     </div>

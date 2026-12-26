@@ -27,7 +27,7 @@ export default function WardrobesPage() {
           <TitleWithKanji kanji="箪笥">
             <h1 className="rise text-3xl font-bold tracking-tight md:text-4xl">Гардеробы</h1>
           </TitleWithKanji>
-          <p className="mt-1 text-ink-2">Загляните к другим — у каждого свой стиль</p>
+
         </div>
         {me && (
           <Link href="/following" className="text-sm font-medium text-ink-2 underline-offset-4 hover:text-ink hover:underline">

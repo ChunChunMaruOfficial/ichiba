@@ -21,7 +21,7 @@ function Threads() {
         <div className="hidden min-h-[60vh] flex-col items-center justify-center rounded-[28px] border border-dashed border-line-strong text-center lg:flex">
           <Chochin ch="話" className="h-44" />
           <p className="mt-6 text-lg font-semibold">Выберите переписку</p>
-          <p className="mt-1 text-sm text-muted">Слева — все разговоры о вещах</p>
+
         </div>
       </div>
     </div>

@@ -6,7 +6,7 @@ import { articleHref, formatDate, rubricHref, type ArticleMeta } from "@/lib/jou
 /** The cover, or the section's brush kanji on kraft when there is none yet. */
 export function Cover({ a, sizes, priority, className }: { a: ArticleMeta; sizes: string; priority?: boolean; className?: string }) {
   return (
-    <div className={clsx("relative overflow-hidden bg-kraft/60", className)}>
+    <div className={clsx("relative overflow-hidden bg-surface", className)}>
       {a.cover?.startsWith("http") ? (
         // A reader's cover is on the photo host, already resized: a plain <img> (next/image isn't set up for it).
         // eslint-disable-next-line @next/next/no-img-element

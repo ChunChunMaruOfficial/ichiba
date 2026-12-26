@@ -60,7 +60,7 @@ function Preview() {
   );
 }
 
-export function Switch({ checked, onChange, label, hint, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint: string; disabled?: boolean }) {
+export function Switch({ checked, onChange, label, hint, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string; disabled?: boolean }) {
   return (
     <button
       type="button"
@@ -72,7 +72,7 @@ export function Switch({ checked, onChange, label, hint, disabled }: { checked: 
     >
       <span className="min-w-0 flex-1">
         <span className="block text-[15px] font-medium">{label}</span>
-        <span className="block text-xs text-ink-2">{hint}</span>
+        {hint && <span className="block text-xs text-ink-2">{hint}</span>}
       </span>
       <span aria-hidden className="wa-switch" />
     </button>
@@ -94,7 +94,7 @@ export function TelegramSection({ me, Section }: { me: Me; Section: React.Compon
   }, [tg?.linked, toast]);
   if (!tg?.available && !tg?.linked) return null;
   return (
-    <Section id="telegram" title="Telegram" hint="Запросы на покупку, предложения цены и сообщения — сразу в Telegram. Открывайте переписку и сделки в ichiba pocket прямо из уведомлений.">
+    <Section id="telegram" title="Telegram" hint="Открывайте сделки и чаты прямо из уведомлений.">
       {tg?.linked ? <Linked me={me} /> : <Connect />}
     </Section>
   );

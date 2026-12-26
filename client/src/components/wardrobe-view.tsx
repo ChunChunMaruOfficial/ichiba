@@ -10,7 +10,11 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
-import { plural } from "@/lib/labels";
+import { useMoney } from "@/lib/money";
+import { ItemPhoto } from "./item-photo";
+import { editHref } from "./owner-stats";
+import { scheduleLabel } from "./schedule-picker";
+import { PRICE_ON_REQUEST, plural } from "@/lib/labels";
 import { usePrefsLive } from "@/lib/prefs";
 import { useListingActions } from "@/lib/listing-actions";
 import { usePresence } from "@/lib/presence";
@@ -146,6 +150,38 @@ function OwnerMenu({ card, onDone }: { card: Card; onDone: () => void }) {
         <div className="-mx-2 flex flex-col">{items}</div>
       </Modal>
     </div>
+  );
+}
+
+function DraftCards({ items, view, onDone }: { items: Card[]; view: WardrobeView; onDone: () => void }) {
+  const { remove } = useListingActions(onDone);
+  const money = useMoney();
+  const list = view === "list";
+  return (
+    <ul className={list ? "divide-y divide-line" : "grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 min-[700px]:grid-cols-3 min-[1000px]:grid-cols-4 min-[1400px]:grid-cols-5"}>
+      {items.map(card => (
+        <li key={card.id} className={list ? "flex items-center gap-3 py-4" : "relative"}>
+          <ItemPhoto card={card} uniform={list ? 1 : 1.25} className={list ? "w-20 shrink-0 rounded-2xl md:w-32" : "rounded-[18px]"} />
+          <div className={clsx("min-w-0", list ? "flex-1" : "mt-2 md:absolute md:inset-x-2 md:bottom-2 md:rounded-2xl md:bg-surface/90 md:p-3 md:shadow-lg md:backdrop-blur-md")}>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+              <p className="min-w-0 flex-1 basis-20 truncate text-sm font-medium">{card.title || "Без названия"}</p>
+              <span className="tabular text-sm font-bold">
+                {card.priceNegotiable ? PRICE_ON_REQUEST : card.price == null ? "Без цены" : money.format(card.price)}
+              </span>
+            </div>
+            {card.scheduledAt && <p className="text-xs text-indigo">Опубликуется {scheduleLabel(card.scheduledAt)}</p>}
+            <div className="mt-2 flex max-w-sm gap-1.5 text-xs font-semibold sm:gap-2 sm:text-sm">
+              <button type="button" className="btn-wa btn-wa-shu min-h-10 flex-1 rounded-xl px-1" onClick={() => void remove(card.id)}>
+                Удалить
+              </button>
+              <Link href={editHref(card)} className="btn-wa btn-wa-ink flex min-h-10 flex-[1.3] items-center justify-center rounded-xl px-1">
+                Продолжить
+              </Link>
+            </div>
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -378,7 +414,7 @@ export function WardrobeView({ username, initial }: { username: string; initial?
               s.bio && <p className="mt-4 max-w-xl [overflow-wrap:anywhere] text-[17px] leading-relaxed text-ink">{s.bio}</p>
             )}
           </div>
-          <div className={clsx("flex flex-col gap-4 max-md:[&>*]:w-full", !owner && "md:hidden")}>
+          <div className={clsx("flex flex-col gap-4 max-md:[&>*]:w-full", !owner && "max-md:order-last md:hidden")}>
             {!owner && me?.username !== s.username && (
               <span className="md:hidden">
                 <FollowButton seller={s} onChange={onFollow} block />
@@ -404,7 +440,6 @@ export function WardrobeView({ username, initial }: { username: string; initial?
               </>
             ) : null}
           </div>
-          {/* How buying here goes, for a visitor: под кнопками, тихой последней строкой обложки. */}
           {!owner && <p className="ml-auto self-end text-right text-sm text-ink-2/90 md:max-w-[42%] md:pt-16">Оплата при получении · способ получения указан у каждой вещи</p>}
         </header>
       )}
@@ -485,7 +520,7 @@ export function WardrobeView({ username, initial }: { username: string; initial?
                   <h2 className="mb-4 text-xl font-bold">
                     Черновики <span className="font-sans text-base font-normal text-muted">{data.drafts.length}</span>
                   </h2>
-                  <Grid items={data.drafts} owner onDone={() => mutate()} view={view} />
+                  <DraftCards items={data.drafts} onDone={() => mutate()} view={view} />
                 </section>
               )}
             </div>

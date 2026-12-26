@@ -1,4 +1,5 @@
 "use client";
+import { Select } from "@/components/select";
 import { paymentLabel } from "@/components/shipping";
 import Link from "next/link";
 import { useState } from "react";
@@ -6,7 +7,8 @@ import useSWR from "swr";
 import { api, ApiError } from "@/lib/api";
 import { RequireAuth } from "@/components/require-auth";
 import { TitleWithKanji } from "@/components/sections";
-import { Button, ErrorState, Input, Spinner } from "@/components/ui";
+import { Button, EmptyState, ErrorState, Input, Spinner } from "@/components/ui";
+import { Furoshiki } from "@/components/shop/furoshiki";
 import { card, carriers, chip, formatAddress, formatBox, useShippingProfile, type Recipient } from "@/components/shipping";
 import type { SavedDraft } from "@/components/shipping-services";
 import type { DeliveryEvent } from "@/components/delivery-history";
@@ -178,215 +180,224 @@ function Desk({ userId }: { userId: string }) {
         <Link href="/settings/shipping#dispatch">Настроить отправку →</Link>
       </div>
       <TitleWithKanji kanji="発送">Отправления</TitleWithKanji>
-      <div className="flex flex-wrap gap-2">
-        {[
-          ["WAITING_HANDOVER", "К отправке"],
-          ["IN_TRANSIT", "В пути"],
-        ].map(([key, label]) => (
-          <button
-            key={key}
-            disabled={busy}
-            className={chip(filter === key)}
-            onClick={() => {
-              select(key);
-              reset();
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Input
-          type="search"
-          placeholder="Заказ, вещь или получатель"
-          value={query}
-          onChange={(e) => {
-            search(e.target.value);
-            reset();
-          }}
-        />
-        <select
-          className="rounded-2xl border border-line bg-surface px-4 py-3"
-          aria-label="Служба"
-          value={service}
-          onChange={(e) => {
-            carrier(e.target.value);
-            reset();
-          }}
-        >
-          <option value="">Все службы</option>
-          {Object.entries(carriers).map(([k, v]) => (
-            <option value={k} key={k}>
-              {v}
-            </option>
-          ))}
-        </select>
-      </div>
-      {!rows.length ? (
-        <p className={card}>На этой странице нет подходящих заказов.</p>
+      {!data.rows.length && !pages.length && !data.next ? (
+        <EmptyState art={<Furoshiki className="mb-2 h-36" />} title="Отправлений пока нет" />
       ) : (
-        <div className="grid items-start gap-5 lg:grid-cols-[1fr_320px]">
-          <div className="grid min-w-0 gap-3">
-            <button
-              disabled={busy}
-              className="text-left text-sm text-indigo underline"
-              onClick={() => mark(chosen.length === rows.length ? [] : rows.map((r) => r.id))}
-            >
-              {chosen.length === rows.length ? "Снять выделение" : "Выбрать все на странице"}
-            </button>
-            {rows.map((r) => (
-              <article
-                key={r.id}
-                className={card + " grid gap-3 break-words " + (selected.includes(r.id) ? "border-indigo" : "")}
+        <>
+          <div className="flex flex-wrap gap-2">
+            {[
+              ["WAITING_HANDOVER", "К отправке"],
+              ["IN_TRANSIT", "В пути"],
+            ].map(([key, label]) => (
+              <button
+                key={key}
+                disabled={busy}
+                className={chip(filter === key)}
+                onClick={() => {
+                  select(key);
+                  reset();
+                }}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="flex items-center gap-3 font-bold">
-                    <input
-                      type="checkbox"
-                      className="size-5 accent-indigo"
-                      disabled={busy}
-                      checked={selected.includes(r.id)}
-                      onChange={(e) => mark(e.target.checked ? [...selected, r.id] : selected.filter((x) => x !== r.id))}
-                    />
-                    № {r.number}
-                  </label>
-                  <Link className="text-sm text-indigo underline" href={"/shipping/" + r.id}>
-                    Открыть →
-                  </Link>
-                </div>
-                <p>{title(r)}</p>
-                <p className="text-sm text-ink-2">{recipient(r)}</p>
-                {r.shipment && (
-                  <p className="text-sm">
-                    {r.shipment.mode === "CDEK"
-                      ? "Зарегистрировано"
-                      : r.shipment.mode === "SUBMITTING"
-                        ? "Проверьте регистрацию"
-                        : "Черновик"}{" "}
-                    · {formatBox(r.shipment.parcel)}
-                  </p>
-                )}
-                {r.deliveryLog?.length > 0 && <p className="text-sm text-indigo">{r.deliveryLog.at(-1)?.title}</p>}
-                {preparing ? (
-                  <Input
-                    placeholder="Трек-номер после передачи"
-                    maxLength={40}
-                    disabled={busy}
-                    value={tracks[r.id] ?? ""}
-                    onChange={(e) => record({ ...tracks, [r.id]: e.target.value })}
-                  />
-                ) : (
-                  <b>{r.trackingNumber}</b>
-                )}
-                {messages[r.id] && (
-                  <p role="alert" className="text-shu">
-                    {messages[r.id]}
-                  </p>
-                )}
-              </article>
+                {label}
+              </button>
             ))}
           </div>
-          <aside className={card + " grid gap-4 lg:sticky lg:top-24"}>
-            <h2 className="text-xl font-bold">Выбрано · {chosen.length}</h2>
-            {preparing && (
-              <>
-                {options.length ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Input
+              type="search"
+              placeholder="Заказ, вещь или получатель"
+              value={query}
+              onChange={(e) => {
+                search(e.target.value);
+                reset();
+              }}
+            />
+            <Select
+              aria-label="Служба"
+              value={service}
+              onChange={(value) => {
+                carrier(value);
+                reset();
+              }}
+              options={[
+                { value: "", label: "Все службы" },
+                ...Object.entries(carriers).map(([value, label]) => ({ value, label })),
+              ]}
+            />
+          </div>
+          {!rows.length ? (
+            <div className="flex flex-col items-center gap-3 py-10 text-center">
+              {query.trim() || service ? (
+                <>
+                  <p>Нет подходящих заказов на этой странице</p>
+                  <Button variant="secondary" onClick={() => {
+                    search("");
+                    carrier("");
+                    reset();
+                  }}>Сбросить фильтры</Button>
+                </>
+              ) : (
+                <p>{preparing ? "Нет заказов к отправке" : "Нет отправлений в пути"}</p>
+              )}
+            </div>
+          ) : (
+            <div className="grid items-start gap-5 lg:grid-cols-[1fr_320px]">
+              <div className="grid min-w-0 gap-3">
+                <button
+                  disabled={busy}
+                  className="text-left text-sm text-indigo underline"
+                  onClick={() => mark(chosen.length === rows.length ? [] : rows.map((r) => r.id))}
+                >
+                  {chosen.length === rows.length ? "Снять выделение" : "Выбрать все на странице"}
+                </button>
+                {rows.map((r) => (
+                  <article
+                    key={r.id}
+                    className={card + " grid gap-3 break-words " + (selected.includes(r.id) ? "border-indigo" : "")}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="flex items-center gap-3 font-bold">
+                        <input
+                          type="checkbox"
+                          className="size-5 accent-indigo"
+                          disabled={busy}
+                          checked={selected.includes(r.id)}
+                          onChange={(e) => mark(e.target.checked ? [...selected, r.id] : selected.filter((x) => x !== r.id))}
+                        />
+                        № {r.number}
+                      </label>
+                      <Link className="text-sm text-indigo underline" href={"/shipping/" + r.id}>
+                        Открыть →
+                      </Link>
+                    </div>
+                    <p>{title(r)}</p>
+                    <p className="text-sm text-ink-2">{recipient(r)}</p>
+                    {r.shipment && (
+                      <p className="text-sm">
+                        {r.shipment.mode === "CDEK"
+                          ? "Зарегистрировано"
+                          : r.shipment.mode === "SUBMITTING"
+                            ? "Проверьте регистрацию"
+                            : "Черновик"}{" "}
+                        · {formatBox(r.shipment.parcel)}
+                      </p>
+                    )}
+                    {r.deliveryLog?.length > 0 && <p className="text-sm text-indigo">{r.deliveryLog.at(-1)?.title}</p>}
+                    {preparing ? (
+                      <Input
+                        placeholder="Трек-номер после передачи"
+                        maxLength={40}
+                        disabled={busy}
+                        value={tracks[r.id] ?? ""}
+                        onChange={(e) => record({ ...tracks, [r.id]: e.target.value })}
+                      />
+                    ) : (
+                      <b>{r.trackingNumber}</b>
+                    )}
+                    {messages[r.id] && (
+                      <p role="alert" className="text-shu">
+                        {messages[r.id]}
+                      </p>
+                    )}
+                  </article>
+                ))}
+              </div>
+              <aside className={card + " grid gap-4 lg:sticky lg:top-24"}>
+                <h2 className="text-xl font-bold">Выбрано · {chosen.length}</h2>
+                {preparing && (
                   <>
-                    <select
-                      aria-label="Упаковка"
-                      className="w-full min-w-0 rounded-xl border border-line bg-paper p-2"
-                      value={template}
-                      onChange={(e) => pick(Number(e.target.value))}
+                    {options.length ? (
+                      <>
+                        <Select
+                          aria-label="Упаковка"
+                          value={String(template)}
+                          onChange={(value) => pick(Number(value))}
+                          options={options.map((p, i) => ({ value: String(i), label: `${p.name} · ${p.weight} г` }))}
+                        />
+                        <Button disabled={busy || !canDraft || !options[template]} onClick={() => batch("draft")}>
+                          Создать черновики
+                        </Button>
+                        <p className="text-xs text-ink-2">Выберите заказы без черновиков. Один шаблон на каждую посылку.</p>
+                      </>
+                    ) : (
+                      <Link href="/settings/shipping#dispatch" className="text-indigo underline">
+                        Добавить шаблон упаковки
+                      </Link>
+                    )}
+                    <Button
+                      variant="secondary"
+                      disabled={busy || !chosen.length || chosen.some((r) => !r.shipment)}
+                      onClick={() => batch("copy")}
                     >
-                      {options.map((p, i) => (
-                        <option value={i} key={i}>
-                          {p.name} · {p.weight} г
-                        </option>
-                      ))}
-                    </select>
-                    <Button disabled={busy || !canDraft || !options[template]} onClick={() => batch("draft")}>
-                      Создать черновики
+                      Данные для курьера
                     </Button>
-                    <p className="text-xs text-ink-2">Выберите заказы без черновиков. Один шаблон на каждую посылку.</p>
+                    <p className="text-xs text-ink-2">
+                      Скопируйте данные и оформите вызов в службе. Отметьте вызов в карточке заказа.
+                    </p>
+                    <Button
+                      disabled={
+                        busy ||
+                        !chosen.length ||
+                        chosen.some((r) => (tracks[r.id]?.trim().length ?? 0) < 4) ||
+                        new Set(chosen.map((r) => tracks[r.id]?.trim())).size !== chosen.length
+                      }
+                      onClick={() => batch("track")}
+                    >
+                      Передать треки
+                    </Button>
+                    <p className="text-xs text-ink-2">Укажите отдельный трек для каждого заказа после передачи посылок.</p>
                   </>
-                ) : (
-                  <Link href="/settings/shipping#dispatch" className="text-indigo underline">
-                    Добавить шаблон упаковки
-                  </Link>
                 )}
                 <Button
                   variant="secondary"
-                  disabled={busy || !chosen.length || chosen.some((r) => !r.shipment)}
-                  onClick={() => batch("copy")}
+                  disabled={busy || !chosen.length}
+                  onClick={() => {
+                    try {
+                      printSheets(chosen);
+                    } catch {
+                      toast("Разрешите открытие окна печати", { tone: "error" });
+                    }
+                  }}
                 >
-                  Данные для курьера
+                  Печать адресных листов
                 </Button>
-                <p className="text-xs text-ink-2">
-                  Скопируйте данные и оформите вызов в службе. Отметьте вызов в карточке заказа.
-                </p>
-                <Button
-                  disabled={
-                    busy ||
-                    !chosen.length ||
-                    chosen.some((r) => (tracks[r.id]?.trim().length ?? 0) < 4) ||
-                    new Set(chosen.map((r) => tracks[r.id]?.trim())).size !== chosen.length
-                  }
-                  onClick={() => batch("track")}
-                >
-                  Передать треки
-                </Button>
-                <p className="text-xs text-ink-2">Укажите отдельный трек для каждого заказа после передачи посылок.</p>
-              </>
-            )}
-            <Button
-              variant="secondary"
-              disabled={busy || !chosen.length}
-              onClick={() => {
-                try {
-                  printSheets(chosen);
-                } catch {
-                  toast("Разрешите открытие окна печати", { tone: "error" });
-                }
-              }}
-            >
-              Печать адресных листов
-            </Button>
-            <p className="text-xs text-ink-2">В окне печати можно сохранить один PDF. Это листы для упаковки.</p>
-            {registered && (
-              <Button disabled={busy} onClick={() => batch(ready ? "pdf" : "invoice")}>
-                {ready ? "Накладные СДЭК в PDF" : "Запросить накладные"}
+                <p className="text-xs text-ink-2">В окне печати можно сохранить один PDF. Это листы для упаковки.</p>
+                {registered && (
+                  <Button disabled={busy} onClick={() => batch(ready ? "pdf" : "invoice")}>
+                    {ready ? "Накладные СДЭК в PDF" : "Запросить накладные"}
+                  </Button>
+                )}
+                {busy && <p role="status">Обрабатываем отправления…</p>}
+              </aside>
+            </div>
+          )}
+          <div className="flex justify-between gap-3">
+            {pages.length > 0 && (
+              <Button
+                disabled={busy}
+                variant="secondary"
+                onClick={() => {
+                  page(pages.slice(0, -1));
+                  reset();
+                }}
+              >
+                Назад
               </Button>
             )}
-            {busy && <p role="status">Обрабатываем отправления…</p>}
-          </aside>
-        </div>
+            {data.next && (
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  page([...pages, data.next!]);
+                  reset();
+                }}
+              >
+                Следующие заказы
+              </Button>
+            )}
+          </div>
+        </>
       )}
-      <div className="flex justify-between gap-3">
-        {pages.length > 0 && (
-          <Button
-            disabled={busy}
-            variant="secondary"
-            onClick={() => {
-              page(pages.slice(0, -1));
-              reset();
-            }}
-          >
-            Назад
-          </Button>
-        )}
-        {data.next && (
-          <Button
-            disabled={busy}
-            onClick={() => {
-              page([...pages, data.next!]);
-              reset();
-            }}
-          >
-            Следующие заказы
-          </Button>
-        )}
-      </div>
     </main>
   );
 }

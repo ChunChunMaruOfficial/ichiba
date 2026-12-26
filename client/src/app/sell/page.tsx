@@ -23,7 +23,16 @@ import { type AiState, applySuggestionToEmpty, emptyValues, type ListingValues, 
 import type { AiSuggestion, Card, ListingDetail, ListingResponse, Me } from "@/lib/types";
 import { track } from "@/lib/analytics";
 
+import { listingErrors, priceFields, remainingErrors } from "@/lib/listing-errors";
+
 type Step = 1 | 2 | 3;
+function scrollToError() {
+  requestAnimationFrame(() => {
+    const el = document.querySelector<HTMLElement>("#sell-form [data-error]") ?? document.getElementById("sell-errors");
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    (el?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? el?.querySelector<HTMLElement>("input:not([type=hidden]):not([hidden]), select, textarea, button"))?.focus({ preventScroll: true });
+  });
+}
 /** Numbered steps after the photo screen (step 1 is the upload itself and has no number). */
 const STEPS = ["Информация", "Цена"];
 
@@ -122,15 +131,36 @@ function Sell({ me, draft }: { me: Me; draft: ListingDetail | null }) {
   const [aiFlags, setAiFlags] = useState<AiSuggestion["flags"] | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [draftId, setDraftId] = useState<string | null>(draft?.id ?? null);
+  const [retryPhoto, setRetryPhoto] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [published, setPublished] = useState<ListingDetail | null>(null);
   const [scheduled, setScheduled] = useState<string | null>(null);
   const autoAdvanced = useRef(!!draft);
   const aiRun = useRef(0);
 
-  const set = useCallback((patch: Partial<ListingValues>) => setValues((v) => ({ ...v, ...patch })), []);
+  const set = useCallback((patch: Partial<ListingValues>) => {
+    setValues(v => ({ ...v, ...patch }));
+    setErrors(prev => remainingErrors(prev, patch));
+  }, []);
+  const updatePhotos = useCallback<typeof setPhotos>(update => {
+    setPhotos(update);
+    setErrors(prev => {
+      if (!prev.photos) return prev;
+      const next = { ...prev };
+      delete next.photos;
+      return next;
+    });
+  }, []);
+  const showErrors = useCallback((fields: Record<string, string>) => {
+    const next = listingErrors(fields);
+    setErrors(next);
+    setStep(Object.keys(next).some(k => !priceFields.has(k)) ? 2 : 3);
+    scrollToError();
+    toast(Object.values(next)[0], { tone: "error" });
+  }, [toast]);
   const market = usePriceSuggestion(values, photos, draftId, step >= 3);
   const uploaded = photos.filter((p) => p.status === "done");
+  const reading = aiPhase === "running" || (aiPhase === "idle" && photos.some(p => p.status !== "error"));
   const uploading = photos.some((p) => p.status === "uploading");
 
   /** In-flight draft creation, shared so concurrent saves never create two drafts. */
@@ -152,11 +182,12 @@ function Sell({ me, draft }: { me: Me; draft: ListingDetail | null }) {
         return id;
       } catch (e) {
         creating.current = null;
-        if (!opts.quiet) toast(e instanceof ApiError ? e.message : "Не удалось сохранить черновик", { tone: "error" });
+        if (!opts.quiet && e instanceof ApiError && Object.keys(e.fields).length) showErrors(e.fields);
+        else if (!opts.quiet) toast(e instanceof ApiError ? e.message : "Не удалось сохранить черновик", { tone: "error" });
         return null;
       }
     },
-    [values, photos, ai, aiModel, draftId, toast],
+    [values, photos, ai, aiModel, draftId, toast, showErrors],
   );
 
   const runAi = useCallback(async () => {
@@ -169,7 +200,7 @@ function Sell({ me, draft }: { me: Me; draft: ListingDetail | null }) {
       if (run !== aiRun.current) return;
       if (r.status === "ok" && r.suggestion) {
         const s = r.suggestion;
-        // Fields typed while the photo was being read stay as the seller left them.
+        // Keep any values already present before analysis.
         let filled: AiState = {};
         setValues((cur) => {
           const applied = applySuggestionToEmpty(cur, s);
@@ -216,7 +247,7 @@ function Sell({ me, draft }: { me: Me; draft: ListingDetail | null }) {
   // Autosave: once the draft exists, every change is saved quietly a moment after typing stops.
   const lastSaved = useRef("");
   useEffect(() => {
-    if (!draftId || published || scheduled || uploading) return;
+    if (!draftId || published || publishing || scheduled || uploading || reading) return;
     const snapshot = JSON.stringify(toPayload(values, photos, ai, aiModel));
     if (snapshot === lastSaved.current) return;
     const t = setTimeout(() => {
@@ -224,14 +255,12 @@ function Sell({ me, draft }: { me: Me; draft: ListingDetail | null }) {
       void saveDraft({ quiet: true });
     }, 2500);
     return () => clearTimeout(t);
-  }, [draftId, published, scheduled, uploading, values, photos, ai, aiModel, saveDraft]);
-
-  const scrollToError = () => requestAnimationFrame(() => {
-    const el = document.querySelector<HTMLElement>("[data-error]"); el?.scrollIntoView({ behavior: "smooth", block: "center" }); el?.querySelector<HTMLElement>("input, select, textarea, button")?.focus({ preventScroll: true });
-  });
+  }, [draftId, published, publishing, scheduled, uploading, reading, values, photos, ai, aiModel, saveDraft]);
 
   /** Moving between steps starts the new one from the top (the price tag is the first thing on step 3). */
   const goTo = (s: Step) => {
+    if (reading || publishing) return;
+    setRetryPhoto(false);
     setStep(s);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -239,8 +268,8 @@ function Sell({ me, draft }: { me: Me; draft: ListingDetail | null }) {
   const next = async () => {
     if (step === 2) {
       const e = validate(values, meta, photos, "describe");
-      setErrors(e);
-      if (Object.keys(e).length) return scrollToError();
+      if (Object.keys(e).length) return showErrors(e);
+      setErrors({});
       goTo(3);
       void saveDraft({ quiet: true });
       return;
@@ -250,10 +279,10 @@ function Sell({ me, draft }: { me: Me; draft: ListingDetail | null }) {
   const publish = async () => {
     const e = validate(values, meta, photos, "all");
     if (Object.keys(e).length) {
-      setErrors(e);
-      setStep(e.price ? 3 : 2);
-      return scrollToError();
+      return showErrors(e);
     }
+    setErrors({});
+    setRetryPhoto(false);
     setPublishing(true);
     try {
       const id = await saveDraft();
@@ -263,18 +292,19 @@ function Sell({ me, draft }: { me: Me; draft: ListingDetail | null }) {
       track("listing_published");
       window.scrollTo({ top: 0 });
     } catch (err) {
+      if (err instanceof ApiError && err.code === "MODERATION" && err.data.retry && Object.keys(err.fields).every(k => k === "photos")) {
+        setRetryPhoto(true);
+        toast("Проверка фото временно недоступна. Черновик сохранён", { tone: "error" });
+        return;
+      }
       if (err instanceof ApiError && Object.keys(err.fields).length) {
-        setErrors(err.fields);
-        setStep(err.fields.price ? 3 : 2);
-        // Automatic moderation explains what to fix next to the field itself.
-        if (err.code === "MODERATION") toast(`${err.message}: исправьте отмеченные поля`, { tone: "error" });
+        showErrors(err.fields);
         // One item = one listing: point the seller to the listing they already have.
         if (err.code === "DUPLICATE" && typeof err.data.duplicateOf === "string") {
           const existing = err.data.duplicateOf;
           toast(err.message, { tone: "error", action: { label: "Открыть", onClick: () => router.push(`/item/${existing}`) } });
         }
-        scrollToError();
-      } else toast("Не удалось опубликовать. Черновик сохранён", { tone: "error", action: { label: "Повторить", onClick: () => void publish() } });
+      } else toast(err instanceof ApiError ? err.message : "Не удалось опубликовать. Черновик сохранён", { tone: "error", action: { label: "Повторить", onClick: () => void publish() } });
     } finally {
       setPublishing(false);
     }
@@ -283,10 +313,10 @@ function Sell({ me, draft }: { me: Me; draft: ListingDetail | null }) {
   const schedule = async (at: Date) => {
     const e = validate(values, meta, photos, "all");
     if (Object.keys(e).length) {
-      setErrors(e);
-      setStep(e.price ? 3 : 2);
-      return scrollToError();
+      return showErrors(e);
     }
+    setErrors({});
+    setRetryPhoto(false);
     setPublishing(true);
     try {
       const id = await saveDraft();
@@ -295,10 +325,8 @@ function Sell({ me, draft }: { me: Me; draft: ListingDetail | null }) {
       setScheduled(at.toISOString());
       window.scrollTo({ top: 0 });
     } catch (err) {
-      if (err instanceof ApiError && Object.keys(err.fields).length && !err.fields.scheduledAt) {
-        setErrors(err.fields);
-        setStep(err.fields.price ? 3 : 2);
-        scrollToError();
+      if (err instanceof ApiError && Object.keys(err.fields).length) {
+        return showErrors(err.fields);
       }
       toast(err instanceof ApiError ? err.message : "Не удалось запланировать", { tone: "error" });
     } finally {
@@ -318,7 +346,7 @@ function Sell({ me, draft }: { me: Me; draft: ListingDetail | null }) {
   const exit = async () => {
     if (!photos.length) return router.push(pocketHome());
     // Progress is autosaved; leaving just flushes the latest changes.
-    await saveDraft();
+    if (!(await saveDraft())) return;
     toast("Черновик сохранён — он в вашем гардеробе");
     router.push("/wardrobe");
   };
@@ -376,10 +404,10 @@ function Sell({ me, draft }: { me: Me; draft: ListingDetail | null }) {
     );
   }
 
-  const fieldProps = { values, set, ai, setAi, errors, meta, photos, setPhotos, mode: "create" as const };
+  const fieldProps = { values, set, ai, setAi, errors, meta, photos, setPhotos: updatePhotos, mode: "create" as const };
 
   return (
-    <div className="mx-auto max-w-[1280px] px-4 pb-32 pt-2 md:px-6 md:pb-16 md:pt-8">
+    <div id="sell-form" className="mx-auto max-w-[1280px] px-4 pb-32 pt-2 md:px-6 md:pb-16 md:pt-8">
       <div className="mb-3 flex items-center justify-between gap-4 md:mb-8">
         <button onClick={exit} aria-label="Выйти" className="-ml-2 grid size-10 place-items-center rounded-full hover:bg-ink/5">
           <IconX />
@@ -394,23 +422,37 @@ function Sell({ me, draft }: { me: Me; draft: ListingDetail | null }) {
         )}
       </div>
 
+      {Object.keys(errors).length > 0 && (
+        <div id="sell-errors" role="alert" className="mb-5 rounded-2xl bg-danger-soft px-4 py-3 text-sm text-danger">
+          <ul>{[...new Set(Object.values(errors))].map(message => <li key={message}>{message}</li>)}</ul>
+          {(errors.aiAttributes || errors.styleTags) && (
+            <button type="button" className="mt-2 font-semibold underline" onClick={() => {
+              setAi({});
+              set({ styleTags: [] });
+              setErrors(({ aiAttributes, styleTags, ...rest }) => rest);
+            }}>Убрать подсказки ИИ</button>
+          )}
+        </div>
+      )}
       {step === 1 && (
         <section key="s1">
           <TitleWithKanji kanji="出品" className="mb-6">
             <h1 className="rise text-3xl font-bold tracking-tight md:text-4xl">Что продаём?</h1>
           </TitleWithKanji>
           {!photos.length && <DraftReminder me={me} />}
-          <PhotoManager photos={photos} onChange={setPhotos} big error={errors.photos} />
+          <PhotoManager photos={photos} onChange={updatePhotos} big error={errors.photos} />
         </section>
       )}
 
       {step === 2 && (
         <div key="s2">
-          <div className="flex flex-col gap-8 md:gap-10">
+          <fieldset disabled={reading || publishing} aria-busy={reading} className="flex min-w-0 flex-col gap-8 md:gap-10">
             {aiFlags?.not_clothing && <p className="rise rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn">На фото не видно вещи — можно заменить фото или продолжить вручную.</p>}
             <FormSection kanji="写" title="Фото и видео" index={0}>
-              {/* The cover glows while the AI reads the photos; the fields stay open and editable meanwhile. */}
-              <PhotoManager photos={photos} onChange={setPhotos} error={errors.photos} big video={values.video} onVideo={(video) => set({ video })} ai={aiPhase === "running" || (aiPhase === "idle" && photos.length > 0)} />
+              <div data-error={errors.photos ? "" : undefined}>
+                <PhotoManager photos={photos} onChange={updatePhotos} error={errors.photos} big video={values.video} onVideo={(video) => set({ video })} ai={reading} />
+                {reading && <p className="mt-2 text-sm text-indigo">Определяем вещь по фото…</p>}
+              </div>
             </FormSection>
             <FormSection kanji="品" title="Что за вещь" index={1}>
               <ItemFields {...fieldProps} />
@@ -424,7 +466,7 @@ function Sell({ me, draft }: { me: Me; draft: ListingDetail | null }) {
             <FormSection kanji="渡" title="Передача" index={4}>
               <HandoverFields {...fieldProps} />
             </FormSection>
-          </div>
+          </fieldset>
         </div>
       )}
 
@@ -435,7 +477,7 @@ function Sell({ me, draft }: { me: Me; draft: ListingDetail | null }) {
           </FormSection>
           {me?.isBrand && (
             <FormSection kanji="判" title="Печати" index={1}>
-              <LabelFields values={values} set={set} />
+              <LabelFields values={values} set={set} error={errors.labels} />
             </FormSection>
           )}
           {me?.isBrand && (
@@ -447,6 +489,9 @@ function Sell({ me, draft }: { me: Me; draft: ListingDetail | null }) {
       )}
 
 
+      {retryPhoto && <p role="alert" className="mt-6 rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn">
+        Не удалось проверить фото. Черновик сохранён, менять поля не нужно. Повторите публикацию через минуту.
+      </p>}
       {/* No bar on the photo screen: the first photo moves on by itself. */}
       {step !== 1 && (
         <div data-chrome="action-bar" className="sheet-up fixed inset-x-0 bottom-0 z-40 flex gap-3 border-t border-line bg-surface px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:static md:mt-10 md:justify-end md:border-0 md:bg-transparent md:p-0">
@@ -459,13 +504,13 @@ function Sell({ me, draft }: { me: Me; draft: ListingDetail | null }) {
           )}
           {step === 3 ? (
             <>
-              <SchedulePicker disabled={publishing} onSchedule={schedule} className="w-13 shrink-0 md:w-48" buttonClassName="w-full" compact />
-              <Button size="lg" className="flex-1 md:w-48 md:flex-none" loading={publishing} onClick={publish}>
-                {publishing ? "Публикуем…" : "Опубликовать"}
+              <SchedulePicker disabled={publishing || uploading || reading} onSchedule={schedule} className="w-13 shrink-0 md:w-48" buttonClassName="w-full" compact />
+              <Button size="lg" className="flex-1 md:w-48 md:flex-none" disabled={reading || uploading} loading={publishing} onClick={publish}>
+                {publishing ? "Публикуем…" : retryPhoto ? "Повторить" : "Опубликовать"}
               </Button>
             </>
           ) : (
-            <Button size="lg" className="flex-1 md:w-48 md:flex-none" onClick={next}>
+            <Button size="lg" className="flex-1 md:w-48 md:flex-none" disabled={reading || uploading} onClick={next}>
               Далее
             </Button>
           )}

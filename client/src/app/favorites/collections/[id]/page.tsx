@@ -91,7 +91,7 @@ function Collection({ id }: { id: string }) {
         {!data ? (
           <MasonrySkeleton />
         ) : data.items.length === 0 ? (
-          <EmptyState art={<Omamori className="mb-2 h-36" />} title={options.has("available") ? "В коллекции пока нет доступных вещей" : "В коллекции пока пусто"} hint={options.has("available") ? "Вернитесь в коллекции и выключите фильтр доступности." : "Откройте вещь из избранного и нажмите «Добавить в коллекцию»"}>
+          <EmptyState art={<Omamori className="mb-2 h-36" />} title={options.has("available") ? "В коллекции пока нет доступных вещей" : "В коллекции пока пусто"} hint={options.has("available") ? "Вернитесь в коллекции и выключите фильтр доступности." : "В избранном нажмите на папку в углу фотографии"}>
             <ButtonLink href="/favorites">Избранное</ButtonLink>
           </EmptyState>
         ) : (

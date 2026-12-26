@@ -404,7 +404,7 @@ export function SwipeDeck({
     if (onEmpty) return null;
     return (
       <div ref={frame}>
-        <EmptyState art={<UmeBranch className="mb-2 w-56" />} title={cards.length ? "Вы посмотрели все вещи" : "Пока нечего показать"} hint="Новые вещи появляются каждый день">
+        <EmptyState art={<UmeBranch className="mb-2 w-56" />} title={cards.length ? "Вы посмотрели все вещи" : "Пока нечего показать"}>
           <Button
             variant="secondary"
             onClick={() => {

@@ -18,7 +18,7 @@ import { Masonry } from "@/components/masonry";
 import { Avatar } from "@/components/avatar";
 import { Button, ButtonLink, EmptyState, ErrorState, Field, IconCheck, IconX, Input, Modal, Skeleton, Textarea } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { DELIVERY_WAY, type DeliveryWay, deliveryWays, items as itemsLabel, PRICE_ON_REQUEST } from "@/lib/labels";
+import { shownSize, DELIVERY_WAY, type DeliveryWay, deliveryWays, items as itemsLabel, PRICE_ON_REQUEST } from "@/lib/labels";
 import { useMoney } from "@/lib/money";
 import type { Card, CartGroup, Deal, Me } from "@/lib/types";
 
@@ -357,7 +357,7 @@ function Cart({ me }: { me: Me | null }) {
         </div>
       ) : !cards.length ? (
         <div className="mt-8">
-          <EmptyState art={<ManekiNeko className="mb-2 h-44" />} title="Корзина пуста" hint="Собирайте вещи одного продавца в один запрос — так проще договориться о передаче">
+          <EmptyState art={<ManekiNeko className="mb-2 h-44" />} title="Корзина пуста">
             <ButtonLink href="/">Смотреть вещи</ButtonLink>
           </EmptyState>
         </div>
@@ -371,7 +371,7 @@ function Cart({ me }: { me: Me | null }) {
               const sizes = selectedSizes(card);
               const live = card.status === "PUBLISHED";
               return (
-                <div className="pointer-events-none flex flex-col items-start gap-1.5">
+                <div className="pointer-events-none absolute inset-2 flex flex-col items-start justify-between">
                   <div className="flex w-full items-center gap-1.5">
                     <Link href={`/u/${card.seller.username}`} aria-label={`Профиль @${card.seller.username}`}
                       className="pointer-events-auto mr-auto rounded-full shadow-sm ring-2 ring-surface">
@@ -389,9 +389,10 @@ function Cart({ me }: { me: Me | null }) {
                       className={clsx(control, "pointer-events-auto bg-surface text-ink hover:text-shu")}><IconX className="size-5" /></button>
                   </div>
                   {!!card.stockSizes?.length && live && <button type="button" disabled={busy} onClick={() => setSizing(card)}
-                    aria-label={`Изменить размер: ${card.title}`} className="pointer-events-auto max-w-24 truncate rounded-full bg-surface/95 px-2.5 py-1.5 text-xs font-semibold shadow-sm">
-                    {sizes.length > 2 ? `Размеры · ${sizes.length}` : sizes.join(", ") || "Размер"} ⌄
+                    aria-label={`Изменить размер: ${card.title}`} className="pointer-events-auto mt-auto max-w-[47%] self-end truncate rounded-full bg-surface/95 px-2.5 py-1.5 text-xs font-semibold shadow-sm">
+                    {sizes.length > 2 ? `Размеры · ${sizes.length}` : sizes.join(", ") || "Размер"}
                   </button>}
+                  {!card.stockSizes?.length && shownSize(card.size) && <span className="mt-auto max-w-[47%] self-end truncate rounded-full bg-surface/95 px-2.5 py-1.5 text-xs font-semibold shadow-sm">{card.size}</span>}
                 </div>
               );
             }} />

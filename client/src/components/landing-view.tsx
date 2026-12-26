@@ -2,6 +2,7 @@ import clsx from "clsx";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
+import { brandLogo } from "@/lib/brand-logos";
 import { itemHref } from "@/lib/item-path";
 import { articlesForCatalog } from "@/lib/journal";
 import { categoryLinks, landingHref, type LandingData } from "@/lib/landing";
@@ -72,7 +73,8 @@ export async function LandingPage({ root, params }: { root: Root; params: Params
 
   const url = `${SITE_URL}${landingHref(d.path)}`;
   const category = d.kind !== "brand";
-  const links = category ? [{ title: "Категории", links: categoryLinks(d) }].filter(g => g.links.length) : d.links;
+  const logo = !category && d.brand ? brandLogo(d.brand) : undefined;
+  const links = [{ title: "Категории", links: categoryLinks(d) }].filter(g => g.links.length);
   const items = d.sections.flatMap((s) => s.items);
   const ld = [
     {
@@ -111,34 +113,31 @@ export async function LandingPage({ root, params }: { root: Root; params: Params
         )}
       </nav>
       {account ? (
-        // The brand's own page opens with the brand: its photo, its name as the H1, its words, a way to its storefront.
-        // The search phrase («Одежда, сумки и аксессуары MIRARWEAR») stays in the <title> and moves under the name.
-        <header className="mt-2">
-          <div className="flex items-center gap-4 md:gap-5">
-            <Avatar username={account.username} avatar={account.avatar} ring className="size-16 shrink-0 md:size-20" />
-            <div className="min-w-0">
-              {/* Stepped down for a long name (as on the wardrobe cover) and allowed to wrap: «I LOVE REDHEAD» is never cut. */}
-              <h1 className={clsx("font-bold leading-[1.05] tracking-tight md:text-5xl", account.name.length > 16 ? "text-2xl" : account.name.length > 10 ? "text-3xl" : "text-4xl")}>
-                {account.name}
-              </h1>
-              <p className="mt-1 text-[15px] text-ink-2">{[d.name, account.city].filter(Boolean).join(" · ")}</p>
-            </div>
-          </div>
-          {account.bio && <p className="mt-4 max-w-[65ch] text-[17px] leading-relaxed">{account.bio}</p>}
-          <ButtonLink href={`/u/${encodeURIComponent(account.username)}`} variant="secondary" className="mt-4">
-            Витрина бренда
+        <header className="mt-2 flex items-center gap-3 md:gap-5">
+          <Avatar username={account.username} avatar={account.avatar} ring className="size-12 shrink-0 sm:size-16 md:size-20" />
+          <h1 className={clsx(
+            "min-w-0 flex-1 font-bold leading-tight tracking-tight [overflow-wrap:anywhere] md:text-5xl",
+            account.name.length > 16 ? "text-lg sm:text-2xl" : "text-xl sm:text-3xl",
+          )}>
+            {account.name}
+          </h1>
+          <ButtonLink href={`/u/${encodeURIComponent(account.username)}`} variant="secondary" className="shrink-0 max-sm:px-3 max-sm:text-sm">
+            <span>Витрина<span className="max-sm:sr-only"> бренда</span></span>
           </ButtonLink>
         </header>
       ) : (
-        <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">{d.name}</h1>
+        <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">
+          {logo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={logo} alt={d.brand ?? d.name} className="h-14 w-40 object-contain object-left md:h-20 md:w-52" />
+          ) : category ? d.name : d.brand || d.name}
+        </h1>
       )}
-      {!category && !account && <p className="max-w-[70ch] text-[15px] leading-relaxed text-ink-2 mt-3">{d.intro.join(" ")}</p>}
 
       {links.length > 0 && (
         <div className="mt-5 flex flex-col gap-3">
           {links.map((g) => (
             <div key={g.title}>
-              {!category && <h2 className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted">{g.title}</h2>}
               <ul aria-label={g.title} className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
                 {g.links.map((l) => (
                   <li key={l.path}>
@@ -154,7 +153,7 @@ export async function LandingPage({ root, params }: { root: Root; params: Params
       )}
 
       {!d.sections.length && (
-        <EmptyState title="Сейчас здесь пусто" hint="Новые вещи появятся здесь, как только их выставят. А пока загляните в поиск или в соседние разделы.">
+        <EmptyState title="Сейчас здесь пусто">
           <ButtonLink href={searchHref(d, "brands")}>Открыть поиск</ButtonLink>
         </EmptyState>
       )}

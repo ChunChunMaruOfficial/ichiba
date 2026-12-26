@@ -123,7 +123,7 @@ function Notifications() {
             ))}
           </div>
         ) : items.length === 0 ? (
-          <EmptyState art={<Chochin className="mb-2 h-40" />} title="Здесь появятся ответы продавцов, новые запросы, предложения цены и снижение цен" />
+          <EmptyState art={<Chochin className="mb-2 h-40" />} title="Уведомлений пока нет" />
         ) : (
           <ul className="rise flex flex-col divide-y divide-line">
             {items.map((n) => (

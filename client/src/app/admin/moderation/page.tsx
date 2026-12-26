@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/select";
 import Link from "next/link";
 import { useState } from "react";
 import useSWR from "swr";
@@ -147,7 +148,15 @@ function ReportItem({ r, onDone }: { r: ReportRow; onDone: () => void }) {
       </div>
       {r.status === "OPEN" && (
         <div className="flex w-full flex-col gap-2 md:w-72">
-          {r.targetType==="REVIEW"&&<label>Основание для скрытия <select value={ground} onChange={e=>setGround(e.target.value)}><option value="">Выберите нарушение</option>{["Мат","Оскорбление","Спам"].map(g=><option key={g}>{g}</option>)}</select></label>}
+          {r.targetType==="REVIEW"&&<label>Основание для скрытия <Select
+            aria-label="Основание для скрытия"
+            value={ground}
+            onChange={setGround}
+            options={[
+              { value: "", label: "Выберите нарушение" },
+              ...["Мат", "Оскорбление", "Спам"].map(value => ({ value, label: value })),
+            ]}
+          /></label>}
           <Input aria-label="Причина решения" placeholder="Причина (увидит продавец)…" value={reason} onChange={(e) => setReason(e.target.value)} className="h-10" />
           <div className="flex flex-wrap gap-2">
             {r.targetType === "APPEAL" ? (

@@ -1,5 +1,6 @@
 "use client";
 
+import { DetectCity } from "@/components/detect-city";
 import clsx from "clsx";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -9,7 +10,7 @@ import { Daruma } from "@/components/shop/daruma";
 import { Kamon } from "@/components/shop/kamon";
 import { Noren } from "@/components/shop/noren";
 import { SwipeDeck } from "@/components/swipe-deck";
-import { Button, Chip, Field, IconCheck, Textarea } from "@/components/ui";
+import { Button, Field, IconCheck, Textarea } from "@/components/ui";
 import { PreferredSizeFields } from "@/components/preferred-size-fields";
 import { WheelPicker } from "@/components/wheel-picker";
 import { api } from "@/lib/api";
@@ -207,9 +208,12 @@ function Welcome({ me }: { me: Me }) {
             <div className="flex flex-col gap-7">
               {/* The same fields as «Мои размеры» in the settings: clothing (alpha), jeans by waist, shoes. */}
               <PreferredSizeFields meta={meta} sizes={preferred} onChange={setPreferred} />
-              <Field label="Город" htmlFor="welcome-city">
-                <Select id="welcome-city" value={city} onChange={setCity} options={[{ value: "", label: "Не указан" }, ...meta.cities.map((c) => ({ value: c, label: c }))]} />
-              </Field>
+              <div>
+                <Field label="Город" htmlFor="welcome-city">
+                  <Select id="welcome-city" value={city} onChange={setCity} options={[{ value: "", label: "Не указан" }, ...meta.cities.map((c) => ({ value: c, label: c }))]} />
+                </Field>
+                <DetectCity onPick={setCity} />
+              </div>
               <Button size="lg" block onClick={next}>
                 Дальше
               </Button>
@@ -238,9 +242,12 @@ function Welcome({ me }: { me: Me }) {
 
           {step === "brand" && meta && (
             <div className="flex flex-col gap-7">
-              <Field label="Город" htmlFor="welcome-city" hint="Подставляется в новые вещи">
-                <Select id="welcome-city" value={city} onChange={setCity} options={[{ value: "", label: "Не указан" }, ...meta.cities.map((c) => ({ value: c, label: c }))]} />
-              </Field>
+              <div>
+                <Field label="Город" htmlFor="welcome-city" hint="Подставляется в новые вещи">
+                  <Select id="welcome-city" value={city} onChange={setCity} options={[{ value: "", label: "Не указан" }, ...meta.cities.map((c) => ({ value: c, label: c }))]} />
+                </Field>
+                <DetectCity onPick={setCity} />
+              </div>
               <Field label="О бренде" htmlFor="welcome-bio" hint={`${bio.length}/160 · видно в гардеробе`}>
                 <Textarea id="welcome-bio" maxLength={160} value={bio} onChange={(e) => setBio(e.target.value)} placeholder="Например: streetwear из Минска, шьём сами, доставка по Беларуси" className="min-h-24" />
               </Field>
@@ -256,7 +263,7 @@ function Welcome({ me }: { me: Me }) {
                 <Daruma eyes={1} className="h-24 shrink-0" />
                 <div>
                   <p className="font-bold">Лавка бренда</p>
-                  <p className="mt-1 text-sm text-ink-2">Заполните короткую анкету со ссылкой на соцсеть или сайт — после проверки на всех ваших вещах появится печать «Бренд».</p>
+                  <p className="mt-1 text-sm text-ink-2">Заполните короткую анкету со ссылкой на соцсеть или сайт — после одобрения рядом с именем появится галочка.</p>
                 </div>
               </div>
               <Button size="lg" block loading={busy} onClick={() => finish("/sell")}>

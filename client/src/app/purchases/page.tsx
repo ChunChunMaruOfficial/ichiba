@@ -87,9 +87,9 @@ function Purchases() {
               <ButtonLink href="/?chip=auctions">Смотреть аукционы</ButtonLink>
             </EmptyState>
           ) : filter === "offers" ? (
-            <EmptyState title="Здесь появятся ваши предложения цены" hint="Нажмите «Предложить цену» на странице вещи" />
+            <EmptyState title="Предложений пока нет" hint="Нажмите «Предложить цену» на странице вещи" />
           ) : (
-            <EmptyState art={<Furoshiki className="mb-2 h-36" />} title={filter ? "Пока пусто" : "Здесь появятся ваши покупки"}>
+            <EmptyState art={<Furoshiki className="mb-2 h-36" />} title={filter ? "Пока пусто" : "Покупок пока нет"}>
               <ButtonLink href="/">Смотреть вещи</ButtonLink>
             </EmptyState>
           )

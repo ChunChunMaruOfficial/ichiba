@@ -1,5 +1,6 @@
 "use client";
 
+import { listingErrors, remainingErrors } from "@/lib/listing-errors";
 import { TitleWithKanji } from "@/components/sections";
 import { Breadcrumbs, itemCrumbs } from "@/components/breadcrumbs";
 import { useParams, useRouter } from "next/navigation";
@@ -74,14 +75,20 @@ function Editor({ listing, onSaved }: { listing: ListingDetail; onSaved: () => v
     return () => window.removeEventListener("beforeunload", onBefore);
   }, [dirty]);
 
+  function showErrors(fields: Record<string, string>) {
+    const messages = listingErrors(fields);
+    setErrors(messages);
+    toast(Object.values(messages)[0], { tone: "error" });
+    requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLElement>("[data-error]") ?? document.getElementById("edit-errors");
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  }
+
   const save = async (andPublish = false) => {
     const e = validate(values, meta, photos, "all");
     if (Object.keys(e).length && (andPublish || !draft)) {
-      setErrors(e);
-      requestAnimationFrame(() => {
-        const el = document.querySelector<HTMLElement>("[data-error]"); el?.scrollIntoView({ behavior: "smooth", block: "center" }); el?.querySelector<HTMLElement>("input, select, textarea, button")?.focus({ preventScroll: true });
-      });
-      return;
+      return showErrors(e);
     }
     setSaving(true);
     setErrors({});
@@ -94,7 +101,7 @@ function Editor({ listing, onSaved }: { listing: ListingDetail; onSaved: () => v
       toast(andPublish ? "Вещь опубликована" : "Изменения сохранены");
       router.push(`/item/${listing.id}`);
     } catch (err) {
-      if (err instanceof ApiError && Object.keys(err.fields).length) setErrors(err.fields);
+      if (err instanceof ApiError && Object.keys(err.fields).length && err.code !== "DUPLICATE") return showErrors(err.fields);
       const existing = err instanceof ApiError && err.code === "DUPLICATE" && typeof err.data.duplicateOf === "string" ? err.data.duplicateOf : null;
       toast(err instanceof ApiError ? err.message : "Не удалось сохранить · Повторите", {
         tone: "error",
@@ -105,7 +112,10 @@ function Editor({ listing, onSaved }: { listing: ListingDetail; onSaved: () => v
     }
   };
 
-  const set = (patch: Partial<ListingValues>) => setValues((v) => ({ ...v, ...patch }));
+  const set = (patch: Partial<ListingValues>) => {
+    setValues((v) => ({ ...v, ...patch }));
+    setErrors(prev => remainingErrors(prev, patch));
+  };
 
   // Drafts autosave quietly, like on /sell; live listings keep the explicit "Сохранить".
   const lastAutosave = useRef("");
@@ -123,7 +133,7 @@ function Editor({ listing, onSaved }: { listing: ListingDetail; onSaved: () => v
 
   const schedule = async (at: Date) => {
     const e = validate(values, meta, photos, "all");
-    if (Object.keys(e).length) return setErrors(e);
+    if (Object.keys(e).length) return showErrors(e);
     setSaving(true);
     try {
       await api(`/listings/${listing.id}`, { method: "PATCH", body: { ...toPayload(values, photos, {}, undefined), aiAttributes: Object.keys(ai).length ? ai : undefined } });
@@ -132,7 +142,7 @@ function Editor({ listing, onSaved }: { listing: ListingDetail; onSaved: () => v
       onSaved();
       toast(`Опубликуем ${scheduleLabel(at.toISOString())}`);
     } catch (err) {
-      if (err instanceof ApiError && Object.keys(err.fields).length) setErrors(err.fields);
+      if (err instanceof ApiError && Object.keys(err.fields).length && err.code !== "DUPLICATE") return showErrors(err.fields);
       toast(err instanceof ApiError ? err.message : "Не удалось запланировать", { tone: "error" });
     } finally {
       setSaving(false);
@@ -153,6 +163,18 @@ function Editor({ listing, onSaved }: { listing: ListingDetail; onSaved: () => v
       <TitleWithKanji kanji="編集" className="mt-3">
         <h1 className="rise text-3xl font-bold tracking-tight md:text-4xl">{draft ? "Черновик" : "Редактировать вещь"}</h1>
       </TitleWithKanji>
+      {Object.keys(errors).length > 0 && (
+        <ul id="edit-errors" role="alert" className="mt-4 rounded-2xl bg-danger-soft p-4 text-sm text-danger">
+          {Object.entries(errors).map(([key, message]) => <li key={key}>{message}</li>)}
+          {(errors.aiAttributes || errors.styleTags) && (
+            <li><button type="button" className="mt-2 font-semibold underline" onClick={() => {
+              setAi({});
+              set({ styleTags: [] });
+              setErrors(({ aiAttributes, styleTags, ...rest }) => rest);
+            }}>Убрать подсказки ИИ</button></li>
+          )}
+        </ul>
+      )}
       {locked && <p className="rise mt-4 rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn">Идёт сделка — цену, размер, состояние и дефекты менять нельзя.</p>}
       {draft && scheduledAt && (
         <p className="rise mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-accent-soft px-4 py-3 text-sm text-accent">

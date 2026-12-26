@@ -1,7 +1,7 @@
 "use client";
 
-import { FloatingSelect } from "@/components/floating-field";
 
+import { Select } from "@/components/select";
 import { useDialog } from "@/components/dialog";
 import clsx from "clsx";
 import Link from "next/link";
@@ -244,10 +244,8 @@ function UserPanel({ id, onClose, onChanged }: { id: string; onClose: () => void
               <Textarea id="u-bio" rows={2} value={values.bio} onChange={(e) => setForm({ ...values, bio: e.target.value })} />
             </Field>
             <Field label="Роль" htmlFor="u-role">
-              <FloatingSelect id="u-role" value={values.role} onChange={(e) => setForm({ ...values, role: e.target.value })}>
-                <option value="USER">Пользователь</option>
-                <option value="ADMIN">Админ</option>
-              </FloatingSelect>
+              <Select id="u-role" value={values.role} onChange={role => setForm({ ...values, role })}
+                options={[{ value: "USER", label: "Пользователь" }, { value: "ADMIN", label: "Админ" }]} />
             </Field>
             <div className="flex items-center gap-2 sm:col-span-2">
               <Button type="submit" loading={busy === "save"} disabled={!form}>
@@ -298,7 +296,7 @@ function UserPanel({ id, onClose, onChanged }: { id: string; onClose: () => void
           )}
 
           {issued && (
-            <section className="rounded-2xl bg-kraft/60 p-4 text-sm" aria-live="polite">
+            <section className="rounded-2xl bg-surface p-4 text-sm" aria-live="polite">
               <p className="font-semibold">Новый пароль — покажем только сейчас</p>
               <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
                 <dt className="text-muted">Логин</dt>

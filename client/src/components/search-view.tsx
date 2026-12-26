@@ -1,5 +1,6 @@
 "use client";
 
+import { DetectCity } from "./detect-city";
 import { PreferredSizeFields } from "./preferred-size-fields";
 import clsx from "clsx";
 import { SearchLoading } from "./search-loading";
@@ -220,6 +221,7 @@ function FilterPanel({ value, onChange, meta, photo }: { value: Filters; onChang
       </Group>
       <Group title="Город">
         <Select aria-label="Город" value={value.city ?? ""} onChange={(v) => onChange({ ...value, city: v || undefined })} options={[{ value: "", label: "Любой" }, ...meta.cities.map((c) => ({ value: c, label: c }))]} />
+        <DetectCity onPick={city => onChange({ ...value, city })} />
       </Group>
       <Group title="Продавец">
         <Input caption="Ник продавца" placeholder="@alex…" value={value.seller ?? ""} onChange={(e) => onChange({ ...value, seller: e.target.value.replace(/^@/, "") || undefined })} />
@@ -787,7 +789,7 @@ export function PhotoResults({ id }: { id: string }) {
             </PhotoSearchButton>
           </EmptyState>
         ) : !shown?.length ? (
-          <EmptyState title="Похожих вещей пока нет" hint="Загляните позже — новые вещи появляются каждый день" />
+          <EmptyState title="Похожих вещей пока нет" />
         ) : results.error ? (
           <ErrorState message="Не удалось загрузить результаты" onRetry={() => results.mutate()} />
         ) : !results.data ? (

@@ -157,7 +157,7 @@ async function RubricPage({ rubric }: { rubric: Rubric }) {
           </div>
         </section>
       ) : (
-        <EmptyState kanji={rubric.kanji} title="Статьи этой рубрики ещё пишутся" hint="Загляните позже или посмотрите, что уже есть в журнале.">
+        <EmptyState kanji={rubric.kanji} title="Статьи этой рубрики ещё пишутся">
           <Link href="/journal" className="btn-wa btn-wa-ink inline-flex h-11 items-center px-5 text-sm font-medium">
             В журнал
           </Link>
@@ -199,7 +199,7 @@ async function ArticlePage({ a }: { a: Article }) {
           <header>
             {a.draft && <p className="mb-3 inline-flex rounded-full bg-warn-soft px-3 py-1 text-xs font-medium text-warn">Черновик — виден только в разработке</p>}
             {a.community && (
-              <p className="mb-3 inline-flex rounded-full bg-kraft/70 px-3 py-1 text-xs font-medium text-kraft-ink">
+              <p className="mb-3 inline-flex rounded-full bg-surface px-3 py-1 text-xs font-medium text-ink">
                 Колонка читателя ·{" "}
                 <Link href="/journal/write" className="ml-1 underline underline-offset-2">
                   написать свою

@@ -108,7 +108,7 @@ export function BrandApplicationPage({ me, initialKind }: { me: Me; initialKind:
           <BrandSeal />
           <div>
             <p className="text-lg font-semibold">«{data.brand.name}» — бренд на ichiba</p>
-            <p className="mt-1 text-[15px] text-ink-2">Печать «Бренд» стоит на профиле и всех вещах с {date(data.brand.since)}.</p>
+            <p className="mt-1 text-[15px] text-ink-2">Бренд подтверждён с {date(data.brand.since)}.</p>
           </div>
         </div>
         <div className="mt-5 flex flex-wrap gap-3">
@@ -297,7 +297,7 @@ function DocumentPicker({ docs, setDocs, busy, saved = [] }: {
 
 
   return (
-      <div className="rounded-2xl bg-kraft/40 p-4 md:p-5">
+      <div className="rounded-2xl bg-surface p-4 md:p-5">
         <p className="font-semibold">Документы</p>
         <p className="mt-1 text-sm text-ink-2">
           Необязательно. Свидетельство на товарный знак, письмо-разрешение дистрибьютора и т.п. — до {MAX_DOCUMENTS} файлов, PDF, JPG или PNG, до 10 МБ каждый. Скачать их может только администратор. При отказе файлы удаляются.
@@ -472,7 +472,7 @@ function Form({
     setBusy(true);
     try {
       const created = await api<{ id: string }>("/brand-application", {
-        body: { ...v, links: v.links.map((l) => l.trim()).filter(Boolean), logoMediaId: logo?.id ?? null },
+        body: { ...v, telegram: v.telegram ? "@" + v.telegram.replace(/^@+/, "") : "", links: v.links.map((l) => l.trim()).filter(Boolean), logoMediaId: logo?.id ?? null },
       });
       const { failed, errors } = await sendDocuments(created.id, docs);
       if (errors.length) toast(`Анкета отправлена. Повторите загрузку в анкете. ${errors.join(" ")}`, { tone: "error" });
@@ -573,7 +573,7 @@ function Form({
       </div>
 
       {/* The one thing that must be there: the admin opens these to see the brand is real. */}
-      <div className="rounded-2xl bg-kraft/40 p-4 md:p-5">
+      <div className="rounded-2xl bg-surface p-4 md:p-5">
         <p className="font-semibold">
           Соцсеть или сайт <span className="text-danger">★</span>
         </p>
@@ -617,7 +617,7 @@ function Form({
           <Input id="ba-phone" type="tel" autoComplete="tel" value={v.phone} onChange={(e) => set({ phone: e.target.value })} error={errors.phone} placeholder="+375…" />
         </Field>
         <Field label="Telegram" htmlFor="ba-tg" error={errors.telegram}>
-          <Input id="ba-tg" value={v.telegram} onChange={(e) => set({ telegram: e.target.value })} error={errors.telegram} placeholder="@ник" autoCapitalize="off" />
+          <Input id="ba-tg" value={v.telegram ? "@" + v.telegram.replace(/^@+/, "") : ""} onChange={(e) => set({ telegram: e.target.value.trim().replace(/^@+/, "") })} error={errors.telegram} placeholder="@ник" autoCapitalize="off" />
         </Field>
       </div>
 

@@ -47,7 +47,7 @@ function List() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">Мои статьи</h1>
-          <p className="mt-2 max-w-xl text-[15px] text-ink-2">Черновики, статьи на проверке и опубликованные. ИИ смотрит только тему, текст читает редактор.</p>
+          <p className="mt-2 max-w-xl text-[15px] text-ink-2">ИИ проверяет тему, редактор читает текст.</p>
         </div>
         <ButtonLink href="/journal/write" variant="primary">
           Написать статью
@@ -76,7 +76,7 @@ function List() {
               const href = a.status === "PUBLISHED" ? `/journal/${a.slug}` : `/journal/write?id=${a.id}`;
               return (
                 <li key={a.id} className="flex gap-4 rounded-3xl bg-surface p-4 shadow-[var(--shadow-paper)] md:p-5">
-                  <Link href={href} className="w-24 shrink-0 overflow-hidden rounded-2xl bg-kraft/60 md:w-32" style={{ aspectRatio: "3 / 2" }} aria-hidden tabIndex={-1}>
+                  <Link href={href} className="w-24 shrink-0 overflow-hidden rounded-2xl bg-surface md:w-32" style={{ aspectRatio: "3 / 2" }} aria-hidden tabIndex={-1}>
                     {a.cover ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={a.cover.urls.s} alt="" className="size-full object-cover" />

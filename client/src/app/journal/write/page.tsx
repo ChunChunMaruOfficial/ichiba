@@ -863,7 +863,7 @@ function Editor({ me }: { me: Me }) {
                       // eslint-disable-next-line @next/next/no-img-element -- the photo host, already square and small
                       <img src={me.avatar.s} alt="" width={56} height={56} className="size-14 rounded-full object-cover" />
                     ) : (
-                      <span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-full bg-kraft text-xl font-semibold text-kraft-ink">
+                      <span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-full bg-surface text-xl font-semibold text-ink">
                         {(me.brandName || me.username).slice(0, 1).toUpperCase()}
                       </span>
                     )}
@@ -1006,7 +1006,7 @@ function Editor({ me }: { me: Me }) {
           </div>
 
           {canEdit && (
-            <div className="mt-8 flex flex-col gap-4 rounded-3xl bg-kraft/40 p-5 md:flex-row md:items-center md:justify-between md:p-6">
+            <div className="mt-8 flex flex-col gap-4 rounded-3xl bg-surface p-5 md:flex-row md:items-center md:justify-between md:p-6">
               <ul className="flex flex-col gap-1.5 text-sm">
                 {checks.map((c) => (
                   <li key={c.key} className={clsx("flex items-center gap-2", c.ok ? "text-ink" : "text-ink-2")}>
@@ -1121,7 +1121,7 @@ function Tip({ id, title, kanji, defaultOpen = false, children }: { id: string; 
           onClick={toggle}
           className="group flex w-full items-center gap-3 rounded-3xl px-5 py-4 text-left"
         >
-          <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-lg bg-kraft/60 font-brush text-sm text-shu transition-colors duration-200 group-hover:text-ink">
+          <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-lg bg-surface font-brush text-sm text-shu transition-colors duration-200 group-hover:text-ink">
             {kanji}
           </span>
           <span className="flex-1 text-base font-semibold text-ink">{title}</span>

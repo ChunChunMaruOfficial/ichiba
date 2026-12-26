@@ -127,7 +127,7 @@ export function Gallery({ photos, video, title, index, onIndex, overlay, onZoom 
             <StripSlide key={p.id} frame={frame} onOpen={() => setFullscreen(true)} onZoom={onZoom} label={`Фото ${i + 1} из ${count}, открыть во весь экран`}>
               <BlurBackdrop src={p.urls.s} />
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={p.urls.l} srcSet={productSrcSet(p.urls)} sizes={productSizes} alt={photoAlt(title, i)} className="relative size-full object-contain" loading={i === 0 ? "eager" : "lazy"} fetchPriority={i === 0 ? "high" : undefined} {...(i === 0 && flyProps(p))} />
+              <img src={p.urls.l} srcSet={productSrcSet(p.urls)} sizes={productSizes} alt={photoAlt(title, i)} className="relative size-full object-contain" loading={i === 0 ? "eager" : "lazy"} fetchPriority={i === 0 ? "high" : undefined} {...(i === index && flyProps(p))} />
             </StripSlide>
           ))}
           {video && (
@@ -156,7 +156,7 @@ export function Gallery({ photos, video, title, index, onIndex, overlay, onZoom 
             <button className="absolute inset-0 block cursor-zoom-in" onClick={() => setFullscreen(true)} aria-label="Открыть во весь экран">
               <BlurBackdrop key={`b-${current.id}`} src={current.urls.s} />
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img key={current.id} src={current.urls.l} srcSet={productSrcSet(current.urls)} sizes={productSizes} alt={photoAlt(title, index)} className="fade-in relative size-full object-contain" fetchPriority={index === 0 ? "high" : undefined} {...(index === 0 && flyProps(current))} />
+              <img key={current.id} src={current.urls.l} srcSet={productSrcSet(current.urls)} sizes={productSizes} alt={photoAlt(title, index)} className="fade-in relative size-full object-contain" fetchPriority={index === 0 ? "high" : undefined} {...flyProps(current)} />
             </button>
           )}
           {overlay}

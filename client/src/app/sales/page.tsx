@@ -37,7 +37,7 @@ export default function SalesPage() {
             <Sales />
           ) : (
             // Nothing listed yet: no point in empty counters, offer the first step instead.
-            <EmptyState art={<Daruma eyes={1} className="mb-2 h-40" />} title="Загадайте первую продажу" hint="Выставьте первую вещь — запросы покупателей, сделки и статистика появятся здесь">
+            <EmptyState art={<Daruma eyes={1} className="mb-2 h-40" />} title="Загадайте первую продажу">
               <ButtonLink href="/sell">Выставить вещь</ButtonLink>
             </EmptyState>
           )}
@@ -107,9 +107,9 @@ function Sales() {
           [0, 1, 2].map((i) => <Skeleton key={i} className="h-32 rounded-2xl" />)
         ) : data.items.length === 0 && !(tab !== "sold" && offers.data?.items.length) ? (
           tab === "action" ? (
-            <EmptyState art={<Daruma eyes={2} className="mb-2 h-36" />} title="Всё отвечено" hint="Новые запросы появятся здесь — мы пришлём уведомление" />
+            <EmptyState art={<Daruma eyes={2} className="mb-2 h-36" />} title="Всё отвечено" />
           ) : (
-            <EmptyState art={<Furoshiki className="mb-2 h-36" />} title="Здесь появятся ваши сделки">
+            <EmptyState art={<Furoshiki className="mb-2 h-36" />} title="Сделок пока нет">
               <ButtonLink href="/sell">+ Добавить вещь</ButtonLink>
             </EmptyState>
           )

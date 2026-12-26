@@ -89,7 +89,7 @@ export default async function JournalPage() {
           <h2 id="write-title" className="text-2xl font-bold leading-tight md:text-[28px]">
             Напишите в журнал
           </h2>
-          <p className="mt-2 text-[15px] leading-relaxed text-[#efe7da]">Поделитесь находкой или покажите, как собираете образ. Из статьи читатели смогут перейти в ваш профиль и посмотреть ваши вещи.</p>
+          <p className="mt-2 text-[15px] leading-relaxed text-[#efe7da]">Читатели смогут перейти из статьи в ваш профиль.</p>
         </div>
         <div className="flex shrink-0 flex-wrap gap-3">
           <Link href="/journal/write" className="inline-flex h-11 items-center rounded-full bg-[#fff9ef] px-5 text-sm font-semibold text-[#203454]">

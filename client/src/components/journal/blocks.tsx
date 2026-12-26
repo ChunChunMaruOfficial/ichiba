@@ -12,7 +12,7 @@ import { ButtonLink } from "../ui";
 export function Brief({ points }: { points: string[] }) {
   if (!points.length) return null;
   return (
-    <section id="korotko" aria-labelledby="korotko-title" className="rounded-3xl bg-kraft/50 p-5 md:p-6">
+    <section id="korotko" aria-labelledby="korotko-title" className="rounded-3xl bg-surface p-5 md:p-6">
       <h2 id="korotko-title" className="text-base font-semibold">
         Коротко
       </h2>

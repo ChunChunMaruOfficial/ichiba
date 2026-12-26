@@ -1,7 +1,7 @@
 "use client";
 
-import { FloatingSelect } from "@/components/floating-field";
 
+import { Select } from "@/components/select";
 import { useDialog } from "@/components/dialog";
 import clsx from "clsx";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -81,13 +81,10 @@ function DbBrowser() {
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[200px_minmax(0,1fr)]">
       <nav aria-label="Таблицы" className="lg:sticky lg:top-24 lg:self-start">
-        <select aria-label="Таблица" className="w-full lg:hidden" value={table} onChange={(e) => open(e.target.value)}>
-          {tables.data?.tables.map((t) => (
-            <option key={t.name} value={t.name}>
-              {t.name}
-            </option>
-          ))}
-        </select>
+        <div className="lg:hidden">
+          <Select aria-label="Таблица" value={table} onChange={open}
+            options={(tables.data?.tables ?? []).map(t => ({ value: t.name, label: t.name }))} />
+        </div>
         <ul className="hidden max-h-[calc(100vh-8rem)] flex-col overflow-y-auto text-sm lg:flex">
           {tables.data?.tables.map((t) => (
             <li key={t.name}>
@@ -259,19 +256,17 @@ function RowEditor({ table, columns, row, onClose, onSaved }: { table: string; c
           const set = (v: string) => setDraft({ ...draft, [c.name]: v });
           return (
             <Field key={c.name} label={c.name} htmlFor={id} hint={hint} error={fieldError[c.name]}>
-              {c.enumValues ? (
-                <FloatingSelect id={id} disabled={readOnly} value={draft[c.name]} onChange={(e) => set(e.target.value)}>
-                  {c.nullable && <option value="">null</option>}
-                  {c.enumValues.map((v) => (
-                    <option key={v}>{v}</option>
-                  ))}
-                </FloatingSelect>
-              ) : c.type === "boolean" ? (
-                <FloatingSelect id={id} disabled={readOnly} value={draft[c.name]} onChange={(e) => set(e.target.value)}>
-                  {c.nullable && <option value="">null</option>}
-                  <option>true</option>
-                  <option>false</option>
-                </FloatingSelect>
+              {c.enumValues || c.type === "boolean" ? (
+                <Select
+                  id={id}
+                  disabled={readOnly}
+                  value={draft[c.name]}
+                  onChange={set}
+                  options={[
+                    ...(c.nullable ? [{ value: "", label: "null" }] : []),
+                    ...(c.enumValues ?? ["true", "false"]).map(value => ({ value, label: value })),
+                  ]}
+                />
               ) : isJson(c) || draft[c.name].length > 80 ? (
                 <Textarea id={id} readOnly={readOnly} rows={Math.min(10, draft[c.name].split("\n").length + 1)} className="font-mono text-xs" value={draft[c.name]} onChange={(e) => set(e.target.value)} />
               ) : (

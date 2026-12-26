@@ -261,7 +261,7 @@ export const tiersText = (tiers: BundleTier[]) => tiers.map((t) => `от ${t.min
 export function BundleNote({ tiers, username, className }: { tiers: BundleTier[]; username: string; className?: string }) {
   if (!tiers.length) return null;
   return (
-    <div className={clsx("pattern-shippo pattern-fade-r flex items-start gap-3 overflow-hidden rounded-2xl bg-kraft/60 px-4 py-3 text-sm text-kraft-ink", className)}>
+    <div className={clsx("pattern-shippo pattern-fade-r flex items-start gap-3 overflow-hidden rounded-2xl bg-surface px-4 py-3 text-sm text-ink", className)}>
       <span aria-hidden className="font-display text-xl font-bold leading-none">%</span>
       <p>
         <b className="font-semibold">Скидка за комплект:</b> {tiersText(tiers)}.{" "}

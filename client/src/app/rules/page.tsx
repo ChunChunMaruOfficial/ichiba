@@ -69,7 +69,7 @@ export default function RulesPage() {
         </p>
       </header>
 
-      <aside className="mt-8 max-w-3xl rounded-3xl bg-kraft/50 p-5 md:p-6">
+      <aside className="mt-8 max-w-3xl rounded-3xl bg-surface p-5 md:p-6">
         <h2 className="font-semibold">Коротко</h2>
         <ul className="mt-3 flex list-disc flex-col gap-1.5 pl-5 text-[15px] leading-relaxed text-ink-2">
           <li>Вещи продают люди, магазины и бренды. Договор купли-продажи заключается между покупателем и продавцом, ichiba — площадка между ними.</li>

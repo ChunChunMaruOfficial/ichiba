@@ -65,7 +65,7 @@ let flight: {
 /** The page on screen (path and query), as the scroll memory keys it. */
 let shownKey = "";
 
-let lastCard: { id: string; box: Box; radius: string } | null = null;
+let lastCard: { from: string; id: string; box: Box; radius: string } | null = null;
 
 /** The photo flying into /item/<id>, for that page's loading shell to frame it the way the gallery will. */
 export function flyingPhoto(id: string) {
@@ -374,6 +374,22 @@ export function PhotoFlight() {
       if (a.closest("[data-dragged]")) return;
       pending?.abort();
       const id = ITEM.exec(a.pathname)?.[1];
+      // The logo and Home tab use links, so no popstate fires for this return.
+      if (a.pathname === "/" && !a.search && !a.hash && lastCard?.from.split("?")[0] === "/" &&
+          ITEM.exec(location.pathname)?.[1] === lastCard.id && !reduced()) {
+        const photo = landingPlace();
+        if (photo instanceof HTMLImageElement && loaded(photo) && lift(lastCard.id, "back", photo)) {
+          e.preventDefault();
+          rememberScroll();
+          navigationStarts();
+          poppedAt = performance.now();
+          const f = flight!;
+          f.pageFade = fadePage({ duration: 320, easing: "ease-in" });
+          move(f, lastCard.box, lastCard.radius, DURATION);
+          router.push(lastCard.from, { scroll: false });
+          return;
+        }
+      }
       if (!id || location.pathname === a.pathname) {
         rememberScroll();
         navigationStarts();
@@ -413,7 +429,7 @@ export function PhotoFlight() {
         router.push(href);
         return;
       }
-      lastCard = { id, box: drawnBox(img), radius: radiusOf(img) };
+      lastCard = { from: location.pathname + location.search, id, box: drawnBox(img), radius: radiusOf(img) };
       const f = flight!;
       f.pageFade = fadePage({ duration: FADE_OUT, easing: "ease-out" });
       router.push(href);
@@ -429,11 +445,11 @@ export function PhotoFlight() {
       // The page being left keeps its scroll; the one coming back gets its own once it is rendered.
       rememberScrollOf(shownKey, scrollY);
       navigationStarts();
-      restoreScroll(() => document.documentElement.dataset.flyFrom === location.pathname);
+      const restore = () => restoreScroll(() => document.documentElement.dataset.flyFrom === location.pathname);
       const id = ITEM.exec(location.pathname) ? null : ITEM.exec(document.documentElement.dataset.flyFrom ?? "")?.[1];
-      if (!id || reduced() || Date.now() - edgeSwipeAt < 1500) return;
+      if (!id || reduced() || Date.now() - edgeSwipeAt < 1500) return restore();
       const photo = landingPlace();
-      if (!(photo instanceof HTMLImageElement && loaded(photo)) || !lift(id, "back", photo)) return;
+      if (!(photo instanceof HTMLImageElement && loaded(photo)) || !lift(id, "back", photo)) return restore();
       // The router renders the whole list back in one go, which holds the main thread for a moment; the flight is
       // handed to the compositor first (two frames), then the router gets the event, so the photo keeps moving.
       e.stopImmediatePropagation();
@@ -449,17 +465,17 @@ export function PhotoFlight() {
       const f = flight!;
       // Slower than on the way in: it is still fading when the list comes back, so there is never an empty page.
       f.pageFade = fadePage({ duration: 320, easing: "ease-in" });
-      if (lastCard?.id === id && visible(lastCard.box)) move(f, lastCard.box, lastCard.radius, DURATION);
+      if (lastCard?.id === id && lastCard.from === location.pathname + location.search && visible(lastCard.box)) move(f, lastCard.box, lastCard.radius, DURATION);
     };
     const stopScrollMemory = startScrollMemory();
     document.addEventListener("click", onClick, true);
     document.addEventListener("touchstart", onTouch, { passive: true, capture: true });
-    window.addEventListener("popstate", onPop);
+    window.addEventListener("popstate", onPop, true);
     return () => {
       pending?.abort();
       document.removeEventListener("click", onClick, true);
       document.removeEventListener("touchstart", onTouch, true);
-      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("popstate", onPop, true);
       stopScrollMemory();
     };
   }, [router, toast, viewer]);
@@ -485,6 +501,7 @@ export function PhotoFlight() {
       if (isItemPage(pathname, f.id)) return land();
       for (const a of f.pageFade) a.cancel();
       f.pageFade = [];
+      restoreScroll(() => location.pathname === pathname);
       // Two frames for the restored scroll position, then the card itself.
       seek(
         () => {
@@ -494,7 +511,7 @@ export function PhotoFlight() {
           }
           return null;
         },
-        40,
+        90,
         2,
       );
     }

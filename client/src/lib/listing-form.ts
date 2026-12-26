@@ -204,6 +204,17 @@ export function validate(values: ListingValues, meta: Meta | undefined, photos: 
   const e: Record<string, string> = {};
   if (step === "describe" || step === "all") {
     if (!photos.some((p) => p.status === "done")) e.photos = "Добавьте хотя бы одно фото";
+    if (values.brand.trim().length > 60) e.brand = "До 60 символов";
+    if (values.defectsPresent && values.defectsDescription.trim().length > 1000) e.defectsDescription = "До 1000 символов";
+    if (values.sizes.length > 15) e.size = "Выберите не больше 15 размеров";
+    if (values.title.trim().length > 80) e.title = "Сократите до 80 символов";
+    if (values.description.trim().length > 2000) e.description = "Сократите до 2 000 символов";
+    if (photos.length > 10) e.photos = "Оставьте не больше 10 фотографий";
+    for (const [key, value] of Object.entries(values.measurements)) {
+      if (value && !(Number(value) > 0 && Number(value) <= 300)) {
+        e["measurements." + key] = "Введите число больше 0 и не больше 300 см";
+      }
+    }
     if (!values.category) e.category = "Выберите категорию";
     if (sizeRequired(meta, values.category)) {
       // A size from before the grids (typed by hand, or «Уточняйте» of an import) has to be picked again.
@@ -221,21 +232,40 @@ export function validate(values: ListingValues, meta: Meta | undefined, photos: 
   if ((step === "price" || step === "all") && !(values.priceNegotiable && values.saleType === "FIXED")) {
     const price = Number(values.price);
     if (!values.price || !Number.isInteger(price) || price < 1) e.price = "Укажите цену";
-    if (values.saleType === "FIXED" && values.minOfferPrice && Number(values.minOfferPrice) >= price) e.minOfferPrice = "Минимальная цена должна быть меньше цены";
+    if (values.saleType === "FIXED" && values.acceptsOffers && values.minOfferPrice && Number(values.minOfferPrice) >= price) e.minOfferPrice = "Минимальная цена должна быть меньше цены";
     if (values.saleType === "FIXED" && values.acceptsOffers && values.autoAcceptPrice) {
       const auto = Number(values.autoAcceptPrice);
       if (auto >= price) e.autoAcceptPrice = "Должно быть ниже цены — по цене покупают без торга";
       else if (values.minOfferPrice && auto <= Number(values.minOfferPrice)) e.autoAcceptPrice = "Должно быть выше порога автоотказа";
     }
     if (values.originalPrice && Number(values.originalPrice) <= price) e.originalPrice = "Цена в магазине должна быть выше вашей";
-    const days = Number(values.madeToMeasureDays);
-    if (values.madeToMeasure && values.madeToMeasureDays && (days < 1 || days > 90)) e.madeToMeasureDays = "От 1 до 90 дней";
+    if (price > 100000) e.price = "Максимальная цена — 100 000 BYN";
     if (values.saleType === "AUCTION") {
       if (values.auctionReserve && Number(values.auctionReserve) < price) e.auctionReserve = "Резерв не может быть ниже стартовой цены";
       if (values.auctionStep && Number(values.auctionStep) < 1) e.auctionStep = "Шаг — от 1 BYN";
       if (values.auctionBuyNow && Number(values.auctionBuyNow) <= price) e.auctionBuyNow = "Должна быть выше стартовой цены";
       else if (values.auctionBuyNow && values.auctionReserve && Number(values.auctionBuyNow) < Number(values.auctionReserve)) e.auctionBuyNow = "Не может быть ниже резерва";
     }
+  }
+  if (step !== "describe" && values.madeToMeasure && values.madeToMeasureDays && !(Number(values.madeToMeasureDays) >= 1 && Number(values.madeToMeasureDays) <= 90)) e.madeToMeasureDays = "От 1 до 90 дней";
+  if (step !== "describe") {
+    const checkAmount = (key: "originalPrice" | "minOfferPrice" | "autoAcceptPrice" | "auctionStep" | "auctionReserve" | "auctionBuyNow", max: number, min = 1) => {
+      const amount = Number(values[key]);
+      if (values[key] && (!Number.isInteger(amount) || amount < min || amount > max)) {
+        e[key] = `Введите целое число от ${min} до ${max.toLocaleString("ru-RU")} BYN`;
+      }
+    };
+    checkAmount("originalPrice", 1000000);
+    if (values.saleType === "AUCTION") {
+      checkAmount("auctionStep", 10000);
+      checkAmount("auctionReserve", 100000);
+      checkAmount("auctionBuyNow", 100000, 2);
+      if (![24, 72, 168].includes(Number(values.auctionHours))) e.auctionHours = "Выберите 1, 3 или 7 дней";
+    } else if (values.acceptsOffers && !values.priceNegotiable) {
+      checkAmount("minOfferPrice", 1000000);
+      checkAmount("autoAcceptPrice", 100000);
+    }
+    if (values.labels.length > 1) e.labels = "Оставьте одну печать";
   }
   return e;
 }
@@ -270,8 +300,8 @@ export function toPayload(values: ListingValues, photos: PhotoDraft[], ai: AiSta
     price: negotiable ? null : num(values.price),
     priceNegotiable: negotiable,
     acceptsOffers: values.saleType === "FIXED" && (values.acceptsOffers || negotiable),
-    minOfferPrice: values.saleType === "FIXED" && values.acceptsOffers ? num(values.minOfferPrice) : null,
-    autoAcceptPrice: values.saleType === "FIXED" && values.acceptsOffers ? num(values.autoAcceptPrice) : null,
+    minOfferPrice: values.saleType === "FIXED" && !negotiable && values.acceptsOffers ? num(values.minOfferPrice) : null,
+    autoAcceptPrice: values.saleType === "FIXED" && !negotiable && values.acceptsOffers ? num(values.autoAcceptPrice) : null,
     originalPrice: num(values.originalPrice),
     labels: values.labels,
     madeToMeasure: values.madeToMeasure,
@@ -284,6 +314,6 @@ export function toPayload(values: ListingValues, photos: PhotoDraft[], ai: AiSta
     auctionHours: values.saleType === "AUCTION" ? values.auctionHours : null,
     auctionBuyNow: values.saleType === "AUCTION" ? num(values.auctionBuyNow) : null,
     styleTags: values.styleTags,
-    ...(Object.keys(ai).length ? { aiAttributes: ai, aiModelVersion: aiModel ?? null } : {}),
+    ...(Object.keys(ai).length ? { aiAttributes: ai, aiModelVersion: aiModel?.slice(0, 80) ?? null } : {}),
   };
 }

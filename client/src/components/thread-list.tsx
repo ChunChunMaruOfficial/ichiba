@@ -39,7 +39,7 @@ export function ThreadList({ activeId, compact }: { activeId?: string; compact?:
       {before === 0 && row}
       {data.items.length === 0 && !compact && (
         <li>
-          <EmptyState title="Здесь появятся переписки с продавцами и покупателями" hint="Нажмите «Задать вопрос» на странице вещи" />
+          <EmptyState title="Переписок пока нет" hint="Нажмите «Задать вопрос» на странице вещи" />
         </li>
       )}
       {data.items.flatMap((t, i) => [

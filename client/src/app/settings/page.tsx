@@ -1,10 +1,10 @@
 "use client";
+import { DetectCity } from "@/components/detect-city";
 import { pocketHome } from "@/lib/telegram-shop";
 
 import { PreferredSizeFields } from "@/components/preferred-size-fields";
 import { Select } from "@/components/select";
-import { useHydrated } from "@/lib/countdown";
-import { FloatingSelect, FloatingInput } from "@/components/floating-field";
+import { FloatingInput } from "@/components/floating-field";
 import { ShippingSettings } from "@/components/shipping-settings";
 import { NotifyEmailSection } from "@/components/notify-email";
 import { TelegramSection, Switch } from "@/components/telegram-settings";
@@ -22,7 +22,7 @@ import { Button, Field, IconPhone, IconX, Input, Modal, Spinner, Textarea } from
 import { api, ApiError } from "@/lib/api";
 import useSWR from "swr";
 import { uploadPhoto } from "@/lib/upload";
-import { useMoney, useRates, convertFormat } from "@/lib/money";
+import { useMoney } from "@/lib/money";
 import { BYN_NAME, CURRENCIES } from "@/lib/money-catalog";
 import { usePrefs } from "@/lib/prefs";
 import { DARK_THEME_ENABLED, type ThemeChoice } from "@/lib/theme";
@@ -53,7 +53,7 @@ function GuestSettings() {
       <div className="flex flex-col gap-10">
         <AppearanceSection me={null} />
         <CurrencySection />
-        <Section title="Аккаунт" hint="Телефон, размеры и уведомления — после входа. Выбранный здесь вид карточек перейдёт в аккаунт.">
+        <Section title="Аккаунт" hint="Телефон, размеры и уведомления доступны после входа.">
           <Button onClick={() => openAuth()}>Войти</Button>
         </Section>
       </div>
@@ -317,41 +317,31 @@ function AppearanceSection({ me }: { me: Me | null }) {
 /** Валюта, в которой показывать цены: свой выбор или базовые BYN (курс — НБ РБ, lib/money.ts). */
 function CurrencySection() {
   const { prefs, set } = usePrefs();
-  const { currency, ratesNote, format } = useMoney();
-  const rates = useRates();
-  const native = useHydrated();
-  const example = format(1000);
+  const { currency } = useMoney();
   const peek: CurrencyCode[] = prefs.peekCurrencies ?? ["USD", "RUB"];
   const togglePeek = (code: CurrencyCode, on: boolean) =>
     void set({ peekCurrencies: on ? [...peek, code] : peek.filter((c) => c !== code) });
   return (
-    <Section id="currency" title="Валюта" hint={ratesNote ?? "Курс подтянется после открытия сайта"}>
+    <Section id="currency" title="Валюта">
       <div className="flex max-w-xs flex-col gap-1">
-        {/* До гидрации — честный select: сервер не знает выбора устройства. */}
-        <FloatingSelect
-          value={currency}
-          onChange={(e) => void set({ currency: e.target.value as UiPrefs["currency"] })}
+        <Select
           aria-label="Валюта цен"
-        >
-          <option value="BYN">{BYN_NAME}{native ? ` — ${format(1000)}` : ""}</option>
-          {CURRENCIES.map((c) => (
-            <option key={c.code} value={c.code}>
-              {`${c.name} (${c.symbol})`}
-            </option>
-          ))}
-        </FloatingSelect>
-        {native && currency !== "BYN" && <p className="text-sm text-ink-2">Так будет выглядеть цена 1 000 BYN: {example}</p>}
+          value={currency}
+          onChange={(value) => void set({ currency: value as UiPrefs["currency"] })}
+          options={[
+            { value: "BYN", label: BYN_NAME },
+            ...CURRENCIES.map(c => ({ value: c.code, label: `${c.name} (${c.symbol})` })),
+          ]}
+        />
       </div>
       <div className="mt-2 flex flex-col">
         <p className="text-[15px] font-medium">Валюты на ценнике</p>
-        <p className="text-xs text-ink-2">Наведаясь на цену, видно её и в этих деньгах — по курсу. Белорусский рубль показывается всегда, если основная валюта другая.</p>
         <div className="mt-1 flex flex-col">
           {CURRENCIES.map((c) => (
             <Switch
               key={c.code}
               checked={peek.includes(c.code)}
               label={`${c.name} (${c.symbol})`}
-              hint={native && peek.includes(c.code) && rates?.perByn[c.code] ? `≈ ${convertFormat(1000, rates.perByn[c.code], c)} за 1 000 BYN` : "Показывать рядом с основной ценой"}
               onChange={(v) => togglePeek(c.code, v)}
             />
           ))}
@@ -454,17 +444,20 @@ function ProfileSection({ me }: { me: Me }) {
                 </Field>
               </div>
             )}
-            <Field label="Ник" htmlFor="profile-username" hint="Латиница, цифры и _ — по нему вас находят" error={fields.username}>
+            <Field label="Ник" htmlFor="profile-username" hint="Латиница, цифры и _" error={fields.username}>
               <Input id="profile-username" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))} maxLength={24} autoComplete="username" spellCheck={false} />
             </Field>
-            <Field label="Город" htmlFor="profile-city" hint="Показываем рядом с именем">
-              <Select
-                id="profile-city"
-                value={city}
-                onChange={setCity}
-                options={[{ value: "", label: "Не указан" }, ...(meta?.cities ?? []).map((c) => ({ value: c, label: c }))]}
-              />
-            </Field>
+            <div>
+              <Field label="Город" htmlFor="profile-city">
+                <Select
+                  id="profile-city"
+                  value={city}
+                  onChange={setCity}
+                  options={[{ value: "", label: "Не указан" }, ...(meta?.cities ?? []).map((c) => ({ value: c, label: c }))]}
+                />
+              </Field>
+              <DetectCity onPick={setCity} />
+            </div>
           </div>
           <Field label="О себе" htmlFor="profile-bio" hint={`${bio.length}/160 · виден всем в гардеробе`}>
             <Textarea id="profile-bio" maxLength={160} value={bio} onChange={(e) => setBio(e.target.value)} className="min-h-20" placeholder="Пара слов о том, что вы продаёте" />
@@ -494,23 +487,22 @@ function ProfileSection({ me }: { me: Me }) {
  * Settings → Профиль: кто что видит в обложке гардероба. Each switch hides one metric from the visitors —
  * by default everything is shown. The switches are the same as the Telegram notifications' ones.
  */
-const HIDES: Array<{ key: "hideListingsCount" | "hideSoldCount" | "hideFollowers" | "hideRegistrationDate"; label: string; hint: string }> = [
-  { key: "hideListingsCount", label: "Скрывать количество вещей", hint: "Чип «13 вещей» не увидит никто, кроме вас" },
-  { key: "hideSoldCount", label: "Скрывать проданное", hint: "Чип «2 продано» будет виден только вам" },
-  { key: "hideFollowers", label: "Скрывать подписчиков", hint: "Кто и сколько подписано — только ваша забота" },
-  { key: "hideRegistrationDate", label: "Скрывать дату регистрации", hint: "Строка «на ichiba с июня 2026» исчезнет из профиля" },
+const HIDES: Array<{ key: "hideListingsCount" | "hideSoldCount" | "hideFollowers" | "hideRegistrationDate"; label: string }> = [
+  { key: "hideListingsCount", label: "Скрывать количество вещей" },
+  { key: "hideSoldCount", label: "Скрывать число продаж" },
+  { key: "hideFollowers", label: "Скрывать подписчиков" },
+  { key: "hideRegistrationDate", label: "Скрывать дату регистрации" },
 ];
 
 function PrivacySection() {
   const { prefs, set } = usePrefs();
   return (
-    <Section id="privacy" title="Приватность профиля" hint="Что из статистики гардероба видят другие посетители. Чипы пропадают и со страницы вещи тоже.">
+    <Section id="privacy" title="Приватность профиля">
       <div className="flex flex-col">
         {HIDES.map((h) => (
-          <Switch key={h.key} checked={!!prefs[h.key]} label={h.label} hint={h.hint} onChange={(v) => void set({ [h.key]: v })} />
+          <Switch key={h.key} checked={!!prefs[h.key]} label={h.label} onChange={(v) => void set({ [h.key]: v })} />
         ))}
       </div>
-      <p className="text-xs text-muted">Настройка действует на этой устройстве и в вашем аккаунте — на всех устройствах сразу.</p>
     </Section>
   );
 }
@@ -587,7 +579,7 @@ function SizesSection({ me }: { me: Me }) {
     void save({ sizes, bodyMeasurements: Object.keys(bodyMeasurements).length ? bodyMeasurements : null }, "Размеры сохранены — подсказки обновятся на всех вещах");
   };
   return (
-    <Section id="sizes" title="Мои размеры" hint="По ним на каждой вещи мы подскажем, подойдёт ли она, и включим фильтр «Мой размер» в поиске. Видны только вам.">
+    <Section id="sizes" title="Мои размеры" hint="Размеры видны только вам и используются в фильтре «Мой размер».">
       <div className="flex flex-col gap-5">
         {meta && <PreferredSizeFields meta={meta} sizes={sizes} onChange={setSizes} />}
         <div>
@@ -666,7 +658,7 @@ function BundleSection({ me }: { me: Me }) {
         <Field label="Условия рядом с кнопкой покупки" htmlFor="dispatch-note" hint="Например, «Европочта от 4 BYN · отправляем за 1–2 дня». Только для вещей с доставкой.">
           <Textarea id="dispatch-note" rows={2} maxLength={120} value={note} onChange={e => setNote(e.target.value)} />
         </Field>
-        {valid && validSum && <div className="pattern-shippo space-y-1 rounded-2xl bg-kraft/50 p-4 text-sm text-kraft-ink">
+        {valid && validSum && <div className="pattern-shippo space-y-1 rounded-2xl bg-surface p-4 text-sm text-ink">
           <b>Покупатели увидят</b>
           {parsed.length > 0 && <p>Скидка за комплект · {tiersText(parsed)}</p>}
           {threshold && <p>Бесплатная доставка от {+threshold} BYN</p>}
@@ -691,7 +683,7 @@ function Journey() {
   const [days, setDays] = useState(30);
   const { data, error, mutate } = useSWR<JourneyStats>("/stats/journey?days=" + days);
   return (
-    <Section id="journey" title="Путь покупателя" hint="Действия в вашей лавке и судьба заказов, начатых за выбранный период.">
+    <Section id="journey" title="Путь покупателя">
       <div className="mb-5 flex w-fit rounded-full bg-ink/5 p-1">
         {[7,30].map(n => <button key={n} type="button" aria-pressed={days === n} onClick={() => setDays(n)}
           className={clsx("rounded-full px-5 py-2 text-sm",days === n && "bg-indigo text-white")}>{n} дней</button>)}

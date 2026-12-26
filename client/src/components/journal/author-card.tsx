@@ -12,7 +12,7 @@ export function Avatar({ author, size = 40, className }: { author: Author; size?
   return author.photo ? (
     <Image src={author.photo} alt="" width={size} height={size} className={clsx("rounded-full object-cover", className)} />
   ) : (
-    <span className={clsx("inline-flex shrink-0 items-center justify-center rounded-full bg-kraft font-semibold text-kraft-ink", className)} style={{ width: size, height: size, fontSize: size * 0.42 }} aria-hidden>
+    <span className={clsx("inline-flex shrink-0 items-center justify-center rounded-full bg-surface font-semibold text-ink", className)} style={{ width: size, height: size, fontSize: size * 0.42 }} aria-hidden>
       {author.name.replace(/^@/, "").trim()[0]?.toUpperCase()}
     </span>
   );

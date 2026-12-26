@@ -1,4 +1,5 @@
 "use client";
+import { Select } from "@/components/select";
 import { useState } from "react";
 import useSWR from "swr";
 import { api } from "@/lib/api";
@@ -37,16 +38,15 @@ function Decision({ id, target, text, messageId, onDone }: { id: string; target:
           <Input maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
         <Field label="Основание для скрытия">
-          <select
-            className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+          <Select
+            aria-label="Основание для скрытия"
             value={ground}
-            onChange={(e) => setGround(e.target.value)}
-          >
-            <option value="">Выберите нарушение</option>
-            {GROUNDS.map((g) => (
-              <option key={g}>{g}</option>
-            ))}
-          </select>
+            onChange={setGround}
+            options={[
+              { value: "", label: "Выберите нарушение" },
+              ...GROUNDS.map(value => ({ value, label: value })),
+            ]}
+          />
         </Field>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -114,7 +114,7 @@ export default function Page() {
         {!queue.data ? (
           !queue.error && <Skeleton className="h-40 rounded-2xl" />
         ) : !queue.data.reviews.length && !queue.data.messages.length ? (
-          <EmptyState title="Очередь пуста" hint="Новые отзывы и сообщения появятся здесь." />
+          <EmptyState title="Очередь пуста" />
         ) : (
           <>
             {queue.data.reviews.map((r) => (

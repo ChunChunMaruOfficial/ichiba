@@ -44,24 +44,6 @@ export function useCaption(props: Props, enabled = true) {
   };
 }
 
-/** Native picker for forms that rely on the browser's option and change-event handling. */
-export function FloatingSelect({ className, ...props }: React.SelectHTMLAttributes<HTMLSelectElement>) {
-  const { shell, control, label } = useCaption({
-    id: props.id, "aria-label": props["aria-label"], "aria-describedby": props["aria-describedby"],
-  });
-  return (
-    <span className={shell}>
-      <select {...props} id={control.id} aria-label={control["aria-label"]} aria-describedby={control["aria-describedby"]}
-        data-filled=""
-        className={clsx("floating-control appearance-none rounded-xl border border-line-control pr-11 text-[15px] outline-none transition-[border-color,box-shadow] hover:border-ink-2 focus:border-ink", className)} />
-      {label}
-      <svg aria-hidden="true" className="pointer-events-none absolute right-4 top-1/2 size-4 -translate-y-1/2 text-ink-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="m6 9 6 6 6-6" />
-      </svg>
-    </span>
-  );
-}
-
 export const FloatingInput = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement> & { caption?: string }>(function FloatingInput({ caption, ...props }, ref) {
   const { shell, control, label } = useCaption({ ...props, caption });
   return <span className={shell}><input {...props} {...control} ref={ref} />{label}</span>;

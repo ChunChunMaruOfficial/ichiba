@@ -125,10 +125,12 @@ export function Masonry({
   }, [columns, hydrated, ref]);
 
   const card = (item: Card, eager: boolean) =>
-    overlay ? (
+    overlay && overlayPos === "row" ? (
+      <ItemCard card={item} source={source} eager={eager} photoControls={overlay(item)} />
+    ) : overlay ? (
       <div className="relative">
         <ItemCard card={item} source={source} eager={eager} />
-        <div className={clsx("absolute", overlayPos === "row" ? "pointer-events-none inset-x-2 top-2" : overlayPos === "tl" ? "left-2.5 top-2.5" : "right-2.5 top-2.5")}>{overlay(item)}</div>
+        <div className={clsx("absolute", overlayPos === "tl" ? "left-2.5 top-2.5" : "right-2.5 top-2.5")}>{overlay(item)}</div>
       </div>
     ) : (
       <ItemCard card={item} source={source} eager={eager} />

@@ -5,7 +5,7 @@ import clsx from "clsx";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import useSWR from "swr";
-import { CollectionTile, NewCollectionModal } from "@/components/collections";
+import { AddToCollection, CollectionTile, NewCollectionModal } from "@/components/collections";
 import { Masonry, MasonrySkeleton } from "@/components/masonry";
 import { RequireAuth } from "@/components/require-auth";
 import { WardrobeCards, TitleWithKanji } from "@/components/sections";
@@ -223,9 +223,11 @@ function SortMenu({ value, onChange }: { value: Sort; onChange: (v: Sort) => voi
 }
 
 function SavedItems({ sort, onlyAvailable }: { sort: Sort; onlyAvailable: boolean }) {
+  const [organize, setOrganize] = useState<string>();
   const { data, error, mutate } = useSWR<{ items: Card[]; total: number; reserved: number; priceDropped: number }>(`/favorites?sort=${sort}${onlyAvailable ? "&available=1" : ""}`);
   return (
     <>
+      {organize && <AddToCollection open listingId={organize} onClose={() => setOrganize(undefined)} />}
       <div className="mt-6">
         {error ? (
           <ErrorState message="Не удалось загрузить избранное" onRetry={() => mutate()} />
@@ -239,7 +241,11 @@ function SavedItems({ sort, onlyAvailable }: { sort: Sort; onlyAvailable: boolea
             </ButtonLink>
           </EmptyState>
         ) : (
-          <Masonry items={data.items} />
+          <Masonry items={data.items} overlayPos="tl" overlay={card => (
+            <button type="button" aria-label={`В подборку избранного: ${card.title}`} title="В подборку избранного" onClick={() => setOrganize(card.id)} className="on-photo grid size-9 place-items-center rounded-full text-indigo">
+              <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M3 6h7l2 2h9v12H3zM12 11v6m-3-3h6" /></svg>
+            </button>
+          )} />
         )}
       </div>
     </>
@@ -258,7 +264,7 @@ function Collections({query}:{query:string}) {
         </button>
         {!data ? [0, 1, 2].map((i) => <Skeleton key={i} className="aspect-square rounded-2xl" />) : data.items.map((c) => <CollectionTile key={c.id} c={c} query={query} />)}
       </div>
-      {data && data.items.length === 0 && <p className="mt-6 text-sm text-muted">{new URLSearchParams(query).has("available") ? "Нет коллекций с доступными вещами." : "Собирайте вещи из избранного в подборки: «Осень», «На работу», «Хочу»."}</p>}
+      {data && data.items.length === 0 && <p className="mt-6 text-sm text-muted">{new URLSearchParams(query).has("available") ? "Нет коллекций с доступными вещами." : "Подборок пока нет."}</p>}
       <NewCollectionModal open={creating} onClose={() => setCreating(false)} onCreated={() => mutate()} />
     </>
   );
@@ -271,7 +277,7 @@ function FollowingFeed({query}:{query:string}) {
   if (!data) return <MasonrySkeleton />;
   if (data.following === 0) {
     return (
-      <EmptyState title="Вы пока ни на кого не подписаны" hint="Подпишитесь на гардероб — новые вещи продавца появятся здесь">
+      <EmptyState title="Вы пока ни на кого не подписаны">
         <ButtonLink href="/">Смотреть гардеробы</ButtonLink>
       </EmptyState>
     );

@@ -20,7 +20,7 @@ export function RequireAuth({ children, reason }: { children: (me: Me) => React.
   if (!me) {
     const why = reason ? reason[0].toUpperCase() + reason.slice(1) : "Чтобы продолжить";
     return (
-      <EmptyState title={`${why}, войдите в аккаунт`} hint="Вход по почте, через Google или Telegram — это займёт минуту. Смотреть вещи и собирать корзину можно и без него.">
+      <EmptyState title={`${why}, войдите в аккаунт`}>
         <Button onClick={() => openAuth(window.location.pathname + window.location.search)}>Войти или зарегистрироваться</Button>
       </EmptyState>
     );

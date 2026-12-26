@@ -1,5 +1,6 @@
 "use client";
 
+import { DetectCity } from "@/components/detect-city";
 import { SizeChart, SizeLabel } from "@/components/size-chart";
 import { FloatingInput } from "@/components/floating-field";
 import { DeliveryLabel } from "./delivery-label";
@@ -52,20 +53,21 @@ export function ItemFields(props: FieldsProps) {
   return (
     <>
       <div className="grid grid-cols-1 gap-7 lg:grid-cols-2">
-        <Field label="Категория" required error={errors.category}>
+        <Field label="Категория" required error={errors.category || errors.subcategory}>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Select
               aria-label="Категория"
               value={values.category ?? ""}
               onChange={(v) => {
                 const c = v || null;
-                setAiValue("category", { category: c, subcategory: null, sizeValue: null, sizeSystem: null }, c);
+                if (c === values.category) return;
+                setAiValue("category", { category: c, subcategory: null, sizeValue: null, sizeSystem: null, sizes: [], ...(measureKind(c) !== measureKind(values.category) && { measurements: {} }) }, c);
               }}
               error={errors.category}
               options={[{ value: "", label: "Выберите" }, ...meta.categories.map((c) => ({ value: c.slug, label: c.label }))]}
             />
             <Select
-              aria-label="Подкатегория"
+              aria-label="Подкатегория" error={errors.subcategory}
               value={values.subcategory ?? ""}
               disabled={!category}
               onChange={(v) => setAiValue("subcategory", { subcategory: v || null }, v || null)}
@@ -73,22 +75,21 @@ export function ItemFields(props: FieldsProps) {
             />
           </div>
         </Field>
-        <Field label="Для кого">
-          <div className="flex flex-wrap gap-2">
+        <div role="group" aria-label="Для кого" className="flex flex-wrap gap-2 self-start" data-error={errors.gender ? "" : undefined}>
             {meta.genders.map((g) => (
-              <Chip key={g.value} disabled={locked} active={values.gender === g.value} onClick={() => set({ gender: values.gender === g.value ? null : g.value })}>
+              <Chip className="h-13! min-w-0 flex-1 justify-center px-2!" key={g.value} disabled={locked} active={values.gender === g.value} onClick={() => set({ gender: values.gender === g.value ? null : g.value })}>
                 {g.label}
               </Chip>
             ))}
-          </div>
-        </Field>
+            {errors.gender && <p className="w-full text-sm text-danger">{errors.gender}</p>}
+        </div>
       </div>
       <div className="grid grid-cols-1 gap-7 lg:grid-cols-2">
         <Field label="Название" required error={errors.title} hint={`${values.title.length}/80`}>
           <Input maxLength={80} value={values.title} onChange={(e) => setAiValue("title", { title: e.target.value }, e.target.value)} error={errors.title} placeholder="Чёрная кожаная куртка Zara" />
         </Field>
-        <Field label="Бренд" htmlFor="listing-brand">
-          <BrandPicker id="listing-brand" value={values.brand} onChange={(brand) => setAiValue("brand", { brand }, brand)} />
+        <Field label="Бренд" error={errors.brand} htmlFor="listing-brand">
+          <BrandPicker id="listing-brand" error={errors.brand} value={values.brand} onChange={(brand) => setAiValue("brand", { brand }, brand)} />
           {!values.brand.trim() && <BrandFromTitle title={values.title} onPick={(brand) => setAiValue("brand", { brand }, brand)} />}
         </Field>
       </div>
@@ -101,20 +102,15 @@ export function SizeConditionFields({ values, set, errors, meta, photos, setPhot
   const category = meta.categories.find((c) => c.slug === values.category);
   const systems = (category?.sizeSystems ?? []).filter((s): s is GridSystem => s !== "OTHER");
   const activeSystem = systems.find((s) => s === values.sizeSystem) ?? systems[0];
-  const sizeList = (s: GridSystem) => meta.sizes[s];
-  // «Несколько размеров»: chips pick several sizes of one listing; the buyer chooses one when buying.
-  const [multi, setMulti] = useState(values.sizes.length > 1);
-  const pick = (system: GridSystem, s: string) => {
-    if (!multi) return set({ sizeSystem: system, sizeValue: s, sizes: [] });
-    const order = sizeList(system);
-    const next = (values.sizes.includes(s) ? values.sizes.filter((x) => x !== s) : [...values.sizes, s]).sort((a, b) => order.indexOf(a) - order.indexOf(b));
-    set({ sizeSystem: system, sizes: next, sizeValue: next[0] ?? null });
-  };
-  const toggleMulti = () => {
-    const on = !multi;
-    setMulti(on);
-    if (on) set({ sizes: values.sizeValue && values.sizeSystem !== "OTHER" ? [values.sizeValue] : [] });
-    else set({ sizes: [], sizeValue: values.sizes[0] ?? values.sizeValue });
+  const selected = values.sizeSystem !== activeSystem ? []
+    : values.sizes.length ? values.sizes
+    : values.sizeValue ? [values.sizeValue] : [];
+
+  const pick = (system: GridSystem, size: string) => {
+    const next = values.saleType === "AUCTION"
+      ? (selected.includes(size) ? [] : [size])
+      : meta.sizes[system].filter(value => value === size ? !selected.includes(value) : selected.includes(value));
+    set({ sizeSystem: system, sizeValue: next[0] ?? null, sizes: next.length > 1 ? next : [] });
   };
 
   return (
@@ -122,32 +118,34 @@ export function SizeConditionFields({ values, set, errors, meta, photos, setPhot
       {systems.length > 0 && activeSystem ? (
         // Only the grids: a size is picked, never typed (free text once let anything through as a «size»).
         <Field label="Размер" required error={errors.size} hint={lockedHint(locked)}>
-          {systems.length > 1 && (
-            <div className="flex gap-4 text-sm">
-              {systems.map((s) => (
-                <button key={s} type="button" disabled={locked} onClick={() => set({ sizeSystem: s, sizeValue: null, sizes: [] })} className={clsx(activeSystem === s ? "font-semibold underline underline-offset-4" : "text-ink-2")}>
-                  {SIZE_SYSTEM_LABEL[s]}
+          {(systems.length > 1 || activeSystem === "ALPHA" || activeSystem === "RU") && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+              {systems.length > 1 && systems.map((system) => (
+                <button
+                  key={system}
+                  type="button"
+                  disabled={locked}
+                  aria-pressed={activeSystem === system}
+                  onClick={() => {
+                    if (system !== activeSystem) set({ sizeSystem: system, sizeValue: null, sizes: [] });
+                  }}
+                  className={activeSystem === system ? "font-semibold underline underline-offset-4" : "text-ink-2"}
+                >
+                  {SIZE_SYSTEM_LABEL[system]}
                 </button>
               ))}
+              <div className="ml-auto [&>button]:mb-0">
+                <SizeChart system={activeSystem} popup />
+              </div>
             </div>
           )}
-          <SizeChart system={activeSystem} />
           <div className="flex flex-wrap gap-2">
-            {sizeList(activeSystem).map((s) => (
-              <Chip key={s} disabled={locked} active={values.sizeSystem === activeSystem && (multi ? values.sizes.includes(s) : values.sizeValue === s)} onClick={() => pick(activeSystem, s)} className="min-w-12 justify-center h-auto! min-h-11 rounded-xl! px-3!">
+            {meta.sizes[activeSystem].map((s) => (
+              <Chip key={s} disabled={locked} active={selected.includes(s)} onClick={() => pick(activeSystem, s)} className="min-w-12 justify-center h-auto! min-h-11 rounded-xl! px-3!">
                 <SizeLabel system={activeSystem} value={s} />
               </Chip>
             ))}
           </div>
-          <label className={clsx("mt-1 flex items-center gap-2.5 text-sm", locked && "opacity-60")}>
-            <input type="checkbox" role="switch" className="wa-switch" disabled={locked} checked={multi} onChange={toggleMulti} />
-            <span>
-              Несколько размеров
-              <span className="block text-xs text-muted">
-                {multi ? (values.sizes.length > 1 ? `В наличии: ${values.sizes.join(" · ")} — покупатель выберет свой. Размер закончился — снимите его здесь` : "Отметьте все размеры, что есть в наличии") : "Одна модель в разных размерах — одним объявлением"}
-              </span>
-            </span>
-          </label>
         </Field>
       ) : (
         <p className="text-sm text-muted">Сначала выберите категорию — появятся размеры</p>
@@ -191,7 +189,7 @@ export function SizeConditionFields({ values, set, errors, meta, photos, setPhot
         </Field>
       )}
 
-      <Field label="Дефекты" required error={errors.defects} hint={lockedHint(locked)}>
+      <Field label="Дефекты" required error={errors.defects || errors.defectsDescription} hint={lockedHint(locked)}>
         <div className="flex gap-2">
           <Chip disabled={locked} active={values.defectsPresent === false} onClick={() => set({ defectsPresent: false })}>
             Нет
@@ -203,7 +201,7 @@ export function SizeConditionFields({ values, set, errors, meta, photos, setPhot
         {values.defectsPresent && (
           <div className="rise mt-2 flex flex-col gap-3">
             <Textarea aria-label="Опишите дефекты" placeholder="Например: небольшая затяжка на левом рукаве" disabled={locked} value={values.defectsDescription} onChange={(e) => set({ defectsDescription: e.target.value })} error={errors.defectsDescription} className="min-h-20" />
-            {errors.defectsDescription && <p className="text-sm text-danger">{errors.defectsDescription}</p>}
+
             {photos.filter((p) => p.status === "done").length > 1 && (
               <div>
                 <p className="mb-2 text-sm text-ink-2">На каком фото видно дефект?</p>
@@ -279,7 +277,7 @@ export function DetailFields(props: FieldsProps) {
   return (
     <>
       <div className="grid grid-cols-1 gap-7 lg:grid-cols-[minmax(0,1fr)_280px]">
-        <Field label="Цвет">
+        <Field label="Цвет" error={errors.color}>
           <div className="flex flex-wrap gap-2">
             {meta.colors.map((c) => (
               <button
@@ -295,16 +293,16 @@ export function DetailFields(props: FieldsProps) {
             ))}
           </div>
         </Field>
-        <Field label="Сезон">
+        <Field label="Сезон" error={errors.season}>
           <Select aria-label="Сезон" value={values.season ?? ""} onChange={(v) => set({ season: v || null })} options={[{ value: "", label: "Не указан" }, ...["Весна", "Лето", "Осень", "Зима", "Демисезон", "Всесезонный"].map((value) => ({ value, label: value }))]} />
         </Field>
-        <Field label="Материал">
+        <Field label="Материал" error={errors.material}>
           <Select aria-label="Материал" value={values.material ?? ""} onChange={(v) => set({ material: v || null })} options={[{ value: "", label: "Не указан" }, ...meta.materials.map((m) => ({ value: m, label: m }))]} />
         </Field>
       </div>
 
       {measureKind(values.category) && (
-        <Field label="Замеры, см">
+        <Field label="Замеры, см" error={errors.measurements}>
           <MeasureFields values={values} set={set} />
         </Field>
       )}
@@ -325,9 +323,12 @@ export function DetailFields(props: FieldsProps) {
 export function HandoverFields({ values, set, errors, meta }: FieldsProps) {
   return (
     <div className="grid grid-cols-1 gap-7 lg:grid-cols-2">
-      <Field label="Город">
-        <Select aria-label="Город" value={values.city ?? ""} onChange={(v) => set({ city: v || null })} options={[{ value: "", label: "Не указан" }, ...meta.cities.map((c) => ({ value: c, label: c }))]} />
-      </Field>
+      <div>
+        <Field label="Город" error={errors.city}>
+          <Select aria-label="Город" value={values.city ?? ""} onChange={(v) => set({ city: v || null })} options={[{ value: "", label: "Не указан" }, ...meta.cities.map((c) => ({ value: c, label: c }))]} />
+        </Field>
+        <DetectCity onPick={city => set({ city })} />
+      </div>
       <Field label="Способ передачи" required error={errors.deliveryOptions}>
         <div className="flex flex-wrap gap-2">
           {(
@@ -424,6 +425,8 @@ export function PriceFields({
           )}
         </div>
 
+        {errors.priceNegotiable && <p data-error="" className="text-sm text-danger">{errors.priceNegotiable}</p>}
+        {errors.saleType && <p data-error="" className="text-sm text-danger">{errors.saleType}</p>}
         <fieldset disabled={auctionLocked} className="grid grid-cols-2 gap-2">
           <legend className="sr-only">Как продаём?</legend>
           {(
@@ -432,15 +435,20 @@ export function PriceFields({
               ["AUCTION", "競", "Аукцион", "Ставки, вещь уйдёт тому, кто больше"],
             ] as const
           ).map(([v, seal, label, hint]) => (
-            <OptionCard key={v} name="saleType" checked={values.saleType === v} onChange={() => set({ saleType: v })} disabled={auctionLocked} seal={seal} title={label} hint={hint} />
+            <OptionCard key={v} name="saleType" checked={values.saleType === v} onChange={() => set(v === "AUCTION" ? { saleType: v, sizes: [] } : { saleType: v })} disabled={auctionLocked} seal={seal} title={label} hint={hint} />
           ))}
           {auctionLocked && <p className="col-span-2 mt-1 text-sm text-muted">Идёт аукцион — условия торгов менять нельзя.</p>}
         </fieldset>
       </div>
 
+      {!!values.originalPrice && (
+        <Field label="Цена в магазине, BYN" error={errors.originalPrice}>
+          <Input inputMode="numeric" value={values.originalPrice} onChange={e => set({ originalPrice: e.target.value.replace(/\D/g, "") })} error={errors.originalPrice} />
+        </Field>
+      )}
       {auction ? (
         <div className="rise flex flex-col gap-6 rounded-2xl bg-surface p-4 md:p-5">
-          <Field label="Длительность">
+          <Field label="Длительность" error={errors.auctionHours}>
             <div className="flex flex-wrap gap-2">
               {(
                 [
@@ -475,6 +483,7 @@ export function PriceFields({
                           </span>
             <input type="checkbox" role="switch" className="wa-switch" checked={values.acceptsOffers} onChange={(e) => set({ acceptsOffers: e.target.checked })} />
           </label>
+          {errors.acceptsOffers && <p data-error="" className="text-sm text-danger">{errors.acceptsOffers}</p>}
           {values.acceptsOffers && (
             <div className="rise mt-4">
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
@@ -507,6 +516,7 @@ export function MadeToMeasureFields({ values, set, errors }: Pick<FieldsProps, "
         </span>
         <input type="checkbox" role="switch" className="wa-switch" checked={values.madeToMeasure} onChange={(e) => set({ madeToMeasure: e.target.checked })} />
       </label>
+      {errors.madeToMeasure && <p data-error="" className="text-sm text-danger">{errors.madeToMeasure}</p>}
       {values.madeToMeasure && (
         <div className="rise mt-4 max-w-xs">
           <Field label="Срок пошива, дней" error={errors.madeToMeasureDays} hint="Покупатель увидит его до заказа">
@@ -522,7 +532,7 @@ export function MadeToMeasureFields({ values, set, errors }: Pick<FieldsProps, "
  * «Печати» (brands only): which seals go on the item's card — бренд, новинка, хит, оригинал. Each tile shows the seal
  * itself; picked, it is pressed in and the tile is inked. One at most: tap it again to take it off.
  */
-export function LabelFields({ values, set }: Pick<FieldsProps, "values" | "set">) {
+export function LabelFields({ values, set, error }: Pick<FieldsProps, "values" | "set"> & { error?: string }) {
   const toggle = (k: SealKind) => set({ labels: values.labels.includes(k) ? [] : [k] });
   const hints: Record<SealKind, string> = {
     brand: "Вещь вашего бренда",
@@ -531,7 +541,7 @@ export function LabelFields({ values, set }: Pick<FieldsProps, "values" | "set">
     original: "Подлинник с бирками",
   };
   return (
-    <Field label="Печати на карточке" hint="Одна печать в углу фото — или без неё">
+    <Field label="Печати на карточке" error={error} hint="Одна печать в углу фото — или без неё">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {(Object.keys(SEALS) as SealKind[]).map((k) => {
           const on = values.labels.includes(k);

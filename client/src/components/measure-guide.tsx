@@ -92,6 +92,7 @@ export function MeasureFields({ values, set }: { values: ListingValues; set: (pa
           {fields.map((k) => (
             <label key={k} className={clsx("flex flex-col gap-1 text-xs", k === shown ? "text-accent" : "text-muted")}>
               <Input caption={LABEL[k] + ", см"}
+                error={values.measurements[k] && !(Number(values.measurements[k]) > 0 && Number(values.measurements[k]) <= 300) ? "До 300 см" : undefined}
                 inputMode="decimal"
                 value={values.measurements[k] ?? ""}
                 onFocus={() => setActive(k)}

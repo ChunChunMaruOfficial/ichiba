@@ -1,6 +1,6 @@
 "use client";
 
-import { FloatingSelect } from "@/components/floating-field";
+import { Select } from "@/components/select";
 import { useState } from "react";
 import useSWR from "swr";
 import { api } from "@/lib/api";
@@ -89,11 +89,12 @@ export function ReviewThread({ id, buyer, reply, admin = false }: { id: string; 
             )}
             {admin && dispute && (
               <>
-                <FloatingSelect aria-label="Тип итога" value={result} onChange={(e) => setResult(e.target.value)}>
-                  <option value="resolved_by_admin">Решено администратором</option>
-                  <option value="resolved_by_parties">Стороны договорились</option>
-                  <option value="closed_no_response">Ответ не поступил</option>
-                </FloatingSelect>
+                <Select aria-label="Тип итога" value={result} onChange={setResult}
+                  options={[
+                    { value: "resolved_by_admin", label: "Решено администратором" },
+                    { value: "resolved_by_parties", label: "Стороны договорились" },
+                    { value: "closed_no_response", label: "Ответ не поступил" },
+                  ]} />
                 <Button disabled={busy || !text.trim()} onClick={() => act("close")}>
                   Закрыть с указанным итогом
                 </Button>
