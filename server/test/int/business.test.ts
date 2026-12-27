@@ -1025,6 +1025,9 @@ test('seller catalog — preview, rollback, repeat and own draft updates', async
   await rejects(run({rows,confirm:token}),409);
   const {status,cover,...item}=(await c.export(a.auth)).rows.find(x=>x.article===saved[0].id)!;
   assert.equal(status,'DRAFT');
+  const full = {line:2,...Object.fromEntries(Object.entries(item).map(([k,v])=>[k,String(v??'')]))};
+  assert.equal((await run({rows:[full]})).preview[0].skip,'Без изменений');
+  assert.ok((await run({rows:[{...full,article:''}]})).preview[0].problem);
   const changes=[{line:2,article:item.article,version:item.version,sku:item.sku,price:'78'}];
   assert.ok((await run({rows:changes},b)).preview[0].problem);
   const update=await run({rows:changes});
@@ -1032,5 +1035,7 @@ test('seller catalog — preview, rollback, repeat and own draft updates', async
   await run({rows:changes,confirm:update.token});
   assert.equal((await prisma.listing.findUniqueOrThrow({where:{id:item.article}})).price,78);
   assert.ok((await run({rows:changes})).preview[0].problem);
+  await prisma.listing.update({where:{id:item.article},data:{status:'PUBLISHED'}});
+  assert.equal((await run({rows:changes})).preview[0].skip,'Защищено от изменений');
   assert.equal((await run({rows},b)).market,'CATALOG');
 });

@@ -28,17 +28,20 @@ self.onmessage = async ({ data: file }: MessageEvent<File>) => {
       rows = await readXlsxFile(bytes);
     } else {
       let text;
-      try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
-      catch { text = new TextDecoder("windows-1251").decode(bytes); }
+      try {
+        text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      } catch {
+        text = new TextDecoder("windows-1251").decode(bytes);
+      }
       const result = Papa.parse<string[]>(text, { delimitersToGuess: [";", ",", "\t"], preview: 303 });
-      if (result.errors.some(e => e.type === "Quotes")) throw Error();
+      if (result.errors.some((e) => e.type === "Quotes")) throw Error();
       rows = result.data;
     }
-    if (rows.length > 302 || (rows.length === 302 && rows[301].some(Boolean)) || rows.some(r => r.length > 80)) {
+    if (rows.length > 302 || (rows.length === 302 && rows[301].some(Boolean)) || rows.some((r) => r.length > 80)) {
       self.postMessage({ error: "В одном файле допустимо до 300 товаров и 80 столбцов." });
       return;
     }
-    self.postMessage({ rows: rows.map(r => Array.from(r, v => String(v ?? "").trim())) });
+    self.postMessage({ rows: rows.map((r) => Array.from(r, (v) => String(v ?? "").trim())) });
   } catch {
     self.postMessage({ error: "Не удалось прочитать файл. Проверьте формат или сохраните таблицу в CSV." });
   }
