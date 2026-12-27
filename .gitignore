@@ -52,3 +52,11 @@ tg-accounts.local.json
 
 # E2E stand (e2e/README.md): Maestro reports and screenshots.
 e2e/maestro/out/
+
+# Generated QA galleries, brand discovery responses and Python bytecode.
+/qa-prod/screens/
+/qa-prod/evidence/*.png
+/qa-prod/index.html
+/brand-acquisition/data/cache/
+__pycache__/
+*.pyc
