@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Breadcrumbs, itemCrumbs } from "@/components/breadcrumbs";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
+import { useSession } from "@/components/session";
 import { useCheckoutShipping } from "@/components/shipping";
 import useSWR from "swr";
 import { RequireAuth } from "@/components/require-auth";
@@ -52,7 +53,9 @@ function BuyRequest({ id, me }: { id: string; me: Me }) {
   const threshold = item?.seller.freeShippingFrom;
   const shipping = useCheckoutShipping(me.id, item ? [item.seller.id] : [], me.phone ?? "",
     item && threshold != null ? { [item.seller.id]: Math.max(0, threshold - (agreed?.priceTotal ?? item.price ?? 0)) } : {});
-  const [phone, setPhone] = useState(me.phone ?? "");
+  const { refresh } = useSession();
+  const [editedPhone, setPhone] = useState<string>();
+  const phone = editedPhone ?? me.phone ?? "";
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -144,15 +147,18 @@ function BuyRequest({ id, me }: { id: string; me: Me }) {
     setFields({});
     setError(null);
     try {
-      const body = { deliveryMethod: chosen, recipient: chosen === "DELIVERY" ? shipping.recipient(l.seller.id) : undefined, contactPhone: phone || null, buyerComment: comment || null };
+      const rememberPhone = !me.phone && !!(chosen === "DELIVERY" ? shipping.newPhone(l.seller.id) : phone.trim());
+      const body = { rememberPhone, deliveryMethod: chosen, recipient: chosen === "DELIVERY" ? shipping.recipient(l.seller.id) : undefined, contactPhone: phone || null, buyerComment: comment || null };
       if (confirming) {
         const deal = await api<Deal>(`/requests/${agreed.id}/confirm-delivery`, { body });
+        if (rememberPhone) void refresh();
         router.push(deal.threadId ? `/messages/${deal.threadId}` : `/deals/${deal.id}`);
         return;
       }
       // The price on screen goes along: if the seller changed it meanwhile the API answers PRICE_CHANGED instead of
       // quietly charging the new one, and the page reloads the item to show it.
       const deal = await api<Deal>("/requests", { body: { listingId: l.id, ...(sewn ? { madeToMeasure: true } : size ? { size } : {}), ...(l.price != null ? { expectedTotal: l.price } : {}), ...body } });
+      if (rememberPhone) void refresh();
       setSent(deal);
       track("buy_request", { price: l.price ?? 0 });
     } catch (e) {

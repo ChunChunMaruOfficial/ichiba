@@ -170,13 +170,15 @@ function Cart({ me }: { me: Me | null }) {
     const targets = buyable;
     if (!targets.length) return;
     if (anyDelivery && !shipping.ready) return;
+    const numbers = targets.map(({ g }) => wayOf(g) === "DELIVERY" ? shipping.newPhone(g.seller.id) : phone.trim());
+    const rememberPhone = !me.phone && new Set(numbers.filter(Boolean)).size === 1;
     setBusy(true);
     const deals: Deal[] = [];
     const errors: Record<string, string> = {};
     let priceChanged = false;
     // One request per seller, all in parallel: the way the deals themselves work.
     await Promise.all(
-      targets.map(async ({ g, items }) => {
+      targets.map(async ({ g, items }, index) => {
         const way = wayOf(g);
         const anyNeg = items.some((i) => i.price == null);
         try {
@@ -188,6 +190,7 @@ function Cart({ me }: { me: Me | null }) {
               deliveryMethod: way,
               recipient: way === "DELIVERY" ? shipping.recipient(g.seller.id) : undefined,
               contactPhone: phone || null,
+              rememberPhone: rememberPhone && !!numbers[index],
               buyerComment: comments[g.seller.id]?.trim() || null,
             },
           });

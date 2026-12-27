@@ -516,7 +516,8 @@ function PrivacySection() {
  */
 function PhoneSection({ me }: { me: Me }) {
   const { saving, fields, save } = useSave();
-  const [phone, setPhone] = useState(me.phone ?? "");
+  const [editedPhone, setPhone] = useState<string>();
+  const phone = editedPhone ?? me.phone ?? "";
   return (
     <Section id="phone" title="Телефон" hint="Покажем другой стороне только после подтверждения сделки">
       <form

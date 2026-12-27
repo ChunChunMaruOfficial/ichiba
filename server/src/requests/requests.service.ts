@@ -1,3 +1,4 @@
+import { profilePhone } from '../common/profile-phone.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { activeShop } from '../ai/shop-assistant.js';
@@ -43,6 +44,7 @@ export interface DeliveryInput {
   recipient?: Recipient;
   deliveryMethod: DeliveryMethod;
   deliveryPoint?: string | null;
+  rememberPhone?: boolean;
   contactPhone?: string | null;
   buyerComment?: string | null;
 }
@@ -299,6 +301,7 @@ export class RequestsService {
     if (input.source === 'CART') await this.prisma.cartItem.deleteMany({ where: { userId: buyerId, listingId: { in: ids } } });
     await this.linkThreads(request.id, buyerId, ids);
     await this.postComment(request.id, buyerId, input.buyerComment);
+    await this.rememberPhone(buyerId, input);
     const title = listings.length > 1 ? `${listings[0].title} и ещё ${listings.length - 1}` : listings[0].title;
     await this.notifications.notify(sellerId, 'request_new', { requestId: request.id, title, price: request.priceTotal, buyer: request.buyer.username, ...(measurements ? { sewn: true } : {}) });
     for (const l of listings) {
@@ -393,6 +396,22 @@ export class RequestsService {
     await this.linkThreads(requestId, buyerId, [listingId]);
   }
 
+  private async rememberPhone(buyerId: string, input: DeliveryInput) {
+    if (!input.rememberPhone) return;
+    const parsed = profilePhone.safeParse(input.contactPhone);
+    if (!parsed.success || !parsed.data) return;
+    // Parallel seller requests must never replace an existing or newly verified number.
+    try {
+      await this.prisma.user.updateMany({
+        where: { id: buyerId, phone: null },
+        data: { phone: parsed.data, phoneVerifiedAt: null },
+      });
+    } catch (error) {
+      // A number already in use must not turn a successful order into a failed checkout.
+      if ((error as { code?: string })?.code !== 'P2002') this.logger.warn('Could not save checkout phone');
+    }
+  }
+
   /** Buyer picks delivery for a deal created from an accepted offer: ACCEPTED → WAITING_HANDOVER. */
   async confirmDelivery(buyerId: string, id: string, input: DeliveryInput) {
     const r0 = await this.load(id, buyerId);
@@ -415,6 +434,7 @@ export class RequestsService {
     });
     await this.postComment(id, buyerId, input.buyerComment);
     await this.notifications.notify(r.sellerId, 'request_accepted', { requestId: id, title: r.items[0]?.listing.title, buyer: r.buyer.username, confirmed: true });
+    await this.rememberPhone(buyerId, input);
     return this.get(id, buyerId);
   }
 

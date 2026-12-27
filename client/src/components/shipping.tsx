@@ -213,6 +213,10 @@ export function useCheckoutShipping(id: string | undefined, ids: string[], phone
     return { allowed, saved, current };
   }
   return {
+    newPhone(s: string) {
+      const number = selection(s).current.phone.trim();
+      return profile.data?.addresses.some(a => a.phone.replace(/\D/g, "") === number.replace(/\D/g, "")) ? "" : number;
+    },
     complete(s: string) {
       const a = selection(s).current;
       return a.name.trim().length >= 2 && !!a.city.trim() && a.address.trim().length >= 2 &&

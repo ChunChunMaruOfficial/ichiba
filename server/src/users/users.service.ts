@@ -1,3 +1,4 @@
+import { profilePhone } from '../common/profile-phone.js';
 import { AiEnsemble } from '../ai/ensemble/ensemble.js';
 import {
   ForbiddenException, ConflictException, BadRequestException, Body, Controller, Injectable, Get, Query, Patch } from '@nestjs/common';
@@ -163,13 +164,7 @@ export const UpdateMeDto = z.object({
     // The profile is not a way around the deal: buyers write in the chat here, and contacts open up once a deal is on.
     .refine((v) => !findContacts(v).length, 'Контакты и ссылки в профиле запрещены — покупатели напишут вам в чат ichiba')
     .nullish(),
-  phone: z
-    .string()
-    .trim()
-    .max(30)
-    .transform((v) => v.replace(/[\s()-]/g, ''))
-    .refine((v) => !v || /^\+?\d{7,15}$/.test(v), 'Введите номер в формате +375 29 123-45-67')
-    .nullish(),
+  phone: profilePhone.nullish(),
   sizes: SizesDto.nullish(),
   bodyMeasurements: BodyMeasurementsDto.nullish(),
   bundleDiscounts: BundleTiersDto.optional(),

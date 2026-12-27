@@ -50,3 +50,13 @@ test("reaching a brand's free shipping threshold changes only its own order", ()
   rerender(1);
   expect(result.current.recipient("brand").payer).toBe("BUYER");
 });
+
+test("checkout defaults to the profile phone without replacing a saved recipient", () => {
+  const { result, rerender } = renderHook((phone: string) => useCheckoutShipping("buyer", sellers, phone), { initialProps: "" });
+  rerender("+375441234567");
+  expect(result.current.recipient("other").phone).toBe("+375441234567");
+  expect(result.current.recipient("brand").phone).toBe("+375291234567");
+  expect(result.current.newPhone("brand")).toBe("");
+  act(() => result.current.copy("brand", ["privateSeller"]));
+  expect(result.current.newPhone("privateSeller")).toBe("");
+});

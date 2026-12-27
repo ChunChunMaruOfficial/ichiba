@@ -11,6 +11,7 @@ const DeliveryDto = z.object({
   recipient: recipient.optional(),
   deliveryMethod: z.enum(['IN_PERSON', 'DELIVERY']),
   deliveryPoint: z.string().max(200).nullish(),
+  rememberPhone: z.boolean().optional(),
   contactPhone: z.string().max(30).nullish(),
   buyerComment: z.string().max(300, 'До 300 символов').nullish(),
 });
