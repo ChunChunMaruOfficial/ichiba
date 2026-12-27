@@ -11,7 +11,7 @@ import { useSession } from "./session";
 import { useToast } from "./toast";
 import { paymentLabel } from "./shipping";
 import { DeliveryLabel } from "./delivery-label";
-import { Button, ButtonLink, DealBadge, Field, Input, Modal } from "./ui";
+import { Button, ButtonLink, DealBadge, Field, Input, Modal, IconTruck } from "./ui";
 
 const DECLINE_REASONS = ["Уже продано", "Передумал продавать", "Не подходит способ получения", "Другое"];
 
@@ -87,9 +87,10 @@ export function DealActions({ deal, onChange, compact, hideShipping }: { deal: D
   }
   if (!hideShipping && deal.deliveryMethod === "DELIVERY" && deal.status !== "ACCEPTED") {
     buttons.unshift(
-      <ButtonLink key="shipping" size={size} variant="secondary" href={`/shipping/${deal.id}`}>
-        {seller && deal.status === "WAITING_HANDOVER" ? "Подготовить отправление" : "Доставка"}
-      </ButtonLink>,
+      <Link key="shipping" href={`/shipping/${deal.id}`} aria-label="Доставка" title="Доставка"
+        className="grid size-11 shrink-0 place-items-center self-center rounded-full text-indigo transition-colors hover:bg-ink/5 active:bg-ink/10">
+        <IconTruck aria-hidden className="size-6" />
+      </Link>,
     );
   }
   const canCancel = (deal.status === "PENDING_SELLER" && !seller) || (deal.status === "WAITING_HANDOVER" && !["review", "paid"].includes(deal.erip?.status ?? "")) || deal.status === "ACCEPTED";
@@ -103,7 +104,7 @@ export function DealActions({ deal, onChange, compact, hideShipping }: { deal: D
 
   return (
     <>
-      {buttons.length > 0 && <div className="flex flex-wrap gap-2">{buttons}</div>}
+      {buttons.length > 0 && <div className={clsx("flex items-center gap-2", compact && buttons.length === 2 ? "flex-nowrap" : "flex-wrap")}>{buttons}</div>}
 
       <Modal open={dialog === "accept"} onClose={() => setDialog(null)} title="Принять запрос?">
         <p className="text-sm text-ink-2">Вещь станет «Зарезервировано» и пропадёт из покупки у других. Другие запросы по ней будут отклонены.</p>
@@ -186,15 +187,15 @@ export function DealCard({ deal, onChange, plain }: { deal: Deal; onChange: (d: 
   return (
     <article
       className={clsx(
-        "relative flex cursor-pointer gap-4 has-[.deal-open:focus-visible]:ring-3 has-[.deal-open:focus-visible]:ring-indigo/40",
+        "relative grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 gap-y-3 cursor-pointer has-[.deal-open:focus-visible]:ring-3 has-[.deal-open:focus-visible]:ring-indigo/40",
         // `plain`: a row in a list (wardrobe "Требует действия"), not a raised card; the status goes without saying there.
         plain ? "py-4" : "rise rounded-3xl bg-surface p-4 shadow-[var(--shadow-paper)] transition duration-200 hover:brightness-95 md:p-5",
       )}
     >
-      <div className={clsx("shrink-0 overflow-hidden rounded-xl bg-skeleton", plain ? "w-16" : "w-20")} style={{ aspectRatio: "4 / 5" }}>
+      <div className={clsx("self-start overflow-hidden rounded-xl bg-skeleton", plain ? "w-16" : "w-20")} style={{ aspectRatio: "4 / 5" }}>
         {item?.cover && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={item.cover.urls.s} alt="" className="size-full object-contain" />
+          <img src={item.cover.urls.s} alt="" className="size-full object-contain object-top" />
         )}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
@@ -226,10 +227,9 @@ export function DealCard({ deal, onChange, plain }: { deal: Deal; onChange: (d: 
           {deal.deliveryPayer && " · " + paymentLabel(deal.deliveryPayer)}
           {deal.sellerCity ? `, ${deal.sellerCity}` : ""} · {timeAgo(deal.createdAt)}
         </p>
-        {/* Quick actions answer right here; they must not also open the chat. */}
-        <div className="relative z-10 mt-1 empty:hidden">
-          <DealActions deal={deal} onChange={onChange} compact />
-        </div>
+      </div>
+      <div className="relative z-10 col-span-full justify-self-start empty:hidden">
+        <DealActions deal={deal} onChange={onChange} compact />
       </div>
     </article>
   );

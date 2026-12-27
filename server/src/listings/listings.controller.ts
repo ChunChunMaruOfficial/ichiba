@@ -9,6 +9,11 @@ import { FeedQuery, ListingInput, ListingInputT, SearchQuery, SearchQueryT, Ward
 import { RecommendationsService } from '../recommendations/recommendations.service.js';
 import { ListingsService } from './listings.service.js';
 
+const BulkDto = z.object({
+  action: z.enum(['hide', 'sold', 'delete']),
+  items: z.array(z.object({ id: Article, status: z.enum(['PUBLISHED','HIDDEN','SOLD','BLOCKED','DRAFT']) })).min(1).max(10),
+});
+
 const ScheduleDto = z.object({ at: z.coerce.date() });
 const EngagementDto = z.object({ ms: z.number().int().min(0).max(24 * 3600_000), photos: z.number().int().min(0).max(100) });
 const ImpressionsDto = z.object({ ids: z.array(Article).min(1).max(100) });
@@ -63,7 +68,7 @@ export class ListingsController {
   @Public()
   @Get('wardrobes/:username')
   wardrobe(@Param('username') username: string, @Query(new ZodPipe(WardrobeQuery)) q: z.infer<typeof WardrobeQuery>, @CurrentUser() user?: AuthUser) {
-    return this.listings.wardrobe(username, user?.id, q.section, q.sort, q.offset);
+    return this.listings.wardrobe(username, user?.id, q.section, q.sort, q.offset, q);
   }
 
   @Public()
@@ -156,6 +161,12 @@ export class ListingsController {
   @Get('seo/sitemap')
   sitemap() {
     return this.listings.sitemap();
+  }
+
+  @Post('wardrobes/bulk')
+  @HttpCode(200)
+  bulk(@CurrentUser() user: AuthUser, @Body(new ZodPipe(BulkDto)) dto: z.infer<typeof BulkDto>) {
+    return this.listings.bulk(user.id, dto.action, dto.items);
   }
 
   @Post('listings/:id/hide')

@@ -53,15 +53,16 @@ export const brandRoutes: Routes = {
   async 'brands.activity'({ api, p }) {
     const order = p.order === 'quiet' ? 'quiet' : 'recent';
     const page = Math.max(1,int(p.page));
-    const { items, hasMore } = await api<{ items:{name:string;username:string;at:string|null;action:string|null}[]; hasMore:boolean }>(
+    const { items, hasMore, totalWeb, totalBot } = await api<{ items:{name:string;username:string;webAt:string|null;botAt:string|null;webVisits:number;botVisits:number}[]; hasMore:boolean; totalWeb:number; totalBot:number }>(
       'GET', `/admin/brand-activity?order=${order}&page=${page}`);
-    const lines = items.map(b => a(clip(b.name,55), '/u/'+encodeURIComponent(b.username)) + ' · ' +
-      (b.at ? dt(b.at) + ' · ' + h(b.action ?? '') : 'Нет действий в журнале'));
+    const lines = items.map(b => a(clip(b.name,55), '/u/'+encodeURIComponent(b.username)) + ' · ' + (b.webVisits+b.botVisits) +
+      '\nСайт · ' + (b.webAt ? dt(b.webAt) : '—') + ' · ' + b.webVisits +
+      '\nБот · ' + (b.botAt ? dt(b.botAt) : '—') + ' · ' + b.botVisits);
     const route = 'brands.activity';
     const nav: Btn[] = [];
     if (page > 1) nav.push(btn('← Назад',route,{order,page:page-1}));
     if (hasMore) nav.push(btn('Дальше →',route,{order,page:page+1}));
-    return screen(['<b>Активность брендов</b>',order === 'recent' ? 'Сначала недавно активные' : 'Сначала давно без действий',...lines].join('\n') +
+    return screen(['<b>Активность брендов</b>', 'Визиты за 30 дней · '+(totalWeb+totalBot)+' (сайт '+totalWeb+', бот '+totalBot+')',order === 'recent' ? 'Сначала недавно активные' : 'Сначала давно без действий',...lines].join('\n') +
       (items.length ? '' : '\nБрендов на странице нет'), [
       [btn('Недавно активные',route,{order:'recent'}),btn('Давно без действий',route,{order:'quiet'})],
       ...(nav.length ? [nav] : []),[btn('Обновить',route,{order,page}),menu()],

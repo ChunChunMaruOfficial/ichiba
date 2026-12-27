@@ -16,11 +16,6 @@ export function DeliveryHistory({ deal: d, refresh }: { deal: Deal & { deliveryL
   const toast = useToast();
   const actions: Record<string, string> = {};
   const latest = (keys: string[]) => entries.filter((e) => keys.includes(e.code)).at(-1)?.code;
-  const pickup = latest(["PICKUP", "CANCEL_PICKUP"]) === "PICKUP";
-  if (seller && d.status === "WAITING_HANDOVER") {
-    if (pickup) actions.CANCEL_PICKUP = "Подтвердить отмену вызова";
-    else actions.PICKUP = "Сообщить о вызове курьера";
-  }
   if (seller && d.status === "IN_TRANSIT") {
     Object.assign(actions, { ARRIVED: "В отделении", COURIER: "У курьера", DELAY: "Задержка" });
     delete actions[latest(["ARRIVED", "COURIER", "DELAY"]) ?? ""];
@@ -37,7 +32,6 @@ export function DeliveryHistory({ deal: d, refresh }: { deal: Deal & { deliveryL
     if (seller && state === "SENT_BACK") actions.RETURNED = "Подтвердить получение возврата";
   }
   const label: Record<string, string> = {
-    PICKUP: "Дата и время приезда курьера",
     RETURN: "Причина возврата",
     APPROVE: "Адрес и условия обратной отправки",
     DECLINE: "Причина отказа",
@@ -60,7 +54,7 @@ export function DeliveryHistory({ deal: d, refresh }: { deal: Deal & { deliveryL
   if (!entries.length && !Object.keys(actions).length) return null;
   return (
     <section className={card + " grid gap-4 break-words"}>
-      <h2 className="text-xl font-bold">{returns ? "Доставка и возврат" : seller && d.status === "WAITING_HANDOVER" ? "Вызов курьера" : "История доставки"}</h2>
+      <h2 className="text-xl font-bold">{returns ? "Доставка и возврат" : "История доставки"}</h2>
       {entries.length > 0 && (
         <ol className="divide-y divide-line">
           {entries
@@ -78,11 +72,6 @@ export function DeliveryHistory({ deal: d, refresh }: { deal: Deal & { deliveryL
       {returns && (
         <p className="text-sm text-ink-2">
           Обратную доставку и возврат денег стороны оформляют самостоятельно.
-        </p>
-      )}
-      {seller && d.status === "WAITING_HANDOVER" && (
-        <p className="text-sm text-ink-2">
-          Сначала {pickup ? "отмените вызов" : "вызовите курьера"} в службе доставки. Здесь можно сообщить об этом покупателю.
         </p>
       )}
       {seller && d.status === "IN_TRANSIT" && (

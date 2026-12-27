@@ -414,6 +414,7 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
         </p>
       )}
       {l.status === "PUBLISHED" && l.saleType === "FIXED" && l.price != null && <LikersOfferButton listingId={l.id} price={l.price} />}
+      {l.status !== "DRAFT" && <ListingStatsCard listingId={l.id} onBumped={refresh} />}
       {l.status === "BLOCKED" && (
         <div className="rounded-xl bg-danger-soft p-3 text-sm text-danger">
           <p>Заблокировано модератором{l.blockedReason ? `: ${l.blockedReason}` : ""}</p>
@@ -688,11 +689,6 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
             {l.favoritesCount >= 3 && <> · {l.favoritesCount} {plural(l.favoritesCount, "сохранение", "сохранения", "сохранений")}</>}
           </p>
         </div>
-        {l.isOwner && l.status !== "DRAFT" && (
-          <div className="col-span-full min-w-0">
-            <ListingStatsCard listingId={l.id} onBumped={refresh} />
-          </div>
-        )}
       </div>
 
       {/* The seller as a little profile card: photo, counts and their wardrobe in one piece, like opening their profile. */}

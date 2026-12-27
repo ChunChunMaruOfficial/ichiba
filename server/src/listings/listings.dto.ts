@@ -171,7 +171,19 @@ export const FeedQuery = z.object({
   market: z.enum(['brands', 'resale', 'all']).default('brands'),
 });
 
-export const WardrobeQuery = z.object({
+const OwnerFilters = z.object({
+  state: z.enum(['PUBLISHED','RESERVED','SOLD','HIDDEN','BLOCKED','DRAFT','SCHEDULED']).optional(),
+  term: z.string().trim().max(100).optional(),
+  brand: z.string().trim().max(80).optional(),
+  size: z.string().trim().max(20).optional(),
+  condition: z.enum(['NEW_WITH_TAGS','LIKE_NEW','GOOD','VISIBLE_WEAR']).optional(),
+  color: z.enum(COLOR_VALUES as [string, ...string[]]).optional(),
+  format: z.enum(['FIXED','AUCTION','OFFERS']).optional(),
+  min: z.coerce.number().int().min(0).max(100000).optional(),
+  max: z.coerce.number().int().min(0).max(100000).optional(),
+});
+export type OwnerFiltersT = z.infer<typeof OwnerFilters>;
+export const WardrobeQuery = OwnerFilters.extend({
   section: z.enum(['all', 'top', 'bottom', 'shoes', 'accessories', 'new', 'selling', 'sold']).default('all'),
   sort: z.enum(['new', 'old', 'cheap', 'expensive']).default('new'),
   /** Pages of 200 items within the section (see `hasMore` in the response). */

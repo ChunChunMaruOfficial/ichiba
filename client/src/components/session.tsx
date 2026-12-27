@@ -1,5 +1,6 @@
 "use client";
 
+import { useBrandVisit } from "@/lib/use-brand-visit";
 import { guestCart } from "@/lib/guest-cart";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -122,6 +123,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const user = data?.user ?? null;
   const userId = user?.id;
+  useBrandVisit(user?.isBrand ? userId : undefined);
 
   // A link with ?auth=1 (the Telegram bot's «Зарегистрироваться») opens sign-in / sign-up for a guest; the flag
   // leaves the address either way.

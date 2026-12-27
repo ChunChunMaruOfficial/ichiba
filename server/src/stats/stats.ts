@@ -1,3 +1,4 @@
+import { recordBrandVisit } from '../activity/brand-presence.js';
 import { articlePipe } from '../common/article.js';
 import { z } from 'zod';
 import { ZodPipe } from '../common/zod.js';
@@ -45,6 +46,11 @@ export class StatsService {
   private readonly listeners: Array<(listingId: string, field: StatField) => void> = [];
 
   constructor(private readonly prisma: PrismaService) {}
+
+  async visit(userId:string, channel:'web'|'bot') {
+    await recordBrandVisit(this.prisma,userId,channel);
+    return {ok:true};
+  }
 
   onTrack(fn: (listingId: string, field: StatField) => void) {
     this.listeners.push(fn);
@@ -259,6 +265,11 @@ export class StatsService {
 @Controller('stats')
 export class StatsController {
   constructor(private readonly stats: StatsService) {}
+
+  @Post('visit')
+  visit(@CurrentUser() user: AuthUser, @Body(new ZodPipe(z.object({channel:z.enum(['web','bot'])}))) body:{channel:'web'|'bot'}) {
+    return this.stats.visit(user.id,body.channel);
+  }
 
   @Post('checkout')
   checkout(@CurrentUser() user: AuthUser, @Body(new ZodPipe(z.object({ ids: z.array(z.string().max(64)).min(1).max(100) }))) body: { ids: string[] }) {

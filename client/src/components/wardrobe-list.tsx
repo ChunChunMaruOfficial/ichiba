@@ -80,7 +80,7 @@ export function ViewSwitch({ view, onChange }: { view: WardrobeView; onChange: (
   );
 }
 
-function Row({ card, owner, menu }: { card: Card; owner: boolean; menu?: (c: Card) => React.ReactNode }) {
+function Row({ card, owner, menu, checkbox }: { checkbox?: (card:Card)=>React.ReactNode; card: Card; owner: boolean; menu?: (c: Card) => React.ReactNode }) {
   const money = useMoney();
   const higher = !card.auction && card.price ? Math.max(card.originalPrice ?? 0, card.previousPrice ?? 0) : 0;
   const reference = card.price && higher > card.price ? higher : null;
@@ -90,7 +90,8 @@ function Row({ card, owner, menu }: { card: Card; owner: boolean; menu?: (c: Car
   const details = [shownSize(card.size), card.condition && conditionLabel(card.condition, card.hasTags), card.brand].filter(Boolean).join(" · ");
   const status = card.status === "PUBLISHED" ? null : card.status;
   return (
-    <li className="flex gap-4 py-4 md:gap-6">
+    <li className="relative flex gap-4 py-4 md:gap-6">
+      {checkbox?.(card)}
       <Link href={href} className="relative block size-24 shrink-0 overflow-hidden rounded-2xl bg-skeleton md:size-32">
         {card.cover ? (
           // eslint-disable-next-line @next/next/no-img-element -- pre-sized WebP from our own storage
@@ -120,12 +121,12 @@ function Row({ card, owner, menu }: { card: Card; owner: boolean; menu?: (c: Car
         {owner && (
           <div className="flex flex-col gap-3 md:w-72 md:shrink-0">
             {card.stats && <OwnerStatsRow stats={card.stats} size="md" />}
-            <div className="flex items-center gap-2">
+            {!checkbox && <div className="flex items-center gap-2">
               <Link href={editHref(card)} className="btn-wa btn-wa-ink flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold md:flex-none md:px-4">
                 <IconPencil className="size-4" /> Редактировать
               </Link>
               {menu?.(card)}
-            </div>
+            </div>}
           </div>
         )}
       </div>
@@ -133,11 +134,11 @@ function Row({ card, owner, menu }: { card: Card; owner: boolean; menu?: (c: Car
   );
 }
 
-export function WardrobeList({ items, owner, menu }: { items: Card[]; owner: boolean; menu?: (c: Card) => React.ReactNode }) {
+export function WardrobeList({ items, owner, menu, checkbox }: { checkbox?: (card:Card)=>React.ReactNode; items: Card[]; owner: boolean; menu?: (c: Card) => React.ReactNode }) {
   return (
     <ul className="divide-y divide-line border-y border-line">
       {items.map((c) => (
-        <Row key={c.id} card={c} owner={owner} menu={menu} />
+        <Row checkbox={checkbox} key={c.id} card={c} owner={owner} menu={menu} />
       ))}
     </ul>
   );

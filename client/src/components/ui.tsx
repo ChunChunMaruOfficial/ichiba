@@ -694,6 +694,8 @@ export const IconX = icon(<path d="M6 6l12 12M18 6 6 18" />);
 export const IconChevronLeft = icon(<path d="m15 5-7 7 7 7" />);
 export const IconChevronRight = icon(<path d="m9 5 7 7-7 7" />);
 export const IconChevronDown = icon(<path d="m6 9 6 6 6-6" />);
+export const IconEye = icon(<><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></>);
+export const IconEyeOff = icon(<path d="M3 3l18 18M9 5.5A10 10 0 0 1 12 5c6.5 0 10 7 10 7a18 18 0 0 1-3 4M6 7C3.4 9 2 12 2 12s3.5 7 10 7c1.8 0 3.5-.6 5-1.5M10 10a3 3 0 0 0 4 4" />);
 export const IconPencil = icon(<><path d="M4 20h4L19 9l-4-4L4 16Z" /><path d="m13.5 6.5 4 4" /></>);
 export const IconPhone = icon(<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z" />);
 export const IconCamera = icon(<><path d="M4 8h3l2-2.5h6L17 8h3v11H4Z" /><circle cx="12" cy="13" r="3.5" /></>);

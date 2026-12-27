@@ -316,7 +316,7 @@ export function ListingStatsCard({ listingId, onBumped }: { listingId: string; o
   const t = data.last30;
   return (
     <div className="@container rounded-2xl bg-surface p-4 text-sm">
-      <div className={clsx("grid gap-4", data.tips.length > 0 && "@[44rem]:grid-cols-[minmax(13rem,1fr)_1.1fr]")}>
+      <div className={clsx("grid gap-4", data.tips.length > 0 && "@[26rem]:grid-cols-[minmax(14rem,1.25fr)_minmax(0,1fr)]")}>
         <div className="min-w-0">
           <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
             <p className="font-medium">Статистика за 30 дней</p>
@@ -324,8 +324,8 @@ export function ListingStatsCard({ listingId, onBumped }: { listingId: string; o
               Вся статистика
             </Link>
           </div>
-          <Bars values={data.series.map((d) => d.views)} labels={data.series.map((d) => d.day)} className="mt-3" title="Просмотры по дням" />
-          <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
+          <Bars values={data.series.map((d) => d.views)} labels={data.series.map((d) => d.day)} height={40} className="mt-3" title="Просмотры по дням" />
+          <dl className="mt-3 grid grid-cols-3 divide-x divide-line text-center">
             {(
               [
                 ["Просмотры", t.views],
@@ -333,7 +333,7 @@ export function ListingStatsCard({ listingId, onBumped }: { listingId: string; o
                 ["Написали", t.chats + t.offers],
               ] as const
             ).map(([k, v]) => (
-              <div key={k} className="rounded-xl bg-paper px-1 py-2">
+              <div key={k} className="min-w-0 px-0.5">
                 <dd className="tabular text-lg font-semibold">{v}</dd>
                 <dt className="text-[11px] text-muted">{k}</dt>
               </div>
@@ -347,7 +347,7 @@ export function ListingStatsCard({ listingId, onBumped }: { listingId: string; o
           )}
         </div>
         {data.tips.length > 0 && (
-          <div className="border-t border-line pt-3 @[44rem]:border-t-0 @[44rem]:border-l @[44rem]:pt-0 @[44rem]:pl-4">
+          <div className="border-t border-line pt-3 @[26rem]:border-t-0 @[26rem]:border-l @[26rem]:pt-0 @[26rem]:pl-4">
             <p className="font-medium">Подсказки</p>
             <ul className="mt-2 flex list-disc flex-col gap-1.5 pl-4 text-[13px] leading-snug text-ink-2 marker:text-shu">
               {data.tips.map((tip) => (

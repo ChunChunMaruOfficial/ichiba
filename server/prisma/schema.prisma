@@ -97,6 +97,7 @@ enum CodePurpose {
 }
 
 model User {
+  brandPresence BrandPresence[]
   shippingProfile ShippingProfile?
   id                String    @id @default(uuid())
   username          String    @unique
@@ -1478,4 +1479,13 @@ model ReviewDelivery {
   sentAt DateTime?
   @@unique([recipientId,event])
   @@index([sentAt,dueAt])
+}
+
+model BrandPresence {
+  userId String
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  channel String
+  lastAt DateTime @db.Timestamptz(3)
+  days Json
+  @@id([userId,channel])
 }

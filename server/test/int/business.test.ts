@@ -1039,3 +1039,61 @@ test('seller catalog — preview, rollback, repeat and own draft updates', async
   assert.equal((await run({rows:changes})).preview[0].skip,'Защищено от изменений');
   assert.equal((await run({rows},b)).market,'CATALOG');
 });
+
+test('owner wardrobe filters combine status, search and attributes without exposing private items', async () => {
+  const seller = await user();
+  const visitor = await user();
+  await listing(seller.id);
+  const reserved = await listing(seller.id,{status:'RESERVED',brand:'Nike',price:72,sizes:['M','XL']});
+  await listing(seller.id,{status:'DRAFT',sellerSku:'ABC-12'});
+  await listing(seller.id,{status:'HIDDEN'});
+  const own = await listings.wardrobe(seller.username,seller.id,'all','new',0,{state:'RESERVED',brand:'nike',min:70,max:80,size:'XL',term:reserved.id});
+  assert.deepEqual(own.items.map(x=>x.id),[reserved.id]);
+  assert.equal(own.drafts.length,0);
+  const drafts = await listings.wardrobe(seller.username,seller.id,'all','new',0,{term:'ABC-12'});
+  assert.equal(drafts.drafts.length,1);
+  assert.equal(drafts.items.length,0);
+  const other = await listings.wardrobe(seller.username,visitor.id,'all','new',0,{state:'HIDDEN'});
+  assert.equal(other.items.length,2);
+  assert.equal(other.drafts.length,0);
+});
+
+test('bulk wardrobe actions respect ownership, reservations and stale status', async () => {
+  const seller = await user(), other = await user();
+  const visible = await listing(seller.id), reserved = await listing(seller.id,{status:'RESERVED'});
+  const foreign = await listing(other.id), draft = await listing(seller.id,{status:'DRAFT'});
+  const results = await listings.bulk(seller.id,'hide',[visible,foreign,{...reserved,status:'PUBLISHED'}]);
+  assert.deepEqual(results.map(r=>!!r.error),[false,true,true]);
+  assert.equal(await statusOf(visible.id),'HIDDEN');
+  assert.equal(await statusOf(foreign.id),'PUBLISHED');
+  const removed = await listings.bulk(seller.id,'delete',[visible,draft,{...reserved,status:'PUBLISHED'}]);
+  assert.deepEqual(removed.map(r=>!!r.error),[true,false,true]);
+  assert.equal(await statusOf(draft.id),'DELETED');
+  assert.equal(await statusOf(reserved.id),'RESERVED');
+  const sale = await listing(seller.id);
+  await listings.bulk(seller.id,'sold',[sale]);
+  assert.equal(await statusOf(sale.id),'SOLD');
+});
+
+test('brand visits count distinct sessions per channel and expire by Minsk day', async () => {
+  const { recordBrandVisit } = await import('../../src/activity/brand-presence.js');
+  const { AdminActivityController } = await import('../../src/activity/admin-activity.controller.js');
+  const admin = new AdminActivityController(prisma);
+  const a = await user({brandVerifiedAt:new Date()}), other = await user();
+  await recordBrandVisit(prisma,other.id,'web');
+  assert.equal(await prisma.brandPresence.count({where:{userId:other.id}}),0);
+  await Promise.all([1,2,3].map(()=>recordBrandVisit(prisma,a.id,'web')));
+  await recordBrandVisit(prisma,a.id,'bot');
+  const get = async () => (await admin.brands('recent',1)).items.find(b=>b.id===a.id)!;
+  const first = await get();
+  assert.equal(first.webVisits,1);
+  assert.equal(first.botVisits,1);
+  assert.ok(first.webAt && first.botAt);
+  const where = {userId_channel:{userId:a.id,channel:'web'}};
+  await prisma.brandPresence.update({where,data:{lastAt:new Date(Date.now()-31*60000)}});
+  await recordBrandVisit(prisma,a.id,'web');
+  assert.equal((await get()).webVisits,2);
+  await prisma.brandPresence.update({where,data:{days:{'2001-01-01':25}}});
+  assert.equal((await get()).webVisits,0);
+  assert.equal((await get()).botVisits,1);
+});

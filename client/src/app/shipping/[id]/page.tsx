@@ -8,7 +8,7 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 import useSWR from "swr";
 import { RequireAuth } from "@/components/require-auth";
-import { Button, ErrorState, Spinner, Field, Input } from "@/components/ui";
+import { Button, ErrorState, Spinner, Field, Input, Modal } from "@/components/ui";
 import { TitleWithKanji } from "@/components/sections";
 import { useToast } from "@/components/toast";
 import { api, ApiError } from "@/lib/api";
@@ -60,6 +60,7 @@ function Shipment({ id, me }: { id: string; me: Me }) {
   const profile = useShippingProfile(seller ? me.id : undefined);
   const toast = useToast();
   const [chosen, pick] = useState<Parcel>();
+  const [draftOpen, setDraftOpen] = useState(false);
   const [track, enter] = useState("");
   const [busy, wait] = useState(false);
   if (error || (d && d.deliveryMethod !== "DELIVERY"))
@@ -86,11 +87,11 @@ function Shipment({ id, me }: { id: string; me: Me }) {
   async function save(handover: boolean) {
     wait(true);
     try {
-      if (handover) await api("/requests/" + id + "/tracking", { body: { trackingNumber: track } });
+      if (handover) await api("/requests/" + id + "/tracking", { body: { trackingNumber: track.trim() } });
       else await api("/shipping/" + id + "/draft", { method: "PUT", body: parcel });
-      toast(handover ? "Трек-номер отправлен покупателю" : "Упаковка сохранена");
+      toast(handover ? "Трек-номер отправлен покупателю" : "Черновик сохранён");
       await mutate();
-      if (!handover) pick(undefined);
+      if (!handover) { pick(undefined); setDraftOpen(false); }
     } catch (e) {
       toast(e instanceof ApiError ? Object.values(e.fields)[0] || e.message : "Не удалось сохранить", { tone: "error" });
     } finally {
@@ -155,10 +156,33 @@ function Shipment({ id, me }: { id: string; me: Me }) {
               ))}
             </ol>
           )}
+          {preparing && (!d.erip || d.erip.status === "paid") && (
+            <form className="grid gap-3 border-t border-line pt-4" onSubmit={(e) => {
+              e.preventDefault();
+              void save(true);
+            }}>
+              <Field label="Трек-номер" htmlFor="tracking" hint="Подтвердите после передачи посылки. Покупатель получит трек-номер.">
+                <Input id="tracking" required minLength={4} maxLength={40} value={track} onChange={(e) => enter(e.target.value)} />
+              </Field>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button type="submit" size="sm" loading={busy && !draftOpen} disabled={busy || track.trim().length < 4}>
+                  Подтвердить отправку
+                </Button>
+                {manual && <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => setDraftOpen(true)}>
+                  Черновик отправления
+                </Button>}
+              </div>
+              {carrier && manual && (
+                <a href={sites[carrier]} target="_blank" rel="noreferrer" className="w-fit text-sm text-indigo hover:underline">
+                  Открыть сайт службы <IconArrowUpRight />
+                </a>
+              )}
+            </form>
+          )}
         </section>
         {showRecipient && (
           <section className="min-w-0 px-1 lg:pt-6">
-            <h2 className="text-lg font-bold">{preparing ? "Проверьте получателя" : "Получатель"}</h2>
+            <h2 className="text-lg font-bold">Получатель</h2>
             <dl className="mt-2 mb-4 divide-y divide-line text-sm">
               {fields.map(([label, value]) => value && (
                 <div key={label} className="grid grid-cols-[6.5rem_1fr] items-baseline gap-3 py-2.5">
@@ -173,10 +197,9 @@ function Shipment({ id, me }: { id: string; me: Me }) {
           </section>
         )}
       </div>
-      <div className="max-w-2xl space-y-6">
         {preparing && manual && (
-          <section className={card + " space-y-4 break-words"}>
-            <h2 className="text-lg font-bold">Подготовьте посылку</h2>
+          <Modal open={draftOpen} title="Черновик отправления" onClose={() => { if (!busy) setDraftOpen(false); }}>
+            <div className="space-y-4 break-words">
             {d.shipment && (
               <p className="text-sm text-indigo">
                 Сохранено {date(d.shipment.preparedAt)} · {formatBox(d.shipment.parcel)}
@@ -190,7 +213,7 @@ function Shipment({ id, me }: { id: string; me: Me }) {
             <Link className="block text-sm text-indigo underline" href="/settings#shipping">
               {settings ? "Настроить отправку" : "Заполнить данные отправителя →"}
             </Link>
-            {settings && manual && (
+            {settings && (
               <form
                 className="grid gap-4"
                 onSubmit={(e) => {
@@ -208,7 +231,7 @@ function Shipment({ id, me }: { id: string; me: Me }) {
                 {d.recipient && <Rate business={!!me.isBrand} a={d.recipient} weight={parcel.weight} />}
                 <ParcelFields value={parcel} onChange={pick} />
                 <Button type="submit" loading={busy}>
-                  Сохранить упаковку
+                  Сохранить черновик
                 </Button>
                 <p className="text-sm text-ink-2">
                   Сохранение в Ichiba не отправляет заявку перевозчику.
@@ -236,8 +259,10 @@ function Shipment({ id, me }: { id: string; me: Me }) {
                 )}
               </form>
             )}
-          </section>
+            </div>
+          </Modal>
         )}
+      <div className="max-w-2xl space-y-6">
         {seller && d.recipient?.carrier === "CDEK" && d.shipment && ["WAITING_HANDOVER", "IN_TRANSIT"].includes(d.status) && (
           <Registration
             key={d.shipment.preparedAt}
@@ -248,43 +273,6 @@ function Shipment({ id, me }: { id: string; me: Me }) {
             refresh={() => void mutate()}
             enter={enter}
           />
-        )}
-        {preparing && carrier && manual && (
-          <section className={card + " space-y-3"}>
-            <h2 className="font-bold">{carrier === "CDEK" && d.shipment ? "Оформление вручную" : "Оформите отправление"}</h2>
-            <p className="text-sm text-ink-2">Передайте посылку в отделение или оформите её на сайте службы. Сохраните трек-номер.</p>
-            <a href={sites[carrier]} target="_blank" rel="noreferrer" className="inline-block text-indigo underline underline-offset-4">
-              Открыть сайт службы <IconArrowUpRight />
-            </a>
-          </section>
-        )}
-        {seller && d.status === "WAITING_HANDOVER" && (
-          <form
-            className={card + " grid gap-4"}
-            onSubmit={(e) => {
-              e.preventDefault();
-              void save(true);
-            }}
-          >
-            <h2 className="font-bold">После передачи посылки</h2>
-            <Field
-              label="Трек-номер"
-              htmlFor="tracking"
-              hint="Укажите номер из квитанции. Покупатель получит уведомление."
-            >
-              <Input
-                id="tracking"
-                required
-                minLength={4}
-                maxLength={40}
-                value={track}
-                onChange={(e) => enter(e.target.value)}
-              />
-            </Field>
-            <Button type="submit" loading={busy}>
-              Отправить трек покупателю
-            </Button>
-          </form>
         )}
         <DeliveryHistory deal={d} refresh={() => void mutate()} />
       </div>

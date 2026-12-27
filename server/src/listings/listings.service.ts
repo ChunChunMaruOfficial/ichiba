@@ -27,7 +27,7 @@ import { BodyMeasurements, fitHint, PreferredSizes } from './fit.js';
 import { hashDistance, LISTING_MIN_SIDE, photoSizeError, MediaService, photoUrls, serializeVideo, usableHash, videoFrameKeys } from '../media/media.service.js';
 import { MAX_VIDEO_MS } from '../media/video.js';
 import { cardInclude, CardListing, serializeCard, serializePhoto } from './listing.serializer.js';
-import { LISTING_LABELS, type FeedSort, type ListingInputT, type SearchQueryT } from './listings.dto.js';
+import { LISTING_LABELS, type OwnerFiltersT, type FeedSort, type ListingInputT, type SearchQueryT } from './listings.dto.js';
 import { type Market, marketFor, marketOf, marketWhere } from './market.js';
 import { itemPath, SOLD_INDEXED_DAYS, seoOf } from '../seo/seo.service.js';
 import { PUBLIC_PROFILE, visibleProfile } from '../users/visibility.js';
@@ -619,11 +619,42 @@ export class ListingsService {
     }
   }
 
-  async hide(userId: string, id: string) {
+  async bulk(userId: string, action: 'hide' | 'sold' | 'delete', items: {id:string;status:ListingStatus}[]) {
+    const results: {id:string;error?:string}[] = [];
+    for (const {id,status} of items) {
+      try {
+        if (action === 'hide') await this.hide(userId,id,status);
+        else if (action === 'sold') await this.markSold(userId,id,status);
+        else await this.remove(userId,id,status);
+        results.push({id});
+      } catch (err) {
+        const error = err instanceof ConflictException ? err.message :
+          err instanceof ForbiddenException || err instanceof NotFoundException ? 'Вещь недоступна' : 'Проверьте статус вещи';
+        results.push({id,error});
+      }
+    }
+    return results;
+  }
+
+  private async changeSaleStatus(listing: Listing, expected: ListingStatus | undefined, data: Prisma.ListingUpdateManyMutationInput) {
+    const { id, sellerId, status } = listing;
+    const guard: Prisma.ListingWhereInput = { id, sellerId, status };
+    if (expected) {
+      if (expected !== status) throw new ConflictException('Статус изменился');
+      guard.requestItems = { none: { request: { status: { in: [
+        'ACCEPTED','WAITING_PAYMENT','WAITING_HANDOVER','HANDED_OVER','IN_TRANSIT','RECEIVED','DISPUTED',
+      ] } } } };
+      if (!await this.prisma.listing.count({where:guard})) throw new ConflictException('Идёт сделка или статус изменился');
+    }
+    await this.stopAuction(id);
+    const changed = await this.prisma.listing.updateMany({ where: guard, data });
+    if (!changed.count) throw new ConflictException('Статус изменился или началась сделка');
+  }
+
+  async hide(userId: string, id: string, expected?: ListingStatus) {
     const listing = await this.ownListing(userId, id);
     if (listing.status !== 'PUBLISHED') throw new ConflictException({ message: 'Скрыть можно только вещь в продаже' });
-    await this.stopAuction(id);
-    await this.prisma.listing.update({ where: { id }, data: { status: 'HIDDEN', hiddenAt: new Date() } });
+    await this.changeSaleStatus(listing, expected, { status: 'HIDDEN', hiddenAt: new Date() });
     await this.prisma.offer.updateMany({ where: { listingId: id, status: 'PENDING' }, data: { status: 'CANCELLED' } });
     return { ok: true };
   }
@@ -651,15 +682,14 @@ export class ListingsService {
   }
 
   /** "Продано вне платформы": pending requests are declined and buyers notified. */
-  async markSold(userId: string, id: string) {
+  async markSold(userId: string, id: string, expected?: ListingStatus) {
     const listing = await this.ownListing(userId, id);
     if (listing.status === 'RESERVED') throw new ConflictException({ message: 'Идёт сделка — завершите или отмените её в «Мои продажи»' });
     if (!['PUBLISHED', 'HIDDEN'].includes(listing.status)) throw new ConflictException({ message: 'Эту вещь нельзя пометить проданной' });
     // A SOLD page is public again: what an admin (or a block) took down must not come back through «Продано».
     if (listing.hiddenByAdmin || listing.hiddenByBlock) throw new ConflictException({ message: 'Объявление скрыто администрацией — его нельзя пометить проданным' });
     if (listing.status === 'HIDDEN') await this.ensureModerated(userId, listing);
-    await this.stopAuction(id);
-    await this.prisma.listing.update({ where: { id }, data: { status: 'SOLD', soldAt: new Date() } });
+    await this.changeSaleStatus(listing, expected, { status: 'SOLD', soldAt: new Date() });
     await this.prisma.offer.updateMany({ where: { listingId: id, status: 'PENDING' }, data: { status: 'CANCELLED' } });
     await this.declinePendingRequests(id, 'Уже продано');
     await this.notifyWatchers(id, 'item_sold', listing.title);
@@ -680,11 +710,10 @@ export class ListingsService {
   }
 
   /** Soft delete; finished deals keep pointing at the listing. */
-  async remove(userId: string, id: string) {
+  async remove(userId: string, id: string, expected?: ListingStatus) {
     const listing = await this.ownListing(userId, id);
     if (listing.status === 'RESERVED') throw new ConflictException({ message: 'Идёт сделка — завершите или отмените её в «Мои продажи»' });
-    await this.stopAuction(id);
-    await this.prisma.listing.update({ where: { id }, data: { status: 'DELETED' } });
+    await this.changeSaleStatus(listing, expected, { status: 'DELETED' });
     await this.prisma.offer.updateMany({ where: { listingId: id, status: 'PENDING' }, data: { status: 'CANCELLED' } });
     await this.declinePendingRequests(id, 'Передумал продавать');
     return { ok: true };
@@ -1536,7 +1565,7 @@ export class ListingsService {
    * A wardrobe page: counts per section, and one section's items, WARDROBE_PAGE at a time (`offset`, `hasMore`), so a
    * big shop's wardrobe isn't loaded whole on every visit. Visitors see sold items after everything else.
    */
-  async wardrobe(username: string, viewerId: string | undefined, section: string, sort: string, offset = 0) {
+  async wardrobe(username: string, viewerId: string | undefined, section: string, sort: string, offset = 0, filters: OwnerFiltersT = {}) {
     // A hidden or deleted account has no public wardrobe; its owner still sees theirs.
     const user = await visibleProfile(this.prisma, username, viewerId);
     const isOwner = viewerId === user.id;
@@ -1558,18 +1587,38 @@ export class ListingsService {
     const orderBy: Prisma.ListingOrderByWithRelationInput =
       sort === 'old' ? { createdAt: 'asc' } : sort === 'cheap' ? { price: 'asc' } : sort === 'expensive' ? { price: 'desc' } : { createdAt: 'desc' };
 
+    const f = isOwner ? filters : {};
+    const match: Prisma.ListingWhereInput = {};
+    if (f.term) {
+      const contains = { contains: f.term.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' as const };
+      match.OR = [{ title: contains }, { sellerSku: contains }, { id: f.term.replace(/^№\s*/, '') }];
+    }
+    if (f.brand) match.brand = { contains: f.brand.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' };
+    if (f.size) match.AND = [{ OR: [{ sizeValue: { equals: f.size, mode: 'insensitive' } }, { sizes: { has: f.size.toUpperCase() } }] }];
+    if (f.color) match.color = f.color;
+    if (f.condition) match.condition = f.condition;
+    if (f.min != null || f.max != null) match.price = { gte: f.min, lte: f.max };
+    if (f.format === 'OFFERS') match.priceNegotiable = true;
+    else if (f.format) match.saleType = f.format;
+    const draftsOnly = f.state === 'DRAFT' || f.state === 'SCHEDULED';
+    if (f.state) match.status = f.state === 'SCHEDULED' ? 'DRAFT' : f.state;
+    if (f.state === 'SCHEDULED') match.scheduledAt = { not: null };
     const [byCategory, fresh, rows, draftRows, seller] = await Promise.all([
-      this.prisma.listing.groupBy({ by: ['category', 'status'], where: base, _count: { _all: true } }),
+      this.prisma.listing.groupBy({ by: ['category', 'status'], where: isOwner ? { sellerId: user.id, status: { in: [...statuses, 'DRAFT'] } } : base, _count: { _all: true } }),
       this.prisma.listing.count({ where: { ...base, publishedAt: { gte: freshSince } } }),
-      this.wardrobePage({ AND: [base, sectionWhere] }, orderBy, offset, isOwner),
-      isOwner && section === 'all'
-        ? this.prisma.listing.findMany({ where: { sellerId: user.id, status: 'DRAFT' }, include: cardInclude, orderBy, take: WARDROBE_PAGE })
+      draftsOnly ? Promise.resolve([] as CardListing[]) : this.wardrobePage({ AND: [base, sectionWhere, match] }, orderBy, offset, isOwner),
+      isOwner && (!f.state || draftsOnly) && !['selling','sold','new'].includes(section)
+        ? this.prisma.listing.findMany({ where: { sellerId: user.id, status: 'DRAFT', AND: [match, sectionWhere] },
+            include: cardInclude, orderBy: [orderBy, { id: 'asc' }], skip: offset, take: WARDROBE_PAGE + 1 })
         : Promise.resolve([] as CardListing[]),
       this.sellerSummary(user.id, viewerId),
     ]);
 
     const counts = { all: 0, top: 0, bottom: 0, shoes: 0, accessories: 0, new: fresh, selling: 0, sold: 0 };
+    const statusCounts: Record<string,number> = {};
     for (const g of byCategory) {
+      statusCounts[g.status] = (statusCounts[g.status] ?? 0) + g._count._all;
+      if (g.status === 'DRAFT') continue;
       const n = g._count._all;
       counts.all += n;
       counts[categoryBySlug(g.category)?.section ?? 'accessories'] += n;
@@ -1577,7 +1626,15 @@ export class ListingsService {
       if (g.status === 'SOLD') counts.sold += n;
     }
 
-    const hasMore = rows.length > WARDROBE_PAGE;
+    const filterCounts = { ...counts };
+    for (const g of byCategory) {
+      if (g.status !== 'DRAFT') continue;
+      filterCounts.all += g._count._all;
+      const section = categoryBySlug(g.category)?.section;
+      if (section) filterCounts[section] += g._count._all;
+    }
+    const hasMore = rows.length > WARDROBE_PAGE || draftRows.length > WARDROBE_PAGE;
+    draftRows.length = Math.min(draftRows.length, WARDROBE_PAGE);
     const page = rows.slice(0, WARDROBE_PAGE);
     // The owner sees each item's numbers on its card and in the list view; visitors never do.
     const stats = isOwner ? await this.ownerStats([...page, ...draftRows]) : null;
@@ -1599,6 +1656,7 @@ export class ListingsService {
       seller,
       isOwner,
       counts,
+      ...(isOwner ? { statusCounts, filterCounts } : {}),
       /** The page in the order asked for (sort, or the mixed default with sold last): the grid shows this. */
       items: ordered,
       groups,

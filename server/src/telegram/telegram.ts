@@ -1,5 +1,6 @@
 import { allowlisted } from './admin/access.js';
 import { activityContext } from '../activity/context.js';
+import { recordBrandVisit } from '../activity/brand-presence.js';
 import { botInput } from '../activity/bot-input.js';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Body, Controller, Delete, Headers, HttpCode, HttpException, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy, Patch, Post, ServiceUnavailableException } from '@nestjs/common';
@@ -178,6 +179,8 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
         if (u.callback_query) await tg('answerCallbackQuery', { callback_query_id: u.callback_query.id, text: 'Слишком часто — подождите минуту', show_alert: false }).catch(() => undefined);
         return;
       }
+      const chat = u.callback_query?.message?.chat ?? u.widget_query?.chat;
+      if (from && chat?.type === 'private' && chat.id === from) this.trackVisit(from);
       if (u.widget_query) {
         await tg('answerWidgetQuery', { widget_query_id: u.widget_query.id });
         return;
@@ -204,6 +207,13 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
     return b.length ? [b] : [];
   }
 
+  private trackVisit(chatId: number) {
+    // Don't delay a command or attribute an ambiguous chat to every linked brand.
+    background(linkedAccounts(this.prisma,String(chatId)).then(accounts => {
+      if (accounts.length === 1) return recordBrandVisit(this.prisma,accounts[0].id,'bot');
+    }), 'Telegram brand visit');
+  }
+
   private async onText(m: TgMessage) {
     await this.onTextInner(m);
     // A tidy chat: the person's commands go once answered (a /start token with them); plain text stays.
@@ -219,6 +229,7 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
       if (command === '/start') await this.reply(m.chat.id, 'Бот ichiba работает только в личном чате.');
       return;
     }
+    if (!(command === '/start' && arg)) this.trackVisit(m.chat.id);
     if (command === '/admin' && allowlisted(m.from.id)) {
       return this.reply(m.chat.id, 'Управление ichiba', [linkButton('Открыть админку', '/admin')]);
     }

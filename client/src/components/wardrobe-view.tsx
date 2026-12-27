@@ -1,6 +1,7 @@
 "use client";
 
 
+import { useWardrobeSelection } from "./wardrobe-selection";
 import { RollingNumber } from "@/components/live-count";
 import { DragRow } from "./drag-row";
 import { Noren } from "@/components/shop/noren";
@@ -19,7 +20,7 @@ import { api, ApiError } from "@/lib/api";
 import { useListingActions } from "@/lib/listing-actions";
 import { usePresence } from "@/lib/presence";
 import { usePageScrollLock } from "@/lib/scroll-lock";
-import type { Card, Deal, Offer, SellerSummary } from "@/lib/types";
+import type { Card, Deal, Meta, Offer, SellerSummary } from "@/lib/types";
 import { DealCard } from "./deal-actions";
 import { LookEditor, LookHighlights } from "./looks";
 import { ReviewsSection } from "./reviews";
@@ -31,7 +32,8 @@ import { useWardrobeView, ViewSwitch, WardrobeList, type WardrobeView } from "./
 import { FollowButton } from "./sections";
 import { useSession } from "./session";
 import { useToast } from "./toast";
-import { VerifiedBrand, Button, ButtonLink, Chip, EmptyState, ErrorState, IconMore, IconPlus, IconSettings, IconShare, IconX, Modal, SheetHandle, Skeleton, Spinner, useSheetDrag } from "./ui";
+import { IconTrash } from "./chat/icons";
+import { IconPencil, IconCheckCircle, IconEye, IconEyeOff, VerifiedBrand, Button, ButtonLink, Chip, EmptyState, ErrorState, IconMore, IconPlus, IconSettings, IconShare, IconX, Modal, SheetHandle, Skeleton, Spinner, useSheetDrag } from "./ui";
 import { SortSelect } from "./select";
 
 export interface WardrobeData {
@@ -42,6 +44,9 @@ export interface WardrobeData {
   items?: Card[];
   groups: Array<{ section: "top" | "bottom" | "shoes" | "accessories"; items: Card[] }>;
   drafts: Card[];
+  filterCounts?: WardrobeData["counts"];
+  statusCounts?: Record<string,number>;
+  nextOffset?: number | null;
   favoritesTotal?: number;
 }
 
@@ -103,7 +108,11 @@ function OwnerMenu({ card, onDone }: { card: Card; onDone: () => void }) {
   const toast = useToast();
   const [saving, setSaving] = useState(false);
   const [count, setCount] = useState(card.stockQuantity);
-  useEffect(() => setCount(card.stockQuantity), [card.stockQuantity]);
+  const [lastStock, setLastStock] = useState(card.stockQuantity);
+  if (lastStock !== card.stockQuantity) {
+    setLastStock(card.stockQuantity);
+    setCount(card.stockQuantity);
+  }
   async function adjust(delta: number) {
     if (saving) return;
     const next = (count ?? 0) + delta;
@@ -120,7 +129,7 @@ function OwnerMenu({ card, onDone }: { card: Card; onDone: () => void }) {
   }
   const reserved = card.status === "RESERVED";
   const sheet = open === "sheet";
-  const item = (label: string, onClick: () => void, opts: { danger?: boolean; disabled?: boolean } = {}) => (
+  const item = (Icon: typeof IconPencil, label: string, onClick: () => void, opts: { danger?: boolean; disabled?: boolean } = {}) => (
     <button
       disabled={opts.disabled}
       title={opts.disabled ? "Идёт сделка — завершите или отмените её в «Мои продажи»" : undefined}
@@ -129,11 +138,12 @@ function OwnerMenu({ card, onDone }: { card: Card; onDone: () => void }) {
         onClick();
       }}
       className={clsx(
-        "block w-full rounded-lg text-left hover:bg-paper disabled:cursor-not-allowed disabled:text-muted",
+        "flex w-full items-center gap-3 rounded-lg text-left hover:bg-paper disabled:cursor-not-allowed disabled:text-muted",
         sheet ? "px-2 py-3 text-[15px]" : "px-3 py-2 text-sm",
         opts.danger && "text-danger",
       )}
     >
+      <Icon className={sheet ? "size-5 shrink-0" : "size-4 shrink-0"} />
       {label}
     </button>
   );
@@ -146,12 +156,12 @@ function OwnerMenu({ card, onDone }: { card: Card; onDone: () => void }) {
           <button type="button" aria-label={count == null ? "Установить остаток 1" : "Увеличить остаток"} className="size-10 rounded-full bg-indigo text-xl text-white disabled:opacity-35" disabled={saving || count === 999999} onClick={() => adjust(1)}>+</button>
         </div>
       )}
-      {item(card.status === "DRAFT" ? "Продолжить" : "Редактировать", () => router.push(card.status === "DRAFT" ? `/sell?draft=${card.id}` : `/item/${card.id}/edit`))}
-      {card.status === "PUBLISHED" && item("Снять с продажи", () => actions.hide(card.id))}
-      {card.status === "HIDDEN" && item("Вернуть в продажу", () => actions.unhide(card.id))}
-      {(card.status === "PUBLISHED" || card.status === "HIDDEN" || reserved) && item("Пометить как проданное", () => actions.markSold(card.id), { disabled: reserved })}
-      {card.status === "SOLD" && item("Опубликовать", () => actions.unhide(card.id))}
-      {item("Удалить", () => actions.remove(card.id), { danger: true, disabled: reserved })}
+      {item(IconPencil, card.status === "DRAFT" ? "Продолжить" : "Редактировать", () => router.push(card.status === "DRAFT" ? `/sell?draft=${card.id}` : `/item/${card.id}/edit`))}
+      {card.status === "PUBLISHED" && item(IconEyeOff, "Снять с продажи", () => actions.hide(card.id))}
+      {card.status === "HIDDEN" && item(IconEye, "Вернуть в продажу", () => actions.unhide(card.id))}
+      {(card.status === "PUBLISHED" || card.status === "HIDDEN" || reserved) && item(IconCheckCircle, "Пометить как проданное", () => actions.markSold(card.id), { disabled: reserved })}
+      {card.status === "SOLD" && item(IconEye, "Опубликовать", () => actions.unhide(card.id))}
+      {item(IconTrash, "Удалить", () => actions.remove(card.id), { danger: true, disabled: reserved })}
     </>
   );
   return (
@@ -167,7 +177,7 @@ function OwnerMenu({ card, onDone }: { card: Card; onDone: () => void }) {
       {pop.mounted && (
         <>
           {open === "menu" && <div className="fixed inset-0 z-10" onClick={() => setOpen(null)} />}
-          <div data-closing={pop.closing || undefined} className="fade-in absolute right-0 top-11 z-20 w-52 rounded-xl border border-line bg-surface p-1.5 shadow-xl">
+          <div data-closing={pop.closing || undefined} className="fade-in absolute right-0 top-11 z-20 w-64 rounded-xl border border-line bg-surface p-1.5 shadow-xl">
             {items}
           </div>
         </>
@@ -179,13 +189,14 @@ function OwnerMenu({ card, onDone }: { card: Card; onDone: () => void }) {
   );
 }
 
-function DraftCards({ items, view, onDone }: { items: Card[]; view: WardrobeView; onDone: () => void }) {
+function DraftCards({ items, view, onDone, checkbox }: { checkbox?: (card:Card)=>React.ReactNode; items: Card[]; view: WardrobeView; onDone: () => void }) {
   const { remove } = useListingActions(onDone);
   const list = view === "list";
   return (
     <ul className={list ? "divide-y divide-line" : "grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 min-[700px]:grid-cols-3 min-[1000px]:grid-cols-4 min-[1400px]:grid-cols-5"}>
       {items.map(card => (
-        <li key={card.id} aria-label={card.title || "Черновик"} className={clsx("group/draft", list ? "flex items-center gap-3 py-4" : "relative")}>
+        <li key={card.id} aria-label={card.title || "Черновик"} className={clsx("group/draft relative", list ? "flex items-center gap-3 py-4" : "relative")}>
+          {checkbox?.(card)}
           <ItemPhoto card={card} uniform={list ? 1 : 1.25} className={list ? "w-20 shrink-0 rounded-2xl md:w-32" : "rounded-[18px]"} />
           <div className={clsx(
             "@container min-w-0 transition-opacity md:[@media(hover:hover)_and_(pointer:fine)]:pointer-events-none md:[@media(hover:hover)_and_(pointer:fine)]:opacity-0",
@@ -209,9 +220,9 @@ function DraftCards({ items, view, onDone }: { items: Card[]; view: WardrobeView
 }
 
 /** Items laid like bricks, as in the home feed, or as a detailed list; the owner gets a menu on each. */
-function Grid({ items, owner, onDone, view }: { items: Card[]; owner: boolean; onDone: () => void; view: WardrobeView }) {
+function Grid({ items, owner, onDone, view, checkbox }: { checkbox?: (card:Card)=>React.ReactNode; items: Card[]; owner: boolean; onDone: () => void; view: WardrobeView }) {
   const menu = owner ? (c: Card) => <OwnerMenu card={c} onDone={onDone} /> : undefined;
-  if (view === "list") return <WardrobeList items={items} owner={owner} menu={menu} />;
+  if (view === "list") return <WardrobeList checkbox={checkbox} items={items} owner={owner} menu={menu} />;
   return <Masonry items={items} source="wardrobe" overlay={menu} />;
 }
 
@@ -274,23 +285,41 @@ export function WardrobeView({ username, initial }: { username: string; initial?
   /** The mobile sections sheet (like the main catalog's filters). */
   const [filterOpen, setFilterOpen] = useState(false);
   const { mutate: globalMutate } = useSWRConfig();
-  const setQuery = (next: { section?: string; sort?: string; tab?: string }) => {
+  const mine = me?.username === username;
+  const values = {...blankFilters};
+  const extra = new URLSearchParams();
+  const offset = mine && /^\d{1,6}$/.test(params.get("pageFrom") ?? "") ? Math.min(100000, Number(params.get("pageFrom"))) : 0;
+  if(mine) for(const k of ownerKeys){
+    values[k]=params.get("f_"+k) ?? "";
+    if(values[k])extra.set(k,values[k]);
+  }
+  const active = extra.size + Number(section !== "all");
+  if(offset)extra.set("offset",String(offset));
+  const setQuery = (next: Record<string,string>) => {
     const sp = new URLSearchParams(params.toString());
+    if(!("pageFrom" in next))sp.delete("pageFrom");
     for (const [k, v] of Object.entries(next)) {
-      if (!v || v === "all" || v === "new") sp.delete(k);
+      if (!v || (k === "section" && v === "all") || (k === "sort" && v === "new")) sp.delete(k);
       else sp.set(k, v);
     }
     const q = sp.toString();
     router.replace(q ? `?${q}` : "?", { scroll: false });
+  };
+  const apply = (filters:OwnerValues,group:string) => {
+    setQuery({section:group,...Object.fromEntries(ownerKeys.map(k=>["f_"+k,filters[k].trim()]))});
+    setFilterOpen(false);
   };
   const setSection = (s: string) => setQuery({ section: s });
   const setSort = (s: string) => setQuery({ sort: s });
   // Server-rendered first page (default section and sort) makes the wardrobe indexable and paints instantly.
   // The server copy is anonymous (no owner tools), so the session request is always sent and replaces it.
   const prefs = usePrefsLive();
-  const live = useSWR<WardrobeData>(`/wardrobes/${username}?section=${section}&sort=${sort}`);
+  const live = useSWR<WardrobeData>(`/wardrobes/${username}?section=${section}&sort=${sort}${extra.size?"&"+extra.toString():""}`);
   const { error, mutate } = live;
-  const data = live.data ?? (section === "all" && sort === "new" ? (initial ?? undefined) : undefined);
+  const data = live.data ?? (!extra.size && section === "all" && sort === "new" ? (initial ?? undefined) : undefined);
+
+  const bulk = useWardrobeSelection(data?.isOwner && view==="list" ? [...(data.items ?? data.groups.flatMap(g=>g.items)),...data.drafts] : [],
+    [username,view,tab,section,sort,extra.toString(),me?.id].join("/"));
 
   if (error) {
     if ((error as { status?: number }).status === 404) {
@@ -345,7 +374,7 @@ export function WardrobeView({ username, initial }: { username: string; initial?
   // Joining the groups put every top before every bottom: «Дешевле» was cheap per section, and the mixed default lost its mix.
   const shown = data ? (data.items ?? data.groups.flatMap((g) => g.items)) : [];
   const totalShown = shown.length;
-  const empty = data && data.counts.all === 0 && data.drafts.length === 0;
+  const empty = !active && !offset && data && data.counts.all === 0 && data.drafts.length === 0;
 
   return (
     <div className="mx-auto max-w-[1280px] px-4 py-6 md:px-6 md:py-10">
@@ -479,7 +508,7 @@ export function WardrobeView({ username, initial }: { username: string; initial?
 
       {tab === "reviews" ? (
         <div className="mt-8">
-          <button onClick={() => setQuery({ tab: undefined })} className="mb-4 text-sm text-ink-2 hover:text-ink">
+          <button onClick={() => setQuery({ tab: "" })} className="mb-4 text-sm text-ink-2 hover:text-ink">
             ← Вещи
           </button>
           <ReviewsSection username={username} />
@@ -495,6 +524,17 @@ export function WardrobeView({ username, initial }: { username: string; initial?
       ) : (
         <>
           <div ref={markStuck} className="under-header under-header-still z-20 -mx-4 flex items-center gap-2 px-4 py-3 md:-mx-6 md:px-6">
+            {bulk.toolbar || <>
+            {mine ? <div className="flex min-w-0 flex-1 items-center gap-2">
+              <Chip active={active>0} onClick={()=>setFilterOpen(true)}>Фильтры{active ? " · "+active : ""}</Chip>
+              {active>0 && <button type="button" aria-label="Сбросить фильтры" className="grid size-10 place-items-center rounded-full hover:bg-paper" onClick={()=>apply(blankFilters,"all")}><IconX className="size-4"/></button>}
+              <div className="hidden min-w-0 flex-1 md:block">
+                <DragRow viewportClassName="-my-1.5 min-w-0 flex-1" className="gap-2 py-1.5">
+                  {FILTERS.slice(0,5).filter(([k])=>k==="all"||section===k||data?.counts[k]).map(([k,label])=>
+                    <Chip key={k} active={section===k} onClick={()=>setSection(k)}>{label}</Chip>)}
+                </DragRow>
+              </div>
+            </div> : <>
             {/* Phones: a «Фильтры» chip that opens the sections sheet, as in the main catalog — the row stays one
                 line on a narrow screen. Desktop keeps the sections spread out as chips. */}
             <div className="flex min-w-0 flex-1 items-center gap-2 md:hidden">
@@ -516,11 +556,18 @@ export function WardrobeView({ username, initial }: { username: string; initial?
                 ))}
               </DragRow>
             </div>
+            </>}
+            {owner && view==="list" && bulk.start && <button type="button" className="min-h-10 px-1 text-sm font-medium text-indigo" onClick={bulk.start}>Выбрать</button>}
             <ViewSwitch view={view} onChange={setView} />
             <SortSelect value={sort} defaultValue="new" onChange={setSort} options={SORTS.map(([v, l]) => ({ value: v, label: l }))} />
+            </>}
           </div>
+          {bulk.report}
 
-          {filterOpen && (
+          {filterOpen && mine && <OwnerFilters counts={data?.filterCounts ?? data?.counts} statusCounts={data?.statusCounts} close={()=>setFilterOpen(false)} apply={apply}
+            values={{...values,state:section==="selling"?"PUBLISHED":section==="sold"?"SOLD":values.state}}
+            section={section==="selling"||section==="sold"?"all":section}/>}
+          {filterOpen && !mine && (
             <SectionSheet
               open
               onClose={() => setFilterOpen(false)}
@@ -534,15 +581,17 @@ export function WardrobeView({ username, initial }: { username: string; initial?
             <div className="mt-4">
               <MasonrySkeleton count={10} />
             </div>
-          ) : section === "all" ? (
+          ) : mine && !totalShown && !data.drafts.length ? (
+            <EmptyState title="Ничего не найдено"><Button variant="secondary" onClick={()=>apply(blankFilters,"all")}>Сбросить фильтры</Button></EmptyState>
+          ) : section === "all" || owner ? (
             <div className="mt-4 flex flex-col gap-14">
-              <Grid items={shown} owner={owner} onDone={() => mutate()} view={view} />
+              <Grid checkbox={bulk.checkbox} items={shown} owner={owner} onDone={() => mutate()} view={view} />
               {owner && data.drafts.length > 0 && (
                 <section>
                   <h2 className="mb-4 text-xl font-bold">
                     Черновики <span className="font-sans text-base font-normal text-muted">{data.drafts.length}</span>
                   </h2>
-                  <DraftCards items={data.drafts} onDone={() => mutate()} view={view} />
+                  <DraftCards checkbox={bulk.checkbox} items={data.drafts} onDone={() => mutate()} view={view} />
                 </section>
               )}
             </div>
@@ -555,8 +604,68 @@ export function WardrobeView({ username, initial }: { username: string; initial?
           )}
         </>
       )}
+      {mine && !bulk.toolbar && tab==="items" && data && (!!offset || data.nextOffset!=null) && <div className="mt-6 flex justify-center gap-2">
+        {!!offset&&<Button variant="secondary" onClick={()=>setQuery({pageFrom:String(Math.max(0,offset-200))})}>Назад</Button>}
+        {data.nextOffset!=null&&<Button onClick={()=>setQuery({pageFrom:String(data.nextOffset)})}>Далее</Button>}
+      </div>}
     </div>
   );
+}
+
+const ownerKeys = ["term","state","brand","size","min","max","format","condition","color"] as const;
+type OwnerValues = Record<typeof ownerKeys[number], string>;
+const blankFilters: OwnerValues = {term:"", state:"", brand:"", size:"", min:"", max:"", format:"", condition:"", color:""};
+
+function OwnerFilters({values,section,close,apply,counts,statusCounts}:{
+  counts?:WardrobeData["counts"]; statusCounts?:Record<string,number>;
+  values:OwnerValues; section:string; close:()=>void; apply:(values:OwnerValues,section:string)=>void;
+}){
+  const {data:meta}=useSWR<Meta>("/meta");
+  const [draft,setDraft]=useState(values);
+  const [group,setGroup]=useState(section);
+  const invalid=!!draft.min && !!draft.max && Number(draft.min)>Number(draft.max);
+  const field="w-full min-w-0 rounded-2xl border border-line bg-paper px-3 py-2.5 text-base";
+  function bind(key:keyof OwnerValues){
+    return {value:draft[key],onChange:(event:React.ChangeEvent<HTMLInputElement|HTMLSelectElement>)=>setDraft({...draft,[key]:event.target.value})};
+  }
+  function choices(label:string, options:readonly (readonly string[])[],value:string,select:(v:string)=>void,totals?:Record<string,number>){
+    return <fieldset className="min-w-0">
+      <legend className="mb-2 font-semibold">{label}</legend>
+      <div className="flex flex-wrap gap-1.5">{options.map(([key,name])=>
+        <button key={key} type="button" aria-pressed={value===key} onClick={()=>select(key)}
+          className={clsx("min-h-10 rounded-xl px-3 text-sm",value===key?"bg-ink text-surface":"bg-paper text-ink")}>{name}{totals?.[key]!=null&&<span className="ml-2 text-xs opacity-65">{totals[key]}</span>}</button>
+      )}</div>
+    </fieldset>;
+  }
+  return <Modal open title="Фильтры" onClose={close}>
+    <form className="flex flex-col gap-4" onSubmit={e=>{e.preventDefault();if(!invalid)apply(draft,group)}}>
+      <input className={field} type="search" maxLength={100} aria-label="Поиск в гардеробе" placeholder="Название, артикул или код продавца" {...bind("term")}/>
+      {choices("Статус",[["","Все"],["PUBLISHED","Продаётся"],["RESERVED","В резерве"],["SOLD","Продано"],["DRAFT","Черновики"],["SCHEDULED","По расписанию"],["HIDDEN","Скрыто"],["BLOCKED","Заблокировано"]],draft.state,v=>{
+        setDraft({...draft,state:v}); if(group==="new"&&["DRAFT","SCHEDULED"].includes(v))setGroup("all");
+      },statusCounts)}
+      {choices("Раздел",FILTERS.slice(0,6),group,v=>{
+        setGroup(v);if(v==="new"&&["DRAFT","SCHEDULED"].includes(draft.state))setDraft({...draft,state:""});
+      },counts)}
+      <fieldset><legend className="mb-2 font-semibold">Цена, BYN</legend>
+        <div className="grid grid-cols-2 gap-2">{(["min","max"] as const).map((key,i)=>
+          <input key={key} type="number" inputMode="numeric" min={0} max={100000} aria-label={i?"Цена до":"Цена от"} placeholder={i?"До":"От"} {...bind(key)} className={field}/>
+        )}</div>{invalid&&<p role="alert" className="mt-1 text-sm text-shu">Нижняя цена выше верхней</p>}
+      </fieldset>
+      <div className="grid grid-cols-2 gap-2">
+        <input className={field} placeholder="Бренд" aria-label="Бренд" maxLength={80} {...bind("brand")}/>
+        <input className={field} placeholder="Размер" aria-label="Размер" maxLength={20} {...bind("size")}/>
+        {(["condition","color"] as const).map((key,i)=><select key={key} className={field} aria-label={i?"Цвет":"Состояние"} {...bind(key)}>
+          <option value="">{i?"Любой цвет":"Состояние"}</option>
+          {(i?meta?.colors:meta?.conditions)?.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>)}
+      </div>
+      {choices("Продажа",[["","Все"],["FIXED","Фиксированная цена"],["AUCTION","Аукцион"],["OFFERS","С торгом"]],draft.format,v=>setDraft({...draft,format:v}))}
+      <div className="sticky bottom-0 flex gap-2 border-t border-line bg-surface py-3">
+        <Button type="button" variant="secondary" onClick={()=>{setGroup("all");setDraft(blankFilters)}}>Сбросить</Button>
+        <Button disabled={invalid} type="submit" className="flex-1">Показать</Button>
+      </div>
+    </form>
+  </Modal>;
 }
 
 /** The mobile sections sheet, like the main catalog's filters drawer: only the sections this wardrobe has things

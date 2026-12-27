@@ -63,19 +63,39 @@ export class AdminActivityController {
     const sort = order === 'quiet' ? Prisma.sql`ASC NULLS FIRST` : Prisma.sql`DESC NULLS LAST`;
     const rows = await this.prisma.$queryRaw<{
       id:string; username:string; name:string; at:Date|null; code:string|null; title:string|null;
+      webAt:Date|null; botAt:Date|null; webVisits:number; botVisits:number;
+      totalWeb:number; totalBot:number;
     }[]>`
-      SELECT u.id,u.username,coalesce(nullif(u."brandName",''),u.username) AS name,
-             e.created_at AS at,e.legacy_code AS code,e.entity_title AS title
-      FROM "User" u
-      LEFT JOIN LATERAL (
+      WITH counts AS (
+        SELECT p."userId",p.channel,p."lastAt",
+          (SELECT coalesce(sum(value::int),0)::int FROM jsonb_each_text(p.days)
+           WHERE key >= to_char((now() AT TIME ZONE 'Europe/Minsk')::date - 29,'YYYY-MM-DD')) AS visits
+        FROM "BrandPresence" p
+      ), brands AS (
+        SELECT u.id,u.username,coalesce(nullif(u."brandName",''),u.username) AS name,
+          w."lastAt" AS "webAt", b."lastAt" AS "botAt",
+          coalesce(w.visits,0) AS "webVisits",coalesce(b.visits,0) AS "botVisits"
+        FROM "User" u
+        LEFT JOIN counts w ON w."userId"=u.id AND w.channel='web'
+        LEFT JOIN counts b ON b."userId"=u.id AND b.channel='bot'
+        WHERE u."brandVerifiedAt" IS NOT NULL AND u."deletedAt" IS NULL
+      ), page AS (
+        SELECT *, (sum("webVisits") OVER ())::int AS "totalWeb", (sum("botVisits") OVER ())::int AS "totalBot"
+        FROM brands ORDER BY greatest("webAt","botAt") ${sort},username,id
+        LIMIT 11 OFFSET ${(page-1)*10}
+      )
+      SELECT page.*,e.created_at AS at,e.legacy_code AS code,e.entity_title AS title
+      FROM page LEFT JOIN LATERAL (
         SELECT created_at,legacy_code,entity_title FROM seller_activity_log
-        WHERE seller_id=u.id AND source IN ('web','api','bot')
+        WHERE seller_id=page.id AND source IN ('web','api','bot')
         ORDER BY created_at DESC,id DESC LIMIT 1
       ) e ON true
-      WHERE u."brandVerifiedAt" IS NOT NULL AND u."deletedAt" IS NULL
-      ORDER BY e.created_at ${sort},u.username,u.id LIMIT 11 OFFSET ${(page-1)*10}`;
-    return { hasMore: rows.length > 10, items: rows.slice(0,10).map(({code,...row}) =>
-      ({...row, action: code ? actionLabel(code) : null})) };
+      ORDER BY greatest("webAt","botAt") ${sort},username,page.id`;
+    return {
+      totalWeb:rows[0]?.totalWeb ?? 0, totalBot:rows[0]?.totalBot ?? 0,
+      hasMore: rows.length > 10, items: rows.slice(0,10).map(({code,totalWeb:_web,totalBot:_bot,...row}) =>
+        ({...row, action: code ? actionLabel(code) : null}))
+    };
   }
 
   @Get('activity')
