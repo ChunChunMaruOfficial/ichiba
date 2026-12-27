@@ -13,7 +13,9 @@ export default function ShippingPage() {
           <Link href="/settings#shipping" className="text-sm text-ink-2 hover:underline">
             ← Настройки
           </Link>
-          <TitleWithKanji kanji="配送">Доставка</TitleWithKanji>
+          <TitleWithKanji kanji="配送">
+            <h1 className="text-3xl font-bold md:text-4xl">Доставка</h1>
+          </TitleWithKanji>
           <ShippingSettings me={me} />
         </div>
       )}

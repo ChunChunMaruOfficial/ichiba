@@ -122,6 +122,16 @@ export class DeliveryOperations {
   }
 }
 
+const returnFilter: Prisma.BuyRequestWhereInput = { status: { in: ['COMPLETED', 'RECEIVED', 'DISPUTED'] }, deliveryLog: { array_contains: [{ code: 'RETURN' }] } };
+
+const deskQuery = z.object({
+  after: z.number().int().positive().optional(),
+  tab: z.enum(['WAITING_HANDOVER', 'IN_TRANSIT', 'RETURNS']),
+  carrier: z.enum(['BELPOST', 'EUROPOST', 'CDEK']).optional(),
+  payer: z.enum(['BUYER', 'SELLER']).optional(),
+  search: z.string().trim().max(100).default(''),
+});
+
 @Controller('shipping')
 export class DeliveryController {
   constructor(
@@ -142,13 +152,55 @@ export class DeliveryController {
   }
   @Get('desk')
   async desk(@CurrentUser() user: AuthUser, @Query('after') after?: string) {
+    return this.page(user.id, { status: { in: ['WAITING_HANDOVER', 'IN_TRANSIT'] } }, Number(after) || undefined);
+  }
+
+  // Keep names, addresses and phone numbers out of URL logs.
+  @Post('desk/search')
+  async search(@CurrentUser() user: AuthUser, @Body(new ZodPipe(deskQuery)) b: z.infer<typeof deskQuery>) {
+    const and: Prisma.BuyRequestWhereInput[] = [];
+    if (b.carrier) and.push({ recipient: { path: ['carrier'], equals: b.carrier } });
+    if (b.payer) and.push({ recipient: { path: ['payer'], equals: b.payer } });
+    if (b.tab === 'RETURNS')
+      and.push(returnFilter);
+    else and.push({ status: b.tab });
+    if (b.search) {
+      const q = b.search.replace(/^№\s*/, '').replace(/[\\%_]/g, (c) => '\\' + c);
+      const text = { contains: q, mode: 'insensitive' as const };
+      const any: Prisma.BuyRequestWhereInput[] = [
+        { deliveryPoint: text },
+        { trackingNumber: text },
+        { contactPhone: text },
+        { recipient: { path: ['phone'], string_contains: q } },
+        { recipient: { path: ['name'], string_contains: q, mode: 'insensitive' } },
+        { items: { some: { OR: [{ listingId: text }, { listing: { title: text } }] } } },
+      ];
+      if (/^\d{1,9}$/.test(q)) any.push({ number: Number(q) });
+      and.push({ OR: any });
+    }
+    const [page, counts] = await Promise.all([
+      this.page(user.id, { AND: and }, b.after),
+      this.db.buyRequest.groupBy({
+        by: ['status'],
+        where: {
+          sellerId: user.id,
+          deliveryMethod: 'DELIVERY',
+          OR: [
+            { status: { in: ['WAITING_HANDOVER', 'IN_TRANSIT'] } },
+            returnFilter,
+          ],
+        },
+        _count: true,
+      }),
+    ]);
+    const totals = { WAITING_HANDOVER: 0, IN_TRANSIT: 0, RETURNS: 0 };
+    for (const c of counts) totals[c.status === 'WAITING_HANDOVER' || c.status === 'IN_TRANSIT' ? c.status : 'RETURNS'] += c._count;
+    return { ...page, totals };
+  }
+
+  private async page(sellerId: string, filter: Prisma.BuyRequestWhereInput, after?: number) {
     const rows = await this.db.buyRequest.findMany({
-      where: {
-        sellerId: user.id,
-        deliveryMethod: 'DELIVERY',
-        status: { in: ['WAITING_HANDOVER', 'IN_TRANSIT'] },
-        ...(after ? { number: { lt: Number(after) || 0 } } : {}),
-      },
+      where: { sellerId, deliveryMethod: 'DELIVERY', ...filter, ...(after ? { number: { lt: after } } : {}) },
       orderBy: { number: 'desc' },
       take: 41,
       select: {

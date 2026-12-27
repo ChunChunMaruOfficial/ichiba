@@ -1,0 +1,52 @@
+import { act, renderHook } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
+import { useCheckoutShipping } from "./shipping";
+
+vi.mock("swr", () => ({
+  default: ([path]: string[]) => ({
+    data:
+      path === "/shipping/profile"
+        ? {
+            addresses: [
+              {
+                carrier: "EUROPOST",
+                kind: "POINT",
+                name: "Иван Иванов",
+                address: "Пункт 7",
+                city: "Минск",
+                phone: "+375291234567",
+              },
+            ],
+          }
+        : {
+            privateSeller: { carriers: ["EUROPOST"], payer: "SELLER" },
+            brand: { carriers: ["EUROPOST"], payer: "BUYER" },
+            other: { carriers: ["CDEK"], payer: "CHOICE" },
+          },
+  }),
+}));
+
+const sellers = ["privateSeller", "brand", "other"];
+
+test("copying an address respects the destination seller's payer and carrier", () => {
+  const { result } = renderHook(() => useCheckoutShipping("buyer", sellers, ""));
+  expect(result.current.complete("privateSeller")).toBe(true);
+  expect(result.current.compatible("privateSeller", "other")).toBe(false);
+  expect(result.current.compatible("privateSeller", "brand")).toBe(true);
+  act(() => result.current.copy("privateSeller", ["brand"]));
+  expect(result.current.recipient("privateSeller").payer).toBe("SELLER");
+  expect(result.current.recipient("brand")).toMatchObject({ address: "Пункт 7", payer: "BUYER" });
+  expect(result.current.complete("other")).toBe(false);
+});
+
+test("reaching a brand's free shipping threshold changes only its own order", () => {
+  const { result, rerender } = renderHook((brand: number) => useCheckoutShipping("buyer", sellers, "", { brand }), {
+    initialProps: 10,
+  });
+  expect(result.current.recipient("brand").payer).toBe("BUYER");
+  rerender(0);
+  expect(result.current.recipient("brand").payer).toBe("SELLER");
+  expect(result.current.recipient("other").payer).toBe("BUYER");
+  rerender(1);
+  expect(result.current.recipient("brand").payer).toBe("BUYER");
+});

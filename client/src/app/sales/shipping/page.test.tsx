@@ -13,6 +13,7 @@ vi.mock("@/components/shipping", () => ({
   useShippingProfile: () => ({}),
   carriers: { CDEK: "СДЭК" },
   chip: () => "",
+  card: "",
 }));
 afterEach(() => {
   cleanup();
@@ -37,4 +38,21 @@ test("orders in transit keep the tabs and allow resetting the carrier", () => {
   fireEvent.click(screen.getByRole("option", { name: "СДЭК" }));
   fireEvent.click(screen.getByText("Сбросить фильтры"));
   expect(carrier.textContent).toContain("Все службы");
+});
+
+test("returns show the latest event without dispatch controls", () => {
+  desk.rows = [
+    {
+      id: "2",
+      number: 2,
+      status: "COMPLETED",
+      items: [],
+      deliveryLog: [{ code: "RETURN", title: "Запрошен возврат" }],
+    },
+  ];
+  render(<Page />);
+  fireEvent.click(screen.getByText("Возвраты"));
+  expect(screen.getByText("Запрошен возврат")).toBeTruthy();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(screen.queryByText("Передать треки")).toBeNull();
 });
