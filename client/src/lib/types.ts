@@ -95,6 +95,8 @@ export interface Me {
   /** `notifyOff`: groups of notifications not copied to the bound address (settings → «Уведомления на почту»). */
   emailPrefs: { deals: boolean; notifyOff?: NotifyGroup[] };
   uiPrefs: UiPrefs | null;
+  chatAutoDecision?: boolean;
+  chatDecisionAvailable?: boolean;
   /** Confirmed address for notification emails (settings → «Уведомления на почту»); null = site only. */
   notifyEmail: string | null;
   /** Notifications in Telegram (settings → Telegram). */

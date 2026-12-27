@@ -550,18 +550,77 @@ body:has(#order-step) .mini-chat { display: none; }
   height: var(--sheet-overlap, 0px);
   pointer-events: none;
 }
+/* Keep only the conversation scrollable. Follow the OS keyboard frame for
+   frame, without a second CSS transition or a transformed portal ancestor. */
+[data-chrome="thread-layout"] {
+  grid-template-rows: minmax(0, 1fr);
+}
 @media (max-width: 1023px) {
-  html[data-keyboard] [data-chrome="thread-layout"] {
-    height: var(--vvh);
-    padding-top: max(0px, calc(env(safe-area-inset-top, 0px) - var(--vv-top)));
-    transform: translateY(var(--vv-top));
+  html:has([data-chrome="thread-layout"]) {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  [data-chrome="thread-layout"] {
+    position: fixed;
+    inset: var(--vv-top, 0px) 0 auto;
+    height: 100vh;
+    height: var(--vvh, 100dvh);
+    padding-top: max(0px, calc(env(safe-area-inset-top, 0px) - var(--vv-top, 0px)));
+    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
   }
 }
 @media (min-width: 1024px) {
   html[data-keyboard] [data-chrome="thread-layout"] {
     height: max(0px, calc(var(--vvh) - var(--header-h, 65px)));
-    transform: translateY(var(--vv-top));
+    top: var(--vv-top);
+    position: relative;
+    padding-block: 0;
   }
+}
+.chat-composer {
+  flex: none;
+  padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
+}
+html[data-keyboard] .chat-composer { padding-bottom: 8px; }
+.chat-composer textarea {
+  font-size: 16px;
+  max-height: clamp(44px, calc(var(--vvh, 100dvh) * .27), 160px);
+  overscroll-behavior: contain;
+}
+.chat-column { container: conversation / size; }
+@container conversation (height < 450px) {
+  .chat-header { padding-block: 5px; gap: 8px; }
+  .chat-header .chat-cover { width: 32px; }
+  .chat-composer ul { max-height: 52px; }
+  .chat-composer ul li { height: 48px; width: 48px; }
+}
+@container conversation (height < 280px) {
+  .chat-header .chat-cover, .chat-header p + p { display: none; }
+  .chat-composer { padding-block: 4px; }
+  .chat-composer textarea { max-height: 66px; }
+  .chat-pins { display: none; }
+  .chat-composer > .chat-quote { margin-bottom: 2px; }
+  .chat-quote p:first-child { display: none; }
+  .chat-composer:has(ul) .chat-quote { width: 45%; }
+  .chat-composer:has(.chat-quote) ul {
+    position: absolute;
+    inset: 4px 8px auto auto;
+    width: 50%;
+    max-height: 36px;
+  }
+  .chat-composer:has(.chat-quote) li { width: 36px; height: 36px; }
+}
+@container conversation (height < 220px) {
+  .chat-composer textarea { max-height: 44px; }
+  .chat-header:has(~ .chat-composer ul, ~ .chat-composer .chat-quote) { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes chat-react {
+    0% { transform: translateY(4px) scale(.55); opacity: 0; }
+    58% { transform: translateY(-1px) scale(1.13); opacity: 1; }
+    100% { transform: none; }
+  }
+  .chat-react { animation: chat-react 260ms ease-out; transform-origin: bottom center; }
 }
 
 html[data-immersive] [data-chrome="main"] {

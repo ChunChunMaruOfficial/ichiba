@@ -5,13 +5,15 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { LocationPicker, LocationViewer } from "@/components/chat-location";
-import { Composer, type ComposerHandle, previewMedia, previewOf, type Attachment, useAttachments } from "@/components/chat/composer";
+import { Composer, previewMedia, previewOf, type Attachment, useAttachments } from "@/components/chat/composer";
 import { IconArrowDown, IconCopy, IconEdit, IconPushpin, IconReply, IconSelect, IconTrash, IconUnpin } from "@/components/chat/icons";
 import { MediaViewer } from "@/components/chat/media-viewer";
 import { type MenuAction, type MenuAnchor, MessageMenu } from "@/components/chat/message-menu";
+import { allowMotion, collapseMessages, useTimeline } from "@/components/chat/timeline";
 import { MessageBubble } from "@/components/chat/message-bubble";
 import { PinnedBar } from "@/components/chat/pinned-bar";
 import { SellerRating } from "@/components/chat/seller-rating";
+import { DealDecision } from "@/components/chat/deal-decision";
 import { DealPanel } from "@/components/deal-panel";
 import { RequireAuth } from "@/components/require-auth";
 import {
@@ -48,7 +50,7 @@ export default function ThreadPage() {
   return <RequireAuth reason="чтобы открыть переписку">{() => <Thread key={id} id={id} />}</RequireAuth>;
 }
 
-const CHAT_COLUMN = "relative flex min-h-0 flex-col lg:overflow-hidden lg:rounded-[28px] lg:border lg:border-line";
+const CHAT_COLUMN = "chat-column relative flex min-w-0 min-h-0 flex-col lg:overflow-hidden lg:rounded-[28px] lg:border lg:border-line";
 
 /** Placeholder for the chat column while a conversation loads: header, a few bubbles, the composer. */
 function ChatSkeleton() {
@@ -135,7 +137,8 @@ interface Job {
 
 function Thread({ id }: { id: string }) {
   const money = useMoney();
-  const { refresh, realtime } = useSession();
+  const { refresh, realtime, me } = useSession();
+  const [decisionMessage, setDecisionMessage] = useState<string | null>(null);
   // Without a live channel (e.g. no Pusher keys on Vercel) the open thread polls every 5 s.
   const { data, error, mutate } = useSWR<ThreadData>(`/threads/${encodeURIComponent(id)}`, { refreshInterval: realtime === "live" ? 0 : 5000 });
   const toast = useToast();
@@ -154,7 +157,6 @@ function Thread({ id }: { id: string }) {
   const [pinAsk, setPinAsk] = useState<ChatMessage | null>(null);
   const [pinForAll, setPinForAll] = useState(true);
   const [deleteAsk, setDeleteAsk] = useState<string[] | null>(null);
-  const [deleteForAll, setDeleteForAll] = useState(true);
   const [viewer, setViewer] = useState<{ media: ChatMedia[]; start: number; title: string } | null>(null);
   const [picking, setPicking] = useState(false);
   const [viewing, setViewing] = useState<{ location: ChatLocation; mine: boolean } | null>(null);
@@ -164,7 +166,6 @@ function Thread({ id }: { id: string }) {
   const [dragging, setDragging] = useState(false);
   const lastTypingSent = useRef(0);
   const list = useRef<HTMLDivElement>(null);
-  const composer = useRef<ComposerHandle>(null);
   const restore = useRef<{ height: number; top: number } | null>(null);
   const attachments = useAttachments(useCallback((msg: string) => toast(msg, { tone: "error" }), [toast]));
 
@@ -211,8 +212,15 @@ function Thread({ id }: { id: string }) {
   );
   const replaceMessage = useCallback((next: ChatMessage) => patch((m) => (m.id === next.id ? { ...m, ...next, pending: false } : m)), [patch]);
   const removeMessages = useCallback(
-    (ids: string[]) => {
+    async (ids: string[]) => {
       const gone = new Set(ids);
+      await collapseMessages(list.current, gone);
+      setMenu(current => current && gone.has(current.m.id) ? null : current);
+      setSelected(current => {
+        if (!current) return null;
+        const remaining = new Set([...current].filter(mid => !gone.has(mid)));
+        return remaining.size ? remaining : null;
+      });
       patch((m) => (gone.has(m.id) ? null : m.replyTo && gone.has(m.replyTo.id) ? { ...m, replyTo: { ...m.replyTo, deleted: true, text: "Сообщение удалено", thumb: null } } : m));
       void mutate((d) => d && { ...d, pins: d.pins?.filter((p) => !gone.has(p.messageId)) }, { revalidate: false });
       setReplyTo((r) => (r && gone.has(r.id) ? null : r));
@@ -241,7 +249,7 @@ function Thread({ id }: { id: string }) {
     };
     const onDelete = (e: Event) => {
       const r = (e as CustomEvent<LiveMessageDelete>).detail;
-      if (r.threadId === id) removeMessages(r.ids);
+      if (r.threadId === id) void removeMessages(r.ids);
     };
     const onPins = (e: Event) => {
       if ((e as CustomEvent<{ threadId: string }>).detail.threadId === id) void mutate();
@@ -294,32 +302,17 @@ function Thread({ id }: { id: string }) {
 
   const scrollToBottom = useCallback((smooth = true) => {
     const el = list.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth && allowMotion() ? "smooth" : "auto" });
   }, []);
 
-  // First paint: start at the newest message.
-  const loaded = !!data;
-  useLayoutEffect(() => {
-    if (loaded) scrollToBottom(false);
-  }, [loaded, scrollToBottom]);
-
   const completed = deal.data?.status === "COMPLETED" && deal.data.role === "buyer";
-  useLayoutEffect(() => {
-    if (completed && atBottom) scrollToBottom(false);
-  }, [completed, atBottom, scrollToBottom]);
-
-  // A new message at the bottom: follow it if I'm at the bottom or sent it, otherwise count it.
-  const last = messages[messages.length - 1];
-  const lastKey = last?.id ?? "";
-  const follow = !!last && (last.mine || atBottom);
-  const [prevLast, setPrevLast] = useState(lastKey);
-  if (lastKey !== prevLast) {
-    setPrevLast(lastKey);
-    if (prevLast && !follow) setUnseen((n) => n + 1);
+  const trackScroll = useTimeline(list, !!data && !error, messages);
+  // Count only actual incoming messages, never a new last id caused by deletion.
+  const [latest, setLatest] = useState(lastIncoming);
+  if (lastIncoming?.id !== latest?.id) {
+    setLatest(lastIncoming);
+    if (lastIncoming && !atBottom && (!latest || lastIncoming.createdAt >= latest.createdAt)) setUnseen(n => n + 1);
   }
-  useEffect(() => {
-    if (lastKey && follow) requestAnimationFrame(() => scrollToBottom());
-  }, [lastKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Older page prepended: keep the view where it was.
   useLayoutEffect(() => {
@@ -352,7 +345,7 @@ function Thread({ id }: { id: string }) {
   const onScroll = () => {
     const el = list.current;
     if (!el) return;
-    const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    const bottom = trackScroll(el);
     if (bottom !== atBottom) setAtBottom(bottom);
     if (bottom && unseen) setUnseen(0);
     if (el.scrollTop < 400 && hasMore && !loadingOlder) void loadOlder();
@@ -374,7 +367,13 @@ function Thread({ id }: { id: string }) {
           el = find();
         }
         if (!el) return toast("Сообщение не найдено — возможно, оно удалено");
-        el.scrollIntoView({ block: "center", behavior: "smooth" });
+        const scroller = list.current;
+        if (!scroller) return;
+        const box = el.getBoundingClientRect();
+        scroller.scrollTo({
+          top: scroller.scrollTop + box.top - scroller.getBoundingClientRect().top - Math.max(0, (scroller.clientHeight - box.height) / 2),
+          behavior: allowMotion() ? "smooth" : "auto",
+        });
         el.classList.remove("msg-flash");
         void el.offsetWidth;
         el.classList.add("msg-flash");
@@ -424,6 +423,7 @@ function Thread({ id }: { id: string }) {
         setOutbox((o) => o.filter((x) => x.id !== tempId));
         refreshList();
         if (m.notice) toast(m.notice, { tone: "error" });
+        else if (job.body && !job.replyToId && !job.attachments.length) setDecisionMessage(m.id);
       } catch (e) {
         job.attempt++;
         setOutbox((o) => o.map((m) => (m.id === tempId ? { ...m, failed: true, pending: false } : m)));
@@ -533,15 +533,20 @@ function Thread({ id }: { id: string }) {
     setReplyTo(m);
   }, []);
 
+  const reacting = useRef(new Set<string>());
   const react = useCallback(
     async (m: ChatMessage, emoji: string) => {
-      if (m.pending || m.failed) return;
+      if (m.pending || m.failed || reacting.current.has(m.id)) return;
+      reacting.current.add(m.id);
       patch((x) => (x.id === m.id ? { ...x, reactions: toggleReaction(x.reactions, emoji) } : x));
       try {
         replaceMessage(await api<ChatMessage>(`/threads/${encodeURIComponent(id)}/messages/${m.id}/reaction`, { method: "PUT", body: { emoji } }));
       } catch (e) {
+        patch(x => x.id === m.id ? { ...x, reactions: m.reactions } : x);
         void mutate();
         toast(e instanceof ApiError ? e.message : "Не удалось поставить реакцию", { tone: "error" });
+      } finally {
+        reacting.current.delete(m.id);
       }
     },
     [id, patch, replaceMessage, mutate, toast],
@@ -570,17 +575,13 @@ function Thread({ id }: { id: string }) {
     }
   };
 
-  const askDelete = (ids: string[]) => {
-    setDeleteForAll(true);
-    setDeleteAsk(ids);
-  };
 
   const remove = async (ids: string[], forAll: boolean) => {
     setDeleteAsk(null);
     setSelected(null);
-    removeMessages(ids);
     try {
       await api(`/threads/${encodeURIComponent(id)}/messages/delete`, { body: { ids, forAll } });
+      await removeMessages(ids);
       void mutate();
       refreshList();
     } catch (e) {
@@ -634,7 +635,7 @@ function Thread({ id }: { id: string }) {
         },
       });
     a.push({ key: "select", label: "Выделить", icon: <IconSelect />, onSelect: () => setSelected(new Set([m.id])) });
-    a.push({ key: "delete", label: "Удалить", icon: <IconTrash />, danger: true, onSelect: () => askDelete([m.id]) });
+    a.push({ key: "delete", label: "Удалить", icon: <IconTrash />, danger: true, onSelect: () => setDeleteAsk([m.id]) });
     return a;
   };
 
@@ -663,7 +664,7 @@ function Thread({ id }: { id: string }) {
   const readAt = t.counterpartReadAt ? new Date(t.counterpartReadAt).getTime() : 0;
   const selectedList = selected ? messages.filter((m) => selected.has(m.id)) : [];
   const deleting = deleteAsk ? messages.filter((m) => deleteAsk.includes(m.id)) : [];
-  const deletingMine = deleting.length > 0 && deleting.every((m) => m.mine);
+  const deletingMine = deleting.length > 0 && deleting.length === deleteAsk?.length && deleting.every((m) => m.mine);
 
   return (
     <div
@@ -702,16 +703,16 @@ function Thread({ id }: { id: string }) {
           >
             <IconCopy /> <span className="max-sm:sr-only">Копировать</span>
           </button>
-          <button type="button" onClick={() => askDelete([...selected])} className="flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-danger hover:bg-danger-soft">
+          <button type="button" onClick={() => setDeleteAsk([...selected])} className="flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-danger hover:bg-danger-soft">
             <IconTrash /> <span className="max-sm:sr-only">Удалить</span>
           </button>
         </div>
       ) : (
-        <div className="flex items-center gap-3 border-b border-line px-4 py-3">
+        <div className="chat-header flex shrink-0 items-center gap-3 border-b border-line px-3 py-2 sm:px-4 sm:py-3">
           <Link href="/messages" aria-label="Все сообщения" className="-ml-2 grid size-10 place-items-center rounded-full hover:bg-ink/5 lg:hidden">
             <IconChevronLeft />
           </Link>
-          <Link href={`/item/${t.listing.id}`} className="w-11 shrink-0 overflow-hidden rounded-lg bg-skeleton" style={{ aspectRatio: "4 / 5" }}>
+          <Link href={`/item/${t.listing.id}`} className="chat-cover w-10 shrink-0 overflow-hidden rounded-lg bg-skeleton" style={{ aspectRatio: "4 / 5" }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {t.listing.cover && <img src={t.listing.cover.urls.s} alt="" width={44} height={55} className="size-full object-contain" />}
           </Link>
@@ -732,7 +733,7 @@ function Thread({ id }: { id: string }) {
             </p>
           </div>
           {deal.data && (
-            <DealPanel key={deal.data.id} deal={deal.data} onChange={(d) => {
+            <DealPanel key={deal.data.id} chatDecisions={me?.chatDecisionAvailable && me.chatAutoDecision !== false} deal={deal.data} onChange={(d) => {
               if (d) void deal.mutate(d, { revalidate: true });
               else void deal.mutate();
               void mutate();
@@ -752,7 +753,8 @@ function Thread({ id }: { id: string }) {
       <div role="log" aria-live="polite" className="sr-only">
         {heard?.text}
       </div>
-      <div ref={list} onScroll={onScroll} className="relative flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-2 py-3 sm:px-4" aria-busy={loadingOlder}>
+      <div className="relative flex min-h-0 flex-1">
+      <div ref={list} onScroll={onScroll} className="relative min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-2 py-3 sm:px-4" aria-busy={loadingOlder}>
         <div className="flex min-h-full flex-col [&>*]:shrink-0">
         {hasMore && (
           <div className="flex justify-center py-2 text-muted">
@@ -814,15 +816,35 @@ function Thread({ id }: { id: string }) {
             setUnseen(0);
           }}
           aria-label={unseen ? `Вниз, новых сообщений: ${unseen}` : "Вниз"}
-          className="pop absolute bottom-24 right-4 z-10 grid size-11 place-items-center rounded-full bg-surface text-ink shadow-[var(--shadow-paper)] ring-1 ring-line hover:bg-paper"
+          className="pop absolute bottom-3 right-4 z-10 grid size-11 place-items-center rounded-full bg-surface text-ink shadow-[var(--shadow-paper)] ring-1 ring-line hover:bg-paper"
         >
           <IconArrowDown />
           {unseen > 0 && <span className="absolute -top-1.5 left-1/2 min-w-5 -translate-x-1/2 rounded-full bg-shu px-1.5 text-center text-[11px] font-semibold leading-5 text-on-shu tabular">{unseen}</span>}
         </button>
       )}
 
+      </div>
+
+      {decisionMessage && me?.chatDecisionAvailable && me.chatAutoDecision !== false && deal.data?.role === "seller" &&
+        deal.data.status === "PENDING_SELLER" && messages.at(-1)?.id === decisionMessage && !messages.at(-1)?.editedAt &&
+        !selected && !menu && !editing && !replyTo && !attachments.items.length && (
+          <DealDecision
+            key={decisionMessage}
+            requestId={deal.data.id}
+            threadId={id}
+            messageId={decisionMessage}
+            onChange={(updated) => {
+              setDecisionMessage(null);
+              if (updated) void deal.mutate(updated, { revalidate: true });
+              else void deal.mutate();
+              void mutate();
+              void refresh();
+              refreshList();
+            }}
+          />
+        )}
+
       <Composer
-        ref={composer}
         counterpart={counterpart}
         replyTo={replyTo}
         editing={editing}
@@ -870,20 +892,14 @@ function Thread({ id }: { id: string }) {
       </Modal>
 
       <Modal open={!!deleteAsk} onClose={() => setDeleteAsk(null)} title={deleting.length > 1 ? `Удалить ${deleting.length} сообщ.?` : "Удалить сообщение?"}>
-        {deletingMine ? (
-          <label className="flex cursor-pointer items-center gap-3 py-2 text-[15px]">
-            <input type="checkbox" role="switch" className="wa-switch" checked={deleteForAll} onChange={(e) => setDeleteForAll(e.target.checked)} />
-            Также удалить у @{counterpart}
-          </label>
-        ) : (
-          <p className="text-[15px] text-ink-2">{deleting.length > 1 ? "Сообщения удалятся" : "Сообщение удалится"} только у вас. У @{counterpart} {deleting.length > 1 ? "они останутся" : "оно останется"}.</p>
-        )}
-        <div className="mt-5 flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => setDeleteAsk(null)}>
-            Отмена
-          </Button>
-          <Button variant="danger" onClick={() => deleteAsk && void remove(deleteAsk, deletingMine && deleteForAll)}>
-            Удалить
+        <div className="grid gap-3">
+          {deletingMine && (
+            <Button variant="danger" onClick={() => deleteAsk && void remove(deleteAsk, true)}>
+              Удалить везде
+            </Button>
+          )}
+          <Button variant="secondary" onClick={() => deleteAsk && void remove(deleteAsk, false)}>
+            Удалить у себя
           </Button>
         </div>
       </Modal>

@@ -33,6 +33,7 @@ const requestInclude = {
   threads: { select: { id: true }, take: 1 },
   reviews: { select: { id: true, listingId: true, orderItemId: true, replyModeration: true, rating: true, text: true, tags: true, reply: true, createdAt: true, repliedAt: true, hidden: true } },
 } satisfies Prisma.BuyRequestInclude;
+type DecisionGuard = (tx: Prisma.TransactionClient) => Promise<void>;
 type RequestRow = Prisma.BuyRequestGetPayload<{ include: typeof requestInclude }>;
 
 import { checkoutOptions } from '../shipping/options.js';
@@ -397,6 +398,7 @@ export class RequestsService {
     id: string,
     actorId: string,
     opts: {
+      guard?: DecisionGuard;
       role: 'buyer' | 'seller' | 'any';
       from: RequestStatus[];
       to: RequestStatus;
@@ -410,12 +412,13 @@ export class RequestsService {
     if (opts.role !== 'any' && opts.role !== role) throw new ForbiddenException({ message: 'Это действие недоступно' });
     if (!opts.from.includes(r.status)) throw new ConflictException({ message: 'Статус сделки уже изменился — обновите страницу', status: r.status });
     await this.prisma.$transaction(async (tx) => {
+      await opts.guard?.(tx);
       // Optimistic guard: the status must still be the one we read.
       const { count } = await tx.buyRequest.updateMany({ where: { id, status: r.status }, data: { status: opts.to } });
       if (!count) throw new ConflictException({ message: 'Статус сделки уже изменился — обновите страницу' });
       await tx.buyRequest.update({
         where: { id },
-        data: { ...opts.data, reason: opts.reason ?? undefined, events: { create: { status: opts.to, byUserId: actorId, reason: opts.reason } } },
+        data: { ...opts.data, reason: opts.reason ?? undefined, events: { create: { status: opts.to, byUserId: actorId, reason: opts.guard ? 'По ответу в чате · ИИ' : opts.reason } } },
       });
       await opts.inTx?.(tx, r);
     });
@@ -423,13 +426,14 @@ export class RequestsService {
   }
 
   /** Accept: the listing is reserved atomically (no double sale), competing requests are declined. */
-  async accept(sellerId: string, id: string) {
+  async accept(sellerId: string, id: string, guard?: DecisionGuard) {
     const r = await this.load(id, sellerId);
     if (r.sellerId !== sellerId) throw new ForbiddenException({ message: 'Это действие недоступно' });
     if (r.status !== 'PENDING_SELLER') throw new ConflictException({ message: 'Статус сделки уже изменился — обновите страницу' });
     const listingIds = [...new Set(r.items.map((i) => i.listingId))];
 
     const single = await this.prisma.$transaction(async (tx) => {
+      await guard?.(tx);
       // A size the seller has taken off since the request (sold elsewhere) can't be sold again — also when the
       // listing is down to one size now and so no longer counts as «Несколько размеров».
       const current = await tx.listing.findMany({ where: { id: { in: listingIds } }, select: { id: true, sizes: true, sizeValue: true } });
@@ -452,7 +456,7 @@ export class RequestsService {
       if (!moved.count) throw new ConflictException({ message: 'Статус сделки уже изменился — обновите страницу' });
       await tx.buyRequestEvent.createMany({
         data: [
-          { requestId: id, status: 'ACCEPTED', byUserId: sellerId },
+          { requestId: id, status: 'ACCEPTED', byUserId: sellerId, reason: guard ? 'По ответу в чате · ИИ' : undefined },
           { requestId: id, status: 'WAITING_HANDOVER', byUserId: sellerId },
         ],
       });
@@ -470,8 +474,8 @@ export class RequestsService {
     return this.get(id, sellerId);
   }
 
-  async decline(sellerId: string, id: string, reason?: string | null) {
-    const { r } = await this.transition(id, sellerId, { role: 'seller', from: ['PENDING_SELLER'], to: 'DECLINED', reason: reason || null, data: { expiresAt: null } });
+  async decline(sellerId: string, id: string, reason?: string | null, guard?: DecisionGuard) {
+    const { r } = await this.transition(id, sellerId, { guard, role: 'seller', from: ['PENDING_SELLER'], to: 'DECLINED', reason: reason || null, data: { expiresAt: null } });
     await this.notifications.notify(r.buyerId, 'request_declined', { requestId: id, title: r.items[0]?.listing.title, reason });
     return this.get(id, sellerId);
   }

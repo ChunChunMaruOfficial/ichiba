@@ -132,6 +132,7 @@ model User {
   /// How the site looks for this person: { cardStyle?: 'minimal' | 'detailed', theme?: 'system' | 'light' | 'dark' }.
   /// Chosen on a device, kept here so it follows them to every device (client lib/prefs.ts).
   uiPrefs           Json?
+  chatAutoDecision  Boolean @default(true)
   /// Where a seller or brand gets notification emails (a buy request, an offer…); set only after its owner entered
   /// the code sent there, so it is always confirmed. Null = notifications stay on the site.
   notifyEmail       String?
@@ -531,6 +532,8 @@ model ShippingProfile {
 }
 
 model BuyRequest {
+  /// Short-lived server decision, never serialized to either participant.
+  chatDecision Json?
   deliveryLog Json @default("[]")
   shippingSyncAt DateTime?
   /// Snapshots are independent of later address book and packaging changes.

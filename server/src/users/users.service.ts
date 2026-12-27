@@ -1,3 +1,4 @@
+import { AiEnsemble } from '../ai/ensemble/ensemble.js';
 import {
   ForbiddenException, ConflictException, BadRequestException, Body, Controller, Injectable, Get, Query, Patch } from '@nestjs/common';
 import { ACTIVE_REQUEST } from '../requests/requests.service.js';
@@ -25,6 +26,7 @@ export class UsersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly chat: ChatService,
+    private readonly ai?: AiEnsemble,
   ) {}
 
   /** Session payload: profile + header counters (frame 05: 🔔 unread, wardrobe badge for pending sales). */
@@ -46,6 +48,7 @@ export class UsersService {
           bundleDiscounts: true, freeShippingFrom: true, deliveryNote: true,
           emailPrefs: true,
           uiPrefs: true,
+          chatAutoDecision: true,
           notifyEmail: true,
           tgChatId: true,
           tgUsername: true,
@@ -81,6 +84,7 @@ export class UsersService {
     const tgLinked = !!tgChatId && tgSessionVersion === sessionVersion;
     return {
       ...profile,
+      chatDecisionAvailable: this.ai?.available ?? false,
       avatar: avatar ? photoUrls(avatar) : null,
       emailVerified: !!emailVerifiedAt,
       emailPrefs: emailPrefsOf(emailPrefs),
@@ -149,6 +153,7 @@ export class UsersService {
 }
 
 export const UpdateMeDto = z.object({
+  chatAutoDecision: z.boolean().optional(),
   brandName: z.string().trim().min(2, 'Название — минимум 2 символа').max(60).optional(),
   /** The nickname, changed on the wardrobe page itself; the old /u/… address stops working. */
   username: z.string().trim().toLowerCase().regex(USERNAME_RE, 'Латиница, цифры и _, от 3 до 24 символов').optional(),

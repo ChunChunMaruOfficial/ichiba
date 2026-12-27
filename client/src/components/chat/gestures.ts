@@ -37,6 +37,7 @@ export function useMessageGestures(opts: {
   const s = useRef({ id: -1, x: 0, y: 0, mode: "idle" as "idle" | "press" | "swipe" | "scroll", timer: 0, offset: 0, armed: false, suppressClick: false, lastTap: 0, lastPointer: "mouse" });
 
   const paint = (offset: number, animate: boolean) => {
+    if (animate && matchMedia("(prefers-reduced-motion: reduce)").matches) animate = false;
     const el = target.current;
     if (el) {
       el.style.transition = animate ? "transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1)" : "none";

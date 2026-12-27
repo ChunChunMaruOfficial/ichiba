@@ -51,10 +51,12 @@ export function MessageMenu({
   onClose: () => void;
 }) {
   const { mounted, closing } = usePresence(!!anchor, 200);
-  const [last, setLast] = useState(anchor);
-  if (anchor && anchor !== last) setLast(anchor);
+  const [snapshot, setSnapshot] = useState({ anchor, actions, reactions, onReact });
+  if (anchor && anchor !== snapshot.anchor) setSnapshot({ anchor, actions, reactions, onReact });
+  const last = anchor ?? snapshot.anchor;
   if (!mounted || !last) return null;
-  const props = { closing, actions, reactions, onReact, onClose };
+  const content = anchor ? { actions, reactions, onReact } : snapshot;
+  const props = { closing, actions: content.actions, reactions: content.reactions, onReact: content.onReact, onClose };
   return createPortal(last.touch && last.el ? <TouchMenu el={last.el} {...props} /> : <MenuBody anchor={last} {...props} />, document.body);
 }
 
@@ -105,19 +107,42 @@ function TouchMenu({
   }, [el, rect]);
 
   useLayoutEffect(() => {
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const barH = bar.current ? bar.current.offsetHeight + GAP : 0;
-    const listH = list.current?.offsetHeight ?? 0;
-    const scale = Math.min(1, (vh - 2 * EDGE - barH - GAP - listH) / rect.height, (vw - 2 * GAP) / rect.width);
-    const w = rect.width * scale;
-    const h = rect.height * scale;
-    const mine = rect.left + rect.width / 2 > vw / 2;
-    const left = Math.min(Math.max(GAP, mine ? rect.right - w : rect.left), vw - w - GAP);
-    // Keep the message where it was when everything fits; otherwise slide the whole stack onto the screen.
-    const stackTop = Math.min(Math.max(EDGE, rect.top - barH), vh - EDGE - (barH + h + GAP + listH));
-    const top = stackTop + barH;
-    setLayout({ left, top, scale, barTop: stackTop, listTop: top + h + GAP, edge: mine ? { right: vw - left - w } : { left } });
+    const vv = window.visualViewport;
+    let frame = 0;
+    function measure() {
+      frame = 0;
+      if (!list.current) return;
+      const vw = window.innerWidth;
+      const vh = vv?.height ?? window.innerHeight;
+      const y = Math.max(0, vv?.offsetTop ?? 0);
+      const barH = bar.current ? bar.current.offsetHeight + GAP : 0;
+      const available = Math.max(0, vh - 2 * EDGE - barH - GAP);
+      // Leave a usable, scrollable action list even in landscape with the keyboard up.
+      const reserve = Math.min(rect.height, available * .28);
+      list.current.style.maxHeight = Math.floor(available - reserve) + "px";
+      const listH = list.current.offsetHeight;
+      const scale = Math.max(0, Math.min(1, (available - listH) / rect.height, (vw - 2 * GAP) / rect.width));
+      const w = rect.width * scale;
+      const h = rect.height * scale;
+      const mine = rect.left + rect.width / 2 > vw / 2;
+      const span = Math.max(w, bar.current?.offsetWidth ?? 0, list.current.offsetWidth);
+      const start = Math.min(Math.max(GAP, mine ? rect.right - span : rect.left), vw - span - GAP);
+      const left = mine ? start + span - w : start;
+      const stackTop = Math.min(Math.max(y + EDGE, rect.top - barH), y + vh - EDGE - (barH + h + GAP + listH));
+      const top = stackTop + barH;
+      setLayout({ left, top, scale, barTop: stackTop, listTop: top + h + GAP, edge: mine ? { right: vw - start - span } : { left: start } });
+    }
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(measure); };
+    measure();
+    vv?.addEventListener("resize", schedule);
+    vv?.addEventListener("scroll", schedule);
+    window.addEventListener("resize", schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      vv?.removeEventListener("resize", schedule);
+      vv?.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+    };
   }, [rect]);
 
   // Start where the message is in the chat, then fly to the menu position (and back when closing).
@@ -148,7 +173,7 @@ function TouchMenu({
   return (
     <div
       data-closing={closing || undefined}
-      className="fade-in fixed inset-0 z-[70] bg-[var(--scrim)] backdrop-blur-md"
+      className="fade-in fixed inset-0 z-[70] data-[closing]:pointer-events-none bg-[var(--scrim)] backdrop-blur-md"
       onPointerDown={(e) => e.target === e.currentTarget && onClose()}
       onContextMenu={(e) => {
         e.preventDefault();
@@ -181,7 +206,7 @@ function TouchMenu({
         ref={list}
         role="menu"
         aria-label="Действия с сообщением"
-        className={clsx("menu-pop fixed w-60 max-w-[calc(100vw-16px)]", right ? "origin-top-right" : "origin-top-left")}
+        className={clsx("menu-pop fixed w-60 max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-2xl shadow-[var(--shadow-float)]", right ? "origin-top-right" : "origin-top-left")}
         style={layout ? { top: layout.listTop, ...layout.edge } : hidden}
       >
         <Actions actions={actions} touch onClose={onClose} />
@@ -200,6 +225,7 @@ function Reactions({ reactions, onReact, onClose }: { reactions?: ChatReaction[]
           <button
             key={emoji}
             type="button"
+            onPointerDown={e => e.preventDefault()}
             aria-label={`Реакция ${emoji}`}
             aria-pressed={mine}
             onClick={() => {

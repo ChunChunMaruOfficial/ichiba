@@ -1,0 +1,2 @@
+ALTER TABLE "User" ADD COLUMN "chatAutoDecision" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "BuyRequest" ADD COLUMN "chatDecision" JSONB;

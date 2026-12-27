@@ -16,7 +16,7 @@ export function PinnedBar({ pins, onJump, onUnpin }: { pins: ChatPin[]; onJump: 
   const pin = pins[i];
   const bars = Math.min(pins.length, 4);
   return (
-    <div className="flex items-center gap-2 border-b border-line bg-surface/80 px-4 py-1.5 backdrop-blur">
+    <div className="chat-pins flex items-center gap-2 border-b border-line bg-surface/80 px-4 py-1.5 backdrop-blur">
       <button
         type="button"
         onClick={() => {

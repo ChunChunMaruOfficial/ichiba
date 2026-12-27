@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { IconPin, IconX } from "@/components/ui";
 import { uploadPhoto } from "@/lib/upload";
 import { uploadVideo, VIDEO_ACCEPT } from "@/lib/video";
@@ -161,6 +161,17 @@ export interface ComposerHandle {
   setText: (text: string) => void;
 }
 
+function fitDraft(el: HTMLTextAreaElement) {
+  const top = el.scrollTop;
+  el.style.height = "auto";
+  el.style.height = Math.min(el.scrollHeight + 2, 160) + "px";
+  // WebKit may leave a pasted multiline draft scrolled to its first line.
+  // Preserve manual scrolling and edits in the middle of the text.
+  if (el === document.activeElement && el.selectionStart === el.value.length) {
+    el.scrollTop = el.scrollHeight;
+  } else if (top) el.scrollTop = top;
+}
+
 /** The message field: reply / edit bar, attachments strip, 📎 menu, Enter to send, ↑ to edit the last message. */
 export const Composer = forwardRef<
   ComposerHandle,
@@ -196,7 +207,7 @@ export const Composer = forwardRef<
   const [editId, setEditId] = useState<string | undefined>(undefined);
 
   useImperativeHandle(ref, () => ({
-    focus: () => input.current?.focus(),
+    focus: () => input.current?.focus({ preventScroll: true }),
     setText: (text) => setDraft(text),
   }));
 
@@ -211,16 +222,16 @@ export const Composer = forwardRef<
       setSaved("");
     }
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!editId) return;
     const el = input.current;
-    el?.focus();
+    el?.focus({ preventScroll: true });
     el?.setSelectionRange(el.value.length, el.value.length);
   }, [editId]);
 
   const replyId = replyTo?.id;
-  useEffect(() => {
-    if (replyId) input.current?.focus();
+  useLayoutEffect(() => {
+    if (replyId) input.current?.focus({ preventScroll: true });
   }, [replyId]);
 
   // The unsent text (not an edit in progress) is written through to this device.
@@ -234,13 +245,24 @@ export const Composer = forwardRef<
     }
   }, [draft, storageKey, editId]);
 
-  // Grow with the text up to ~6 lines.
-  useEffect(() => {
+  // Measure before paint, including width changes after rotation and font loading.
+  useLayoutEffect(() => {
     const el = input.current;
     if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight + 2, 160)}px`;
+    fitDraft(el);
   }, [draft]);
+  useLayoutEffect(() => {
+    const el = input.current;
+    if (!el) return;
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      fitDraft(el);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const items = attachments.items;
   const uploading = items.some((a) => !a.error && a.progress < 1);
@@ -258,19 +280,19 @@ export const Composer = forwardRef<
     onSend(body, attachments.take());
     setDraft("");
     // Phones: keep the keyboard up for the next message.
-    input.current?.focus();
+    input.current?.focus({ preventScroll: true });
   };
 
   return (
-    <div className="border-t border-line bg-paper px-3 pb-[calc(0.6rem+env(safe-area-inset-bottom))] pt-2 sm:px-4">
+    <div className="chat-composer relative border-t border-line bg-paper px-2 pt-2 sm:px-4">
       {(replyTo || editing) && (
-        <div className="fade-in mb-2 flex items-center gap-3 pl-1">
+        <div className="chat-quote fade-in mb-2 flex items-center gap-3 pl-1">
           <span className="text-shu">{editing ? <IconEdit /> : <IconReply />}</span>
           <div className="min-w-0 flex-1 border-l-2 border-shu pl-2.5 leading-tight">
-            <p className="text-[13px] font-semibold text-shu">{editing ? "Редактирование" : replyTo!.mine ? "В ответ себе" : `В ответ @${counterpart}`}</p>
+            <p className="truncate text-[13px] font-semibold text-shu">{editing ? "Редактирование" : replyTo!.mine ? "В ответ себе" : `В ответ @${counterpart}`}</p>
             <p className="truncate text-sm text-ink-2">{previewOf((editing ?? replyTo)!)}</p>
           </div>
-          <button type="button" onClick={onCancel} aria-label={editing ? "Отменить редактирование" : "Отменить ответ"} className="grid size-9 place-items-center rounded-full text-muted hover:bg-ink/5 hover:text-ink">
+          <button type="button" onClick={onCancel} aria-label={editing ? "Отменить редактирование" : "Отменить ответ"} onPointerDown={e => e.preventDefault()} className="grid size-9 place-items-center rounded-full text-muted hover:bg-ink/5 hover:text-ink">
             <IconX />
           </button>
         </div>
@@ -317,7 +339,7 @@ export const Composer = forwardRef<
         </ul>
       )}
       <form
-        className="flex items-end gap-1.5"
+        className="relative flex items-end gap-1.5"
         onSubmit={(e) => {
           e.preventDefault();
           submit();
@@ -339,7 +361,7 @@ export const Composer = forwardRef<
             {menu && (
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setMenu(false)} />
-                <div role="menu" className="menu-pop absolute bottom-full left-0 z-50 mb-2 w-60 overflow-hidden rounded-2xl bg-surface py-1.5 shadow-[var(--shadow-float)] ring-1 ring-line" style={{ transformOrigin: "bottom left" }}>
+                <div role="menu" className="menu-pop absolute bottom-full left-0 z-50 mb-2 max-h-[calc(var(--vvh,100dvh)-76px)] w-60 max-w-[80vw] overflow-y-auto rounded-2xl bg-surface py-1.5 shadow-[var(--shadow-float)] ring-1 ring-line" style={{ transformOrigin: "bottom left" }}>
                   <button
                     type="button"
                     role="menuitem"
@@ -374,7 +396,7 @@ export const Composer = forwardRef<
               onChange={(e) => {
                 if (e.target.files?.length) attachments.add(e.target.files);
                 e.target.value = "";
-                input.current?.focus();
+                input.current?.focus({ preventScroll: true });
               }}
             />
           </div>
@@ -388,7 +410,7 @@ export const Composer = forwardRef<
           rows={1}
           value={draft}
           maxLength={2000}
-          enterKeyHint="send"
+          enterKeyHint="enter"
           onChange={(e) => {
             setDraft(e.target.value);
             if (e.target.value.trim()) onTyping();
@@ -415,17 +437,10 @@ export const Composer = forwardRef<
             }
           }}
           placeholder={editing ? "Изменить сообщение…" : items.length ? "Подпись…" : "Сообщение…"}
-          className="max-h-40 min-h-11 min-w-0 flex-1 resize-none rounded-[22px] border border-line-strong bg-transparent px-4 py-2.5 text-[15px] leading-[22px] outline-none pointer-coarse:text-base focus-visible:border-ink focus-visible:shadow-[inset_0_0_0_0.5px_var(--ink)]"
+          className="max-h-40 min-h-11 min-w-0 flex-1 resize-none rounded-[22px] border border-line-strong bg-surface/75 py-2.5 pl-4 pr-12 text-base leading-[22px] outline-none transition-colors focus:border-indigo focus:bg-surface"
         />
-        {/* The send button appears only once there is something to send: it slides in, growing and turning
-            into place, and leaves the same way when the field is cleared. */}
-        <div
-          className={clsx(
-            // Clipped: the hidden button must not stick out past the screen edge (it would widen the page on phones).
-            "shrink-0 overflow-hidden transition-[width,margin] duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] motion-reduce:transition-none",
-            showSend ? "w-11" : "-ml-1.5 w-0",
-          )}
-        >
+        {/* A fixed inset keeps wrapping and the caret stable while the arrow appears. */}
+        <div className={clsx("absolute bottom-0 right-0", !showSend && "pointer-events-none")}>
           <button
             type="submit"
             disabled={!canSend}
@@ -437,9 +452,9 @@ export const Composer = forwardRef<
             onPointerDown={(e) => e.preventDefault()}
             onMouseDown={(e) => e.preventDefault()}
             className={clsx(
-              "grid size-11 place-items-center rounded-full bg-accent text-accent-ink transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] hover:bg-accent-hover active:scale-90 motion-reduce:transition-none",
+              "grid size-11 place-items-center rounded-full text-accent-ink transition-[scale,rotate,opacity] duration-200 ease-out before:absolute before:inset-1 before:rounded-full before:bg-accent hover:before:bg-accent-hover active:scale-90 [&>svg]:relative motion-reduce:transition-none",
               // Dimmed while it can't send yet (an upload failed); fully gone while there is nothing to send.
-              showSend ? "translate-x-0 rotate-0 scale-100 opacity-100 disabled:opacity-35" : "pointer-events-none translate-x-3 -rotate-45 scale-50 opacity-0",
+              showSend ? "rotate-0 scale-100 opacity-100 disabled:opacity-35" : "pointer-events-none -rotate-45 scale-50 opacity-0",
             )}
           >
             {editing ? <IconCheck className="size-6" /> : <IconSend className="size-6" />}

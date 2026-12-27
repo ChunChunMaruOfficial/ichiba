@@ -56,6 +56,7 @@ import { AdminDisputesController, DisputesService } from './requests/disputes.js
 import { CarriersController } from './shipping/carriers.controller.js';
 import { DeliveryController, DeliveryOperations } from './shipping/operations.js';
 import { ShippingController } from './shipping/shipping.controller.js';
+import { ChatDecisionController } from './requests/chat-decision.js';
 import { RequestsController } from './requests/requests.controller.js';
 import { RequestsService } from './requests/requests.service.js';
 import { UsersController, UsersService } from './users/users.service.js';
@@ -126,6 +127,7 @@ const BEHIND_EDGE = !!(process.env.TRUST_PROXY || process.env.RAILWAY_ENVIRONMEN
     DeliveryController,
     ShippingController,
     RequestsController,
+    ChatDecisionController,
     AdminDisputesController,
     OffersController,
     AuctionsController,

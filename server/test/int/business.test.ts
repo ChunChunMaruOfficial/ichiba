@@ -103,6 +103,76 @@ beforeEach(() => {
   sent.length = 0;
 });
 
+test('chat decision requires fresh two-sided context, consent, a matching vote and a single-use countdown', async () => {
+  const { ChatDecisionController } = await import('../../src/requests/chat-decision.js');
+  const seller = await user();
+  const buyer = await user();
+  let verdict = 'ACCEPT';
+  const ai = { available: true, run: async () => ({ blocked: [], votes: [{ value: {
+    decision: verdict, unconditional: true, sellerTurn: 2, buyerTurn: 1, confidence: 'high',
+  } }] }) };
+  const service = new ChatDecisionController(prisma, ai as Any, requests);
+  const prepare = async (body: string) => {
+    const item = await listing(seller.id);
+    const order = await requests.create(buyer.id, { listingIds: [item.id], source: 'BUY', deliveryMethod: 'IN_PERSON' });
+    const thread = await prisma.thread.create({ data: { buyerId: buyer.id, sellerId: seller.id, listingId: item.id, requestId: order.id } });
+    const base = Date.now();
+    const send = (senderId: string, text: string, ms: number) => prisma.message.create({ data: {
+      threadId: thread.id, senderId, body: text, createdAt: new Date(base + ms),
+    } });
+    const message = await send(seller.id, body, 10);
+    const ref = { threadId: thread.id, messageId: message.id };
+    const suggest = (actor = seller) => service.suggest(actor.auth, order.id, ref);
+    assert.equal((await suggest()).decision, null);
+    await send(buyer.id, 'Хочу купить', 1);
+    assert.equal((await suggest(buyer)).decision, null);
+    const mature = async () => {
+      const { chatDecision } = await prisma.buyRequest.findUniqueOrThrow({ where: { id: order.id } });
+      await prisma.buyRequest.update({ where: { id: order.id }, data: { chatDecision: { ...chatDecision as object, due: Date.now() - 100 } } });
+    };
+    return { order, item, suggest, mature, send };
+  };
+  const a = await prepare('Принимаю заказ!');
+  ai.available = false;
+  assert.equal((await a.suggest()).decision, null);
+  ai.available = true;
+  verdict = 'DECLINE';
+  assert.equal((await a.suggest()).decision, null);
+  verdict = 'ACCEPT';
+  const first = (await a.suggest()).decision!;
+  assert.equal(first.action, 'ACCEPT');
+  assert.equal((await a.suggest()).decision, null);
+  await rejects(service.apply(seller.auth, a.order.id, first), 409);
+  await a.mature();
+  await rejects(service.apply(buyer.auth, a.order.id, first), 409);
+  await prisma.user.update({ where: { id: seller.id }, data: { chatAutoDecision: false } });
+  await rejects(service.apply(seller.auth, a.order.id, first), 409);
+  await prisma.user.update({ where: { id: seller.id }, data: { chatAutoDecision: true } });
+  assert.equal((await service.apply(seller.auth, a.order.id, first)).status, 'WAITING_HANDOVER');
+  assert.equal(await statusOf(a.item.id), 'RESERVED');
+  await rejects(service.apply(seller.auth, a.order.id, first), 409);
+
+  const b = await prepare('Подтверждаю заказ');
+  const pending = (await b.suggest()).decision!;
+  await b.mature();
+  await b.send(buyer.id, 'Подождите', 50);
+  await rejects(service.apply(seller.auth, b.order.id, pending), 409);
+  assert.equal(await statusOf(b.item.id), 'PUBLISHED');
+
+  verdict = 'DECLINE';
+  const c = await prepare('Отклоняю запрос');
+  const cancelled = (await c.suggest()).decision!;
+  await c.mature();
+  await service.cancel(seller.auth, c.order.id, cancelled);
+  await rejects(service.apply(seller.auth, c.order.id, cancelled), 409);
+  assert.equal((await c.suggest()).decision, null);
+  const d = await prepare('Отклоняю заказ');
+  const decline = (await d.suggest()).decision!;
+  await d.mature();
+  assert.equal((await service.apply(seller.auth, d.order.id, decline)).status, 'DECLINED');
+  assert.equal(await statusOf(d.item.id), 'PUBLISHED');
+});
+
 test('shipping snapshots stay private and manual drafts never mark orders in transit', async () => {
   const { ShippingController } = await import('../../src/shipping/shipping.controller.js');
   const shipping = new ShippingController(prisma);

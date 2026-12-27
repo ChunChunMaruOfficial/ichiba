@@ -118,6 +118,7 @@ export const MessageBubble = memo(function MessageBubble(p: BubbleProps) {
                 {m.reactions.map((r) => (
                   <button
                     key={r.emoji}
+                    onPointerDown={e => { e.stopPropagation(); e.preventDefault(); }}
                     type="button"
                     aria-pressed={r.mine}
                     aria-label={`${r.emoji} ${r.count}${r.mine ? ", ваша реакция" : ""}`}
@@ -126,11 +127,11 @@ export const MessageBubble = memo(function MessageBubble(p: BubbleProps) {
                       if (!p.selecting) p.onReact(m, r.emoji);
                     }}
                     className={clsx(
-                      "pop inline-flex h-7 items-center gap-1 rounded-full px-2 text-sm transition-colors",
+                      "inline-flex min-h-8 active:scale-95 items-center gap-1 rounded-full px-2 text-sm transition-colors",
                       m.mine ? (r.mine ? "bg-accent-ink text-accent" : "bg-accent-ink/15") : r.mine ? "bg-accent text-accent-ink" : "bg-ink/5",
                     )}
                   >
-                    <span className="text-base leading-none">{r.emoji}</span>
+                    <span key={r.count + String(r.mine)} className="chat-react text-base leading-none">{r.emoji}</span>
                     {r.count > 1 && <span className="tabular text-xs font-semibold">{r.count}</span>}
                   </button>
                 ))}

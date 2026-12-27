@@ -172,6 +172,10 @@ export function useKeyboardInsets() {
       schedule();
     };
 
+    // Safari may finish panning after the last keyboard resize. Re-read the
+    // viewport at the end of the gesture and on back/forward cache restores.
+    vv?.addEventListener("scrollend", schedule);
+    window.addEventListener("pageshow", schedule);
     document.addEventListener("focusin", onFocus);
     document.addEventListener("focusout", schedule);
     vv?.addEventListener("resize", schedule);
@@ -182,6 +186,8 @@ export function useKeyboardInsets() {
     return () => {
       cancelAnimationFrame(frame);
       cancelAnimationFrame(reveal);
+      vv?.removeEventListener("scrollend", schedule);
+      window.removeEventListener("pageshow", schedule);
       document.removeEventListener("focusin", onFocus);
       document.removeEventListener("focusout", schedule);
       vv?.removeEventListener("resize", schedule);
