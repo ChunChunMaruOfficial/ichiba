@@ -133,7 +133,7 @@ export class ChatService {
     const role = t.buyerId === viewerId ? 'buyer' : 'seller';
     const readAt = role === 'buyer' ? t.buyerReadAt : t.sellerReadAt;
     const last = t.messages.find((m) => visible(m, viewerId));
-    const newest = role === 'seller' ? t.messages.find(m => !m.assistantReply) : t.messages[0];
+    const newest = t.messages.find(m => visible(m, viewerId) && (role !== 'seller' || !m.assistantReply));
     return {
       id: t.id,
       role,
@@ -204,9 +204,22 @@ export class ChatService {
     return this.serialize(t, userId);
   }
 
+  async removeThread(userId: string, id: string) {
+    await this.members(id, userId);
+    // Keep the thread and deal intact. The next visible message restores the row.
+    await this.prisma.$transaction([
+      this.prisma.message.updateMany({
+        where: { threadId: id, deletedAt: null, NOT: { hiddenFor: { has: userId } } },
+        data: { hiddenFor: { push: userId } },
+      }),
+      this.prisma.messagePin.deleteMany({ where: { threadId: id, userId, forAll: false } }),
+    ]);
+    return { ok: true };
+  }
+
   async list(userId: string) {
     const rows = await this.prisma.thread.findMany({
-      where: { OR: [{ buyerId: userId }, { sellerId: userId }], messages: { some: {} } },
+      where: { OR: [{ buyerId: userId }, { sellerId: userId }], messages: { some: { deletedAt: null, NOT: { hiddenFor: { has: userId } } } } },
       include: threadInclude,
       orderBy: { lastMessageAt: 'desc' },
       take: 100,
@@ -295,7 +308,7 @@ export class ChatService {
     return { ...this.message(m, userId), notice };
   }
 
-  async send(userId: string, id: string, input: { body: string; replyToId?: string; photoIds: string[]; videoIds: string[] }) {
+  async send(userId: string, id: string, input: { body: string; replyToId?: string; photoIds: string[]; videoIds: string[] }, onCreate?: (tx: Prisma.TransactionClient, messageId: string) => Promise<void>) {
     const t = await this.load(id, userId);
     const photoIds = [...new Set(input.photoIds)];
     const videoIds = [...new Set(input.videoIds)];
@@ -336,7 +349,11 @@ export class ChatService {
           risk: (check?.immediate ?? undefined) as Prisma.InputJsonValue | undefined,
         },
       });
-      for (const [order, photoId] of photoIds.entries()) await tx.photo.update({ where: { id: photoId }, data: { messageId: created.id, order } });
+      if (onCreate) await onCreate(tx, created.id);
+      for (const [order, photoId] of photoIds.entries()) {
+        const attached = await tx.photo.updateMany({ where: { id: photoId, ownerId: userId, messageId: null, listingId: null }, data: { messageId: created.id, order } });
+        if (!attached.count) throw new BadRequestException('Загрузите фото ещё раз');
+      }
       if (videoIds.length) await tx.video.updateMany({ where: { id: { in: videoIds } }, data: { messageId: created.id } });
       await tx.thread.update({ where: { id }, data: { lastMessageAt: now, ...(t.buyerId === userId ? { buyerReadAt: now } : { sellerReadAt: now }) } });
       return created;
@@ -349,7 +366,7 @@ export class ChatService {
       background(this.guard.review({ messageId: m.id, threadId: id, senderId: userId, recipientId: other, signals: check.signals, masked: check.masked, immediate: check.immediate }));
     }
     const result = await this.deliver(t, userId, m.id, notices(check?.masked ? CARD_NOTICE : null, contacts?.notice));
-    if (this.assistant && userId === t.buyerId && t.seller.brandVerifiedAt && !t.assistantPaused &&
+    if (!onCreate && this.assistant && userId === t.buyerId && t.seller.brandVerifiedAt && !t.assistantPaused &&
         (t.seller.shopAssistant as { enabled?: boolean } | null)?.enabled) {
       background(this.assistant.answer(id, m.id).then(async replyId => {
         if (replyId) await this.deliver(t, t.sellerId, replyId, null);
@@ -495,7 +512,7 @@ export class ChatService {
       FROM "Thread" t
       CROSS JOIN LATERAL (
         SELECT m."senderId", m."createdAt" FROM "Message" m
-        WHERE m."threadId" = t.id AND m."deletedAt" IS NULL
+        WHERE m."threadId" = t.id AND m."deletedAt" IS NULL AND NOT (${userId} = ANY(m."hiddenFor"))
           AND (t."sellerId" <> ${userId} OR NOT m."assistantReply")
         ORDER BY m."createdAt" DESC LIMIT 1
       ) last
@@ -542,6 +559,11 @@ export class ChatController {
   @Post()
   open(@CurrentUser() user: AuthUser, @Body(new ZodPipe(OpenDto)) dto: z.infer<typeof OpenDto>) {
     return this.chat.open(user.id, dto);
+  }
+
+  @Delete(':id')
+  removeThread(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.chat.removeThread(user.id, id);
   }
 
   @Get(':id')

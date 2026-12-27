@@ -46,7 +46,7 @@ export class UsersService {
           bio: true,
           sizes: true,
           bodyMeasurements: true,
-          bundleDiscounts: true, freeShippingFrom: true, deliveryNote: true,
+          eripUrl: true, bundleDiscounts: true, freeShippingFrom: true, deliveryNote: true,
           emailPrefs: true,
           uiPrefs: true,
           notifyEmail: true,
@@ -107,7 +107,7 @@ export class UsersService {
   /** A part of the profile and settings (PATCH /users/me; the assistant chat changes settings through it too). */
   async updateMe(userId: string, dto: UpdateMe) {
     const { onboarded, foundVia, sizes, bodyMeasurements, bundleDiscounts, emailPrefs, avatarId, uiPrefs, sameAs, ...rest } = dto;
-    const brandOnly = rest.brandName !== undefined || bundleDiscounts !== undefined || rest.freeShippingFrom !== undefined || rest.deliveryNote !== undefined;
+    const brandOnly = rest.eripUrl !== undefined || rest.brandName !== undefined || bundleDiscounts !== undefined || rest.freeShippingFrom !== undefined || rest.deliveryNote !== undefined;
     const storedPrefs = uiPrefs !== undefined ? ((await this.prisma.user.findUnique({ where: { id: userId }, select: { uiPrefs: true } }))?.uiPrefs as object | null) ?? {} : undefined;
     // A part of the mail settings (one switch) is merged into what is stored, as the look settings are.
     const storedMail = emailPrefs !== undefined ? emailPrefsOf((await this.prisma.user.findUnique({ where: { id: userId }, select: { emailPrefs: true } }))?.emailPrefs) : undefined;
@@ -169,6 +169,13 @@ export const UpdateMeDto = z.object({
   bodyMeasurements: BodyMeasurementsDto.nullish(),
   bundleDiscounts: BundleTiersDto.optional(),
   freeShippingFrom: z.number().int().min(1).max(1000000).nullable().optional(),
+  eripUrl: z.string().trim().max(900).refine(v => {
+    try {
+      const u = new URL(v);
+      return u.origin === 'https://pay.raschet.by' && !u.username && !u.password && !u.hash &&
+        u.pathname === '/' && u.search.length > 1 && !/[\s\\]/.test(v);
+    } catch { return false; }
+  }, 'Вставьте полную платёжную ссылку https://pay.raschet.by/?…').nullable().optional(),
   deliveryNote: z.string().trim().max(120).nullable().optional(),
   emailPrefs: z.object({ deals: z.boolean().optional(), notifyOff: z.array(z.enum(NOTIFY_GROUPS)).max(NOTIFY_GROUPS.length).optional() }).strict().optional(),
   /** A part of the look settings (client lib/prefs.ts): merged into what is stored. */

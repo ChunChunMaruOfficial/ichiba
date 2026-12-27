@@ -56,8 +56,9 @@ export function DealActions({ deal, onChange, compact }: { deal: Deal; onChange:
       </Button>,
     );
   }
-  if (seller && deal.status === "WAITING_HANDOVER") {
-    if (deal.deliveryMethod === "DELIVERY")
+  const unpaid = !!deal.erip && deal.erip.status !== "paid";
+  if (!unpaid && seller && deal.status === "WAITING_HANDOVER") {
+    if (!unpaid && deal.deliveryMethod === "DELIVERY")
       buttons.push(
         <Button key="track" size={size} onClick={() => setDialog("tracking")}>
           Ввести трек-номер
@@ -77,7 +78,7 @@ export function DealActions({ deal, onChange, compact }: { deal: Deal; onChange:
       </ButtonLink>,
     );
   }
-  if (!seller && ["WAITING_HANDOVER", "HANDED_OVER", "IN_TRANSIT"].includes(deal.status)) {
+  if (!unpaid && !seller && ["WAITING_HANDOVER", "HANDED_OVER", "IN_TRANSIT"].includes(deal.status)) {
     buttons.push(
       <Button key="received" size={size} variant={deal.status === "WAITING_HANDOVER" ? "secondary" : "primary"} loading={busy === "received"} onClick={() => run("received", "received", undefined, "Сделка завершена")}>
         Я получил вещь
@@ -91,7 +92,7 @@ export function DealActions({ deal, onChange, compact }: { deal: Deal; onChange:
       </ButtonLink>,
     );
   }
-  const canCancel = (deal.status === "PENDING_SELLER" && !seller) || deal.status === "WAITING_HANDOVER" || deal.status === "ACCEPTED";
+  const canCancel = (deal.status === "PENDING_SELLER" && !seller) || (deal.status === "WAITING_HANDOVER" && !["review", "paid"].includes(deal.erip?.status ?? "")) || deal.status === "ACCEPTED";
   if (canCancel && !compact) {
     buttons.push(
       <Button key="cancel" size={size} variant="ghost" onClick={() => setDialog("cancel")}>
@@ -200,6 +201,7 @@ export function DealCard({ deal, onChange, plain }: { deal: Deal; onChange: (d: 
         {!plain && (
           <div className="flex flex-wrap items-center gap-2">
             <DealBadge status={deal.status} role={deal.role} />
+            {deal.erip && <span className="text-xs text-indigo">ЕРИП · {({pending:"ожидает оплаты", review:"проверка чека", paid:"оплачено", rejected:"платёж не найден"})[deal.erip.status]}</span>}
           </div>
         )}
         <p className="truncate font-medium">

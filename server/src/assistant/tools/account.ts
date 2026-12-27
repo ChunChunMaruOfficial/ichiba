@@ -1,3 +1,4 @@
+import { mailLabels } from './overview.js';
 import { z } from 'zod';
 import { CITIES } from '../../catalog/catalog.js';
 import { BundleTiersDto } from '../../listings/bundle.js';
@@ -48,10 +49,11 @@ const LABEL: Record<keyof ArgsT, string> = {
 async function state(ctx: ToolCtx) {
   const u = await ctx.prisma.user.findUniqueOrThrow({
     where: { id: ctx.userId },
-    select: { city: true, bio: true, sizes: true, bodyMeasurements: true, bundleDiscounts: true, uiPrefs: true, tgPrefs: true, emailPrefs: true, tgChatId: true, tgSessionVersion: true, sessionVersion: true },
+    select: { notifyEmail: true, city: true, bio: true, sizes: true, bodyMeasurements: true, bundleDiscounts: true, uiPrefs: true, tgPrefs: true, emailPrefs: true, tgChatId: true, tgSessionVersion: true, sessionVersion: true },
   });
   const ui = (u.uiPrefs ?? {}) as { cardStyle?: string; theme?: string };
   return {
+    mailLinked: !!u.notifyEmail,
     linked: !!u.tgChatId && u.tgSessionVersion === u.sessionVersion,
     values: {
       city: u.city,
@@ -96,8 +98,28 @@ export const accountSettings: Tool<ArgsT> = {
   about: 'Изменить настройки аккаунта: город, описание профиля, размеры и мерки, скидку за комплект, вид карточек и тему, уведомления в Telegram и письма. Передавай только то, что просили поменять.',
   args: Args,
   kind: 'write',
+  async ask(ctx, a) {
+    if (a.emailOff && !(await state(ctx)).mailLinked) throw new Refusal('Сначала подтвердите почту для уведомлений в настройках.', ['settings_email']);
+    const changes = Object.keys(a).map(key => {
+      if (key === 'emailOff') {
+        const enabled = NOTIFY_GROUPS.filter(k => !a.emailOff!.includes(k));
+        if (!enabled.length) return 'выключить все шесть групп писем';
+        if (enabled.length === NOTIFY_GROUPS.length) return 'включить все шесть групп писем';
+        return 'оставить включёнными только письма про ' + enabled.map(k => mailLabels[k]).join(', ');
+      }
+      if (key === 'theme' && a.theme) return 'тема — ' + { dark: 'тёмная', light: 'светлая', system: 'системная' }[a.theme];
+      if (key === 'cardStyle') return 'карточки — ' + (a.cardStyle === 'minimal' ? 'минималистичные' : 'подробные');
+      const value = a[key as keyof ArgsT];
+      const label = LABEL[key as keyof ArgsT];
+      if (value === null || value === '') return 'очистить поле «' + label + '»';
+      if (typeof value === 'string') return label + ' — ' + value;
+      return 'обновить ' + label;
+    });
+    return 'Изменить настройки?\n' + changes.join('\n');
+  },
   async run(ctx, given) {
-    const { linked, values } = await state(ctx);
+    const { linked, mailLinked, values } = await state(ctx);
+    if (given.emailOff && !mailLinked) throw new Refusal('Сначала подтвердите почту для уведомлений в настройках.', ['settings_email']);
     // Sizes and measurements are stored whole: a part named in the chat («обувь 42») is added to what is there.
     const a: ArgsT = {
       ...given,

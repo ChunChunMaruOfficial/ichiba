@@ -3,8 +3,10 @@
  * in a fraction of a second and work when no provider answers. Only whole, unambiguous phrases: anything with a word
  * this file doesn't know («на куртки», «кроме пальто») goes to the model as before.
  */
+import { NOTIFY_GROUPS } from '../mail/templates.js';
+
 export interface QuickCall {
-  tool: 'bump' | 'set_price';
+  tool: 'bump' | 'set_price' | 'overview' | 'account_settings';
   args: Record<string, unknown>;
 }
 
@@ -30,6 +32,17 @@ const PRICE = new RegExp(`^(${LOWER}|${RAISE}) (?:цену|цены)${ALL}${AMOU
 
 export function quick(text: string): QuickCall | null {
   const t = clean(text);
+  const phrase = t.replace(/[?]+$/, '').trim().replace(/^(?:пожалуйста |можешь )/, '').replace(/ пожалуйста$/, '');
+  if (/^(?:что (?:тут |здесь |на ichiba |на площадке )?(?:обычно |чаще всего )?продают|(?:покажи )?статистик[ау] (?:платформы|сайта|площадки|ichiba|каталога)|сколько (?:вещей|товаров|объявлений) (?:на сайте|на площадке|в каталоге|на ichiba))$/.test(phrase))
+    return { tool: 'overview', args: { scope: 'catalog' } };
+  if (/^(?:(?:покажи |расскажи )?(?:мой (?:аккаунт|профиль)|мою статистику|моя статистика|о моем аккаунте|статистику моего аккаунта)|что ты знаешь обо мне|сколько у меня (?:вещей|продаж|покупок))$/.test(phrase))
+    return { tool: 'overview', args: { scope: 'account' } };
+  if (/^(?:какие письма мне приходят|уведомления на почту|включены ли (?:у меня )?уведомления на почту)$/.test(phrase))
+    return { tool: 'overview', args: { scope: 'mail' } };
+  const mail = /^(включи|отключи|выключи|включить|отключить) (?:мне )?(?:все )?(?:уведомления на (?:мою )?почту|почтовые уведомления|письма на почту)(?: мне)?$/.exec(phrase);
+  if (mail) return { tool: 'account_settings', args: { emailOff: mail[1].startsWith('включ') ? [] : [...NOTIFY_GROUPS] } };
+  const theme = /^(?:включи|поставь|установи) (темную|светлую|системную) тему$/.exec(phrase);
+  if (theme) return { tool: 'account_settings', args: { theme: theme[1] === 'темную' ? 'dark' : theme[1] === 'светлую' ? 'light' : 'system' } };
   const bump = BUMP.exec(t);
   // «Подними» alone is not a request; with «цену» it is the price, handled below.
   if (bump && t !== bump[0].split(' ')[0]) {

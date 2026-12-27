@@ -172,9 +172,9 @@ export function LookEditor({ username, open, onClose, look, initial, onSaved, co
             <ul className="flex flex-wrap gap-2" aria-label="Выбранные вещи">
               {picked.map((c, i) => (
                 <li key={c.id} className="relative shrink-0">
-                  <button type="button" onClick={() => toggle(c)} aria-label={`Убрать «${c.title}»`} className="block h-20 w-16 rounded-xl bg-skeleton p-1 transition-opacity hover:opacity-80">
+                  <button type="button" onClick={() => toggle(c)} aria-label={`Убрать «${c.title}»`} className="block aspect-[3/4] w-16 overflow-hidden rounded-xl bg-skeleton transition-opacity hover:opacity-80">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    {c.cover && <img src={c.cover.urls.s} alt="" className="size-full object-contain" />}
+                    {c.cover && <img src={c.cover.urls.s} alt="" className="size-full object-cover" />}
                   </button>
                   <span className="pointer-events-none absolute left-1 top-1 grid size-5 place-items-center rounded-full bg-ink text-[11px] font-bold text-accent-ink">{i + 1}</span>
                 </li>
@@ -211,9 +211,9 @@ export function LookEditor({ username, open, onClose, look, initial, onSaved, co
               const n = picked.findIndex((x) => x.id === c.id);
               return (
                 <li key={c.id}>
-                  <button type="button" aria-pressed={n >= 0} disabled={n < 0 && picked.length >= limit} onClick={() => toggle(c)} title={c.title} className="relative block aspect-[4/5] w-full rounded-xl bg-skeleton p-1 transition-opacity hover:opacity-90 disabled:opacity-50 focus-visible:-outline-offset-2">
+                  <button type="button" aria-pressed={n >= 0} disabled={n < 0 && picked.length >= limit} onClick={() => toggle(c)} title={c.title} className="relative block aspect-[3/4] w-full overflow-hidden rounded-xl bg-skeleton transition-opacity hover:opacity-90 disabled:opacity-50 focus-visible:-outline-offset-2">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    {c.cover && <img src={c.cover.urls.s} alt={c.title} className="size-full object-contain" />}
+                    {c.cover && <img src={c.cover.urls.s} alt={c.title} className="size-full object-cover" />}
                     {n >= 0 && <span className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded-full bg-ink text-xs font-bold text-accent-ink">{n + 1}</span>}
                     {!c.priceNegotiable && <span className="absolute bottom-1.5 left-1.5 rounded bg-kraft/95 px-1 text-[10px] font-bold tabular text-kraft-ink">{listingPrice(c)}</span>}
                   </button>

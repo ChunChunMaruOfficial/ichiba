@@ -1,5 +1,6 @@
 "use client";
 
+import { IconReply, IconEdit } from "./chat/icons";
 import { ReviewThread } from "./review-thread";
 import { UmeBranch } from "./shop/ume-branch";
 import clsx from "clsx";
@@ -225,8 +226,11 @@ export function ReviewCard({ review: r, onChange, showListing = true, compact = 
         ) : (
           <span className="text-sm font-medium">@{r.author}</span>
         )}
+        {!compact && <span className="text-xs text-muted">Покупка подтверждена</span>}
         {r.dispute && <b className="text-sm">Спор</b>}
-        <span className="ml-auto text-xs text-muted">{timeAgo(r.createdAt)}</span>
+        <div className="ml-auto flex items-center gap-1">
+          <span className="text-xs text-muted">{timeAgo(r.createdAt)}</span>
+          {(r.mine || r.isSeller) && <ReviewThread icon id={r.id} buyer={r.mine} reply={!!r.reply} />}
         {!r.mine && (
           <button
             aria-label="Пожаловаться на отзыв"
@@ -237,10 +241,10 @@ export function ReviewCard({ review: r, onChange, showListing = true, compact = 
             <IconFlag className="size-4" />
           </button>
         )}
+        </div>
       </div>
       {!compact && (
-        <p className="text-xs text-ink-2">
-          Покупка подтверждена ·{" "}
+        <p className="text-xs text-ink-2 empty:hidden">
           {[
             r.size,
             r.color,
@@ -264,7 +268,7 @@ export function ReviewCard({ review: r, onChange, showListing = true, compact = 
             .join(" · ")}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 empty:hidden">
         {r.photos?.map((p, i) => (
           <button key={p} type="button" onClick={() => setZoom(p)} className="size-24 overflow-hidden rounded-lg transition hover:brightness-95" aria-label={"Открыть фото покупателя " + (i + 1)}>
             <Image unoptimized src={"/api/review-photos/" + p} width={96} height={96} className="size-24 rounded-lg object-cover" alt={"Фото покупателя " + (i + 1)} />
@@ -280,7 +284,15 @@ export function ReviewCard({ review: r, onChange, showListing = true, compact = 
           ))}
         </div>
       )}
-      {r.text && <p className="whitespace-pre-line text-[15px] leading-relaxed">{r.text}</p>}
+      <div className="flex items-center gap-1 empty:hidden">
+        {r.text && <p className="min-w-0 whitespace-pre-line text-[15px] leading-relaxed [overflow-wrap:anywhere]">{r.text}</p>}
+        {r.canReply && !replying && (
+          <button type="button" title={r.reply ? "Изменить ответ" : "Ответить"} aria-label={r.reply ? "Изменить ответ" : "Ответить"}
+            className="grid size-10 shrink-0 place-items-center rounded-full text-indigo hover:bg-indigo/10" onClick={() => setReplying(true)}>
+            {r.reply ? <IconEdit className="size-5" /> : <IconReply className="size-5" />}
+          </button>
+        )}
+      </div>
       {showListing && r.listing && (
         <Link href={`/item/${r.listing.id}`} className="w-fit text-xs text-ink-2 underline underline-offset-4">
           {r.listing.title}
@@ -324,14 +336,6 @@ export function ReviewCard({ review: r, onChange, showListing = true, compact = 
           </div>
         </div>
       )}
-      <div className="flex gap-4 text-xs">
-        {r.canReply && !replying && (
-          <button className="font-medium text-ink-2 underline underline-offset-4 hover:text-ink" onClick={() => setReplying(true)}>
-            {r.reply ? "Изменить ответ" : "Ответить"}
-          </button>
-        )}
-      </div>
-      {(r.mine || r.isSeller) && <ReviewThread id={r.id} buyer={r.mine} reply={!!r.reply} />}
       <ReportModal open={reportOpen} onClose={() => setReportOpen(false)} targetType="REVIEW" targetId={r.id} />
       {zoom && (
         <div className="fade-in fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4" onMouseDown={() => setZoom(null)}>

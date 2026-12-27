@@ -76,6 +76,10 @@ function Tracker({ deal }: { deal: Deal }) {
 
 function whatNext(deal: Deal): string | null {
   const buyer = deal.role === "buyer";
+  if (deal.status === "WAITING_HANDOVER" && deal.erip && deal.erip.status !== "paid") {
+    if (deal.erip.status === "review") return buyer ? "Магазин проверяет чек" : "Проверьте оплату и подтвердите её в чате";
+    return buyer ? "Откройте карточку ЕРИП в чате" : "Дождитесь оплаты перед передачей заказа";
+  }
   const phone = deal.counterpart.phone;
   const text: Partial<Record<RequestStatus, string>> = buyer
     ? {
@@ -115,6 +119,7 @@ function whatNext(deal: Deal): string | null {
 export function DealPanel({ deal, onChange }: { deal: Deal; onChange: (d?: Deal) => void }) {
   const money = useMoney();
   const [open, setOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [reviewLink, setReviewLink] = useState(() => typeof window !== "undefined" && window.location.hash === "#review");
   const [dispute, setDispute] = useState(false);
   const next = deal.status === "COMPLETED" ? null : whatNext(deal);
@@ -124,13 +129,27 @@ export function DealPanel({ deal, onChange }: { deal: Deal; onChange: (d?: Deal)
 
   return (
     <>
-      <button type="button" aria-label="Детали заказа" title="Детали заказа" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
+      <button type="button" aria-label="Детали заказа" title="Детали заказа" aria-haspopup="dialog" aria-expanded={open} onClick={() => { setHistoryOpen(false); setOpen(true); }}
         className="relative grid size-11 shrink-0 place-items-center rounded-full text-indigo hover:bg-indigo/10">
         <IconReceipt className="size-6" aria-hidden />
         {next && <span className="absolute right-2 top-2 size-2 rounded-full bg-shu ring-2 ring-paper" aria-hidden />}
       </button>
-      <Modal open={open} onClose={() => setOpen(false)} title={`${deal.role === "seller" ? "Продажа" : "Покупка"} №${deal.number}`} width="max-w-lg">
-        <div className="flex flex-col gap-5">
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        title={historyOpen ? "История заказа" : `${deal.role === "seller" ? "Продажа" : "Покупка"} №${deal.number}`}
+        onBack={historyOpen ? () => setHistoryOpen(false) : undefined}
+        backLabel="К деталям заказа"
+        headerAction={!historyOpen && (
+          <button type="button" onClick={() => setHistoryOpen(true)} aria-label="История заказа"
+            className="-my-2 flex min-h-11 items-center gap-1 text-sm font-medium text-indigo hover:underline">
+            История <span aria-hidden>→</span>
+          </button>
+        )}
+        width="max-w-lg"
+      >
+        {historyOpen && <div className="rise"><Tracker deal={deal} /></div>}
+        <div className={historyOpen ? "hidden" : "flex flex-col gap-5"}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <DealBadge status={deal.status} role={deal.role} />
             <Link href={`/u/${deal.counterpart.username}`} className="truncate text-sm text-indigo hover:underline">
@@ -162,17 +181,24 @@ export function DealPanel({ deal, onChange }: { deal: Deal; onChange: (d?: Deal)
                 ))}
               </ul>
             ) : null}
-            <p>
-              <span className="tabular font-semibold">Итого · {money.format(deal.priceTotal)}</span>
-              {negotiated && <s className="ml-2 text-muted">{money.format(deal.subtotal ?? deal.listPriceTotal)}</s>}
-              {deal.discountPercent > 0 && <span className="ml-2 text-ok">скидка за комплект −{deal.discountPercent}%</span>}
-              <span className="text-muted"> · оплата при получении</span>
+            {deal.items.length > 1 && (
+              <div className="flex items-baseline justify-between gap-3 py-1">
+                <span className="font-semibold">Итого</span>
+                <div className="flex flex-wrap items-baseline justify-end gap-x-2 text-right">
+                  {deal.discountPercent > 0 && <span className="text-xs text-ok">скидка за комплект −{deal.discountPercent}%</span>}
+                  {negotiated && <s className="tabular text-muted">{money.format(deal.subtotal ?? deal.listPriceTotal)}</s>}
+                  <span className="tabular whitespace-nowrap font-semibold">{money.format(deal.priceTotal)}</span>
+                </div>
+              </div>
+            )}
+            <p className="mt-1 text-[clamp(11px,3.4vw,14px)] text-muted">
+              <DeliveryLabel method={deal.deliveryMethod} /> · {deal.erip ? "ЕРИП" : "оплата при получении"}
             </p>
-            <p className="text-muted">
-              <DeliveryLabel method={deal.deliveryMethod} />
-              {deal.deliveryPayer && " · " + paymentLabel(deal.deliveryPayer)}
-              {deal.deliveryPoint ? ` · ${deal.deliveryPoint}` : deal.sellerCity ? ` · ${deal.sellerCity}` : ""}
-            </p>
+            {deal.deliveryMethod === "DELIVERY" && (
+              <p className="empty:hidden text-muted">
+                {[deal.deliveryPayer && paymentLabel(deal.deliveryPayer), deal.deliveryPoint].filter(Boolean).join(" · ")}
+              </p>
+            )}
           </div>
 
           {deal.items.filter((it) => it.sewnTo).map((it) => (
@@ -193,16 +219,7 @@ export function DealPanel({ deal, onChange }: { deal: Deal; onChange: (d?: Deal)
             </div>
           ))}
 
-          <details className="border-t border-line pt-3">
-            <summary className="cursor-pointer text-sm font-semibold">История заказа</summary>
-            <div className="mt-4"><Tracker deal={deal} /></div>
-          </details>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            {deal.status === "COMPLETED" && deal.role === "buyer" && (
-              <ButtonLink href={`/u/${deal.counterpart.username}`} variant="secondary" size="sm">
-                Гардероб продавца
-              </ButtonLink>
-            )}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 empty:hidden">
             {deal.status === "DECLINED" && deal.role === "buyer" && (
               <ButtonLink href={item ? `/item/${item.id}/similar` : "/"} size="sm">
                 Похожие вещи

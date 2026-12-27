@@ -994,7 +994,7 @@ export class ListingsService {
     const [users, listingCounts, ratings, viewerFollows, shops, channels] = await Promise.all([
       this.prisma.user.findMany({
         where: { id: { in: ids } },
-        select: { id: true, username: true, city: true, bio: true, createdAt: true, freeShippingFrom: true, deliveryNote: true, bundleDiscounts: true, brandVerifiedAt: true, brandName: true,
+        select: { id: true, username: true, city: true, bio: true, createdAt: true, eripUrl: true, freeShippingFrom: true, deliveryNote: true, bundleDiscounts: true, brandVerifiedAt: true, brandName: true,
           avatar: { select: { key: true, provider: true } },
           _count: { select: { followers: true, following: true, sales: { where: { status: 'COMPLETED' } } } },
         },
@@ -1025,7 +1025,7 @@ export class ListingsService {
     const followed = new Set(viewerFollows.map((f) => f.sellerId));
     return new Map(
       users.map((user) => {
-        const { bundleDiscounts, avatar, brandVerifiedAt, brandName, _count, ...profile } = user;
+        const { bundleDiscounts, avatar, brandVerifiedAt, brandName, eripUrl, _count, ...profile } = user;
         const rating = ratingOf.get(user.id);
         const summary = {
           /** «Бренд» status: the brand's name, or null. */
@@ -1040,6 +1040,7 @@ export class ListingsService {
           isFollowing: !!viewerId && viewerId !== user.id && followed.has(user.id),
           rating: rating?._count._all ? { avg: Math.round((rating._avg.rating ?? 0) * 10) / 10, count: rating._count._all } : null,
           bundleDiscounts: brandVerifiedAt ? tiersOf(bundleDiscounts) : [],
+          eripAvailable: !!(brandVerifiedAt && eripUrl),
           freeShippingFrom: brandVerifiedAt ? user.freeShippingFrom : null,
           deliveryNote: brandVerifiedAt ? user.deliveryNote : null,
           /** The catalogue mirrors the brand's own shop or channel and was read within a day: where from, and when. */

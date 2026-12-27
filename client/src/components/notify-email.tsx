@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import type { Me, NotifyGroup } from "@/lib/types";
 import { useSession } from "./session";
+import { Switch } from "./telegram-settings";
 import { useToast } from "./toast";
 import { Badge, Button, Field, Input } from "./ui";
 
@@ -36,18 +37,12 @@ function MailSwitches({ me }: { me: Me }) {
     }
   };
   return (
-    <ul className="flex flex-wrap gap-2" aria-label="Что приходит на почту">
-      {WHAT.map(([g, label]) => {
-        const on = !off.includes(g);
-        return (
-          <li key={g}>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" role="switch" className="wa-switch" checked={on} onChange={() => void toggle(g, label)} />
-              {label}
-            </label>
-          </li>
-        );
-      })}
+    <ul className="flex flex-col" aria-label="Что приходит на почту">
+      {WHAT.map(([g, label]) => (
+        <li key={g}>
+          <Switch checked={!off.includes(g)} label={label} onChange={() => void toggle(g, label)} />
+        </li>
+      ))}
     </ul>
   );
 }

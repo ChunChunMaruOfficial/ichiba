@@ -1,4 +1,5 @@
 "use client";
+import { PaymentChoice } from "@/components/erip";
 
 import { ActiveOrders, PastOrders, SizePicker, Suggestions } from "./cart-rows";
 import { quantity, selectCart, selectedSizes } from "@/lib/cart-selection";
@@ -6,7 +7,7 @@ import { TitleWithKanji } from "@/components/sections";
 import clsx from "clsx";
 import Link from "next/link";
 import { useState } from "react";
-import { carriers, chip, paymentLabel, useCheckoutShipping } from "@/components/shipping";
+import { carriers, paymentLabel, useCheckoutShipping } from "@/components/shipping";
 import useSWR from "swr";
 import { guestCart, useGuestCart } from "@/lib/guest-cart";
 import { useSession } from "@/components/session";
@@ -16,7 +17,7 @@ import { Nefuda } from "@/components/shop/nefuda";
 import { Receipt } from "@/components/shop/receipt";
 import { Masonry } from "@/components/masonry";
 import { Avatar } from "@/components/avatar";
-import { Button, ButtonLink, EmptyState, ErrorState, Field, IconCheck, IconX, Input, Modal, Skeleton, Textarea } from "@/components/ui";
+import { Button, ButtonLink, EmptyState, ErrorState, Field, IconCheck, IconHandshake, IconTruck, IconPlus, IconX, Input, Modal, Skeleton, Textarea } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { shownSize, DELIVERY_WAY, type DeliveryWay, deliveryWays, items as itemsLabel, PRICE_ON_REQUEST } from "@/lib/labels";
 import { useMoney } from "@/lib/money";
@@ -65,6 +66,7 @@ function Cart({ me }: { me: Me | null }) {
   const [comments, setComments] = useState<Record<string, string>>({});
   const [submitted, setSubmitted] = useState(0);
 
+  const [erip, setErip] = useState<Record<string, boolean>>({});
   const [methods, setMethods] = useState<Record<string, DeliveryWay>>({});
   const [editedPhone, setPhone] = useState<string>();
   const phone = editedPhone ?? me?.phone ?? "";
@@ -187,6 +189,7 @@ function Cart({ me }: { me: Me | null }) {
               listingIds: items.map((i) => i.id),
               // The total shown is sent along: a price the seller changed meanwhile comes back as PRICE_CHANGED.
               ...(anyNeg ? {} : { expectedTotal: g.total }),
+              erip: !!g.seller.eripAvailable && !!erip[g.seller.id],
               deliveryMethod: way,
               recipient: way === "DELIVERY" ? shipping.recipient(g.seller.id) : undefined,
               contactPhone: phone || null,
@@ -259,22 +262,34 @@ function Cart({ me }: { me: Me | null }) {
       }}>
         {submitted > 0 && <p role="status" className="text-sm text-indigo">Уже отправлено: {submitted}. Осталось проверить следующие заказы.</p>}
         {current ? <>
-          <div className="flex min-w-0 items-center gap-3">
-            <Avatar username={current.seller.username} avatar={current.seller.avatar} className="size-9 shrink-0" />
-            <div className="min-w-0 flex-1"><b className="block truncate">{name(current)}</b>
-              <p className="text-sm text-muted">{itemsLabel(current.availableCount)}</p>
-            </div>
-            <Nefuda className="tabular font-bold">{money.format(current.total)}</Nefuda>
+          <div className="max-h-[26svh] space-y-3 overflow-y-auto border-b border-line pb-4">
+            {current.items.map(i => (
+              <div key={i.id} className="flex items-center gap-3">
+                <div className="h-20 w-16 shrink-0 overflow-hidden rounded-xl bg-skeleton">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {i.cover && <img src={i.cover.urls.s} alt="" className="size-full object-cover" />}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 text-xs text-muted">
+                    <Avatar username={current.seller.username} avatar={current.seller.avatar} className="size-5 shrink-0" />
+                    <span className="truncate">{name(current)}</span>
+                  </div>
+                  <p className="mt-1 break-words text-[15px] font-semibold leading-snug">{i.title}</p>
+                  <p className="mt-1 text-sm text-muted">{selectedSizes(i).join(", ") || i.size}</p>
+                </div>
+                {(multiple || current.items.length > 1) && <span className="tabular text-sm font-semibold">{i.price == null ? PRICE_ON_REQUEST : money.format(i.price * quantity(i))}</span>}
+              </div>
+            ))}
           </div>
-          <details className="text-sm text-ink-2">
-            <summary className="cursor-pointer truncate">{current.items.map(i => i.title).join(", ")}</summary>
-            {current.items.map(i => <p key={i.id} className="mt-2 break-words">{i.title} · {selectedSizes(i).join(", ") || i.size} · {money.format((i.price ?? 0)*quantity(i))}</p>)}
-          </details>
           {current.discountPercent > 0 && <p className="text-sm text-indigo">Скидка −{current.discountPercent}% · экономия {money.format(current.discount)}</p>}
           {deliveryWays(current.deliveryOptions).length > 1 ?
-            <div className="flex flex-wrap gap-2">{deliveryWays(current.deliveryOptions).map(d =>
-              <button type="button" key={d} aria-pressed={wayOf(current) === d} className={chip(wayOf(current) === d)}
-                onClick={() => { setMethods(m => ({ ...m, [sid]: d })); setCopied(false); }}>{DELIVERY_WAY[d].title}</button>)}</div>
+            <div className="grid grid-cols-2 gap-1 rounded-2xl bg-ink/5 p-1">{deliveryWays(current.deliveryOptions).map(d =>
+              <button type="button" key={d} aria-pressed={wayOf(current) === d}
+                className="flex min-h-11 items-center justify-center gap-2 rounded-xl px-1 text-sm font-medium leading-tight transition-colors aria-pressed:bg-indigo aria-pressed:text-white"
+                onClick={() => { setMethods(m => ({ ...m, [sid]: d })); setCopied(false); }}>
+                {d === "IN_PERSON" ? <IconHandshake className="size-5 shrink-0" /> : <IconTruck className="size-5 shrink-0" />}
+                {DELIVERY_WAY[d].title}
+              </button>)}</div>
             : <h3 className="font-semibold">{DELIVERY_WAY[wayOf(current)].title}</h3>}
           {wayOf(current) === "DELIVERY" ? <>
             {shipping.render(sid)}
@@ -282,9 +297,14 @@ function Cart({ me }: { me: Me | null }) {
               <input type="checkbox" className="size-5 shrink-0 accent-indigo" checked={copied} onChange={e => setCopied(e.target.checked)} />
               Использовать этот адрес и для других заказов без адреса ({copyTo.length})
             </label>}
-          </> : <p className="text-sm text-ink-2">О встрече договоритесь в чате.</p>}
-          <details open={!!comments[sid]}>
-            <summary className="cursor-pointer text-sm text-indigo underline underline-offset-4">Комментарий продавцу</summary>
+          </> : !multiple && (
+<Field label="Телефон для встречи" htmlFor="cart-phone">
+              <Input id="cart-phone" type="tel" autoComplete="tel" maxLength={30} value={phone} onChange={e => setPhone(e.target.value)} />
+            </Field>
+          )}
+          {current.seller.eripAvailable && current.total > 0 && <PaymentChoice value={!!erip[sid]} change={v => setErip(prev => ({ ...prev, [sid]: v }))} />}
+          <details className="group">
+            <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 text-sm font-medium text-indigo [&::-webkit-details-marker]:hidden"><IconPlus className="size-4 transition-transform group-open:rotate-45" />Комментарий продавцу</summary>
             <Textarea className="mt-3 min-h-20" aria-label="Комментарий продавцу" maxLength={300} value={comments[sid] ?? ""}
               onChange={e => setComments({...comments, [sid]: e.target.value})} />
           </details>
@@ -299,6 +319,7 @@ function Cart({ me }: { me: Me | null }) {
               <span className="min-w-0 flex-1">
                 <span className="flex justify-between gap-2"><b className="truncate">{name(g)}</b><b className="shrink-0 tabular">{money.format(g.total)}</b></span>
                 <span className="block truncate text-sm text-muted">{itemsLabel(g.availableCount)} · {g.items.map(i => i.title).join(", ")}</span>
+                {g.seller.eripAvailable && <span className="block text-sm">{erip[id] ? "ЕРИП" : "Оплата при получении"}</span>}
                 <span className="mt-1 block break-words text-sm text-indigo">{wayOf(g) === "IN_PERSON" ? "Передача лично" : address ?
                   [carriers[address.carrier],address.city,address.address].join(" · ") : "Указать адрес"}</span>
                 {address && <span className="block text-xs text-muted">{paymentLabel(address.payer)}</span>}
@@ -309,20 +330,18 @@ function Cart({ me }: { me: Me | null }) {
           })}
         </div>}
         {(!current || !multiple) && <>
-          {buyable.some(({g}) => wayOf(g) === "IN_PERSON") &&
-            <Field label="Телефон для встречи" htmlFor="cart-phone" hint="После подтверждения заказа">
-              <Input id="cart-phone" type="tel" maxLength={30} value={phone} onChange={e => setPhone(e.target.value)} />
+          {!current && buyable.some(({g}) => wayOf(g) === "IN_PERSON") &&
+            <Field label="Телефон для встречи" htmlFor="cart-phone">
+              <Input id="cart-phone" type="tel" autoComplete="tel" maxLength={30} value={phone} onChange={e => setPhone(e.target.value)} />
             </Field>}
           <div className="flex items-center justify-between border-t border-line pt-4">
-            <span>Итого за вещи</span><Nefuda className="tabular text-xl font-bold">{grandLabel}</Nefuda>
+            <span className="text-lg font-semibold">Итого</span><Nefuda className="tabular text-xl font-bold">{grandLabel}</Nefuda>
           </div>
-          <p className="text-xs text-muted">Оплата при получении. У продавца 48 часов на ответ. До подтверждения вещи не резервируются.</p>
         </>}
         <Button type="submit" block loading={busy} disabled={current ? (wayOf(current) === "DELIVERY" && !shipping.ready) : !missing.length && !canSend}>
           {current && multiple ? (next ? "Далее" : "К сводке") : !current && missing.length ? "Указать доставку" :
             multiple ? "Отправить запросы продавцам" : "Отправить запрос продавцу"}
         </Button>
-        <button type="button" disabled={busy} onClick={close} className="text-sm text-ink-2 underline underline-offset-4">Вернуться к вещам</button>
       </form>
     </Modal>
   );
@@ -420,7 +439,7 @@ function Cart({ me }: { me: Me | null }) {
                     ])}
                     footerLines={[{ name: "Позиций", price: String(totalCount) }, ...(discount ? [{ name: "Скидка", price: "−" + money.format(discount) }] : [])]}
                     sum={grandLabel}
-                    note="при получении"
+                    note={buyable.some(({g}) => g.seller.eripAvailable) ? "за вещи" : "при получении"}
                     onBuy={buy}
                   />
                   <p className="mt-3 text-center text-sm">

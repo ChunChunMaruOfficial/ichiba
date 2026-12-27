@@ -40,6 +40,11 @@ export const LIMITS = {
 
 /** Ready requests behind menu buttons: sent as if the person had typed them. */
 export const PRESETS: Record<string, string> = {
+  catalog: 'Что тут обычно продают?',
+  account: 'Мой аккаунт',
+  mail: 'Какие письма мне приходят?',
+  mail_on: 'Включи уведомления на почту',
+  mail_off: 'Отключи уведомления на почту',
   bump: 'Подними мои вещи, которые сейчас можно поднять',
   pending: 'Что сейчас ждёт моего ответа?',
   stats: 'Покажи статистику продаж за неделю',
@@ -47,7 +52,8 @@ export const PRESETS: Record<string, string> = {
 
 export function menu(seller: boolean): Keyboard {
   return [
-    [press('kb:can', 'Что вы умеете')],
+    [press('say:account', 'Мой аккаунт'), press('say:catalog', 'Каталог')],
+    [press('say:mail', 'Письма'), press('kb:can', 'Что вы умеете')],
     ...(seller ? [[press('say:bump', 'Поднять вещи'), press('say:pending', 'Что ждёт ответа')], [press('say:stats', 'Статистика за неделю')]] : []),
     [press('kb:deal', 'Как проходит сделка'), press('kb:delivery', 'Доставка')],
     [press('kb:returns', 'Возврат и споры'), press('kb:selling', 'Как продавать')],

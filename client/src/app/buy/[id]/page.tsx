@@ -1,4 +1,5 @@
 "use client";
+import { PaymentChoice } from "@/components/erip";
 
 import Link from "next/link";
 import { Breadcrumbs, itemCrumbs } from "@/components/breadcrumbs";
@@ -54,6 +55,7 @@ function BuyRequest({ id, me }: { id: string; me: Me }) {
   const shipping = useCheckoutShipping(me.id, item ? [item.seller.id] : [], me.phone ?? "",
     item && threshold != null ? { [item.seller.id]: Math.max(0, threshold - (agreed?.priceTotal ?? item.price ?? 0)) } : {});
   const { refresh } = useSession();
+  const [erip, setErip] = useState(false);
   const [editedPhone, setPhone] = useState<string>();
   const phone = editedPhone ?? me.phone ?? "";
   const [comment, setComment] = useState("");
@@ -148,7 +150,7 @@ function BuyRequest({ id, me }: { id: string; me: Me }) {
     setError(null);
     try {
       const rememberPhone = !me.phone && !!(chosen === "DELIVERY" ? shipping.newPhone(l.seller.id) : phone.trim());
-      const body = { rememberPhone, deliveryMethod: chosen, recipient: chosen === "DELIVERY" ? shipping.recipient(l.seller.id) : undefined, contactPhone: phone || null, buyerComment: comment || null };
+      const body = { erip: !!l.seller.eripAvailable && erip, rememberPhone, deliveryMethod: chosen, recipient: chosen === "DELIVERY" ? shipping.recipient(l.seller.id) : undefined, contactPhone: phone || null, buyerComment: comment || null };
       if (confirming) {
         const deal = await api<Deal>(`/requests/${agreed.id}/confirm-delivery`, { body });
         if (rememberPhone) void refresh();
@@ -293,6 +295,7 @@ function BuyRequest({ id, me }: { id: string; me: Me }) {
               )}
             </div>
           </Link>
+          {!reserved && l.seller.eripAvailable && !!price && <PaymentChoice value={erip} change={setErip} />}
           {!reserved && (
             <div className="flex flex-col gap-3">
               {error && !fields.buyerComment && (

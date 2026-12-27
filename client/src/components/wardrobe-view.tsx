@@ -389,7 +389,6 @@ export function WardrobeView({ username, initial }: { username: string; initial?
               active={hide.hideListingsCount ? 0 : s.activeCount}
               sold={hide.hideSoldCount ? 0 : s.soldCount}
               followers={hide.hideFollowers ? 0 : s.followers}
-              completedDeals={s.completedDeals}
               rating={s.rating}
               username={s.username}
               onFollowers={hide.hideFollowers ? undefined : () => setPeople("followers")}

@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 import useSWR from "swr";
 import Link from "next/link";
 import { api } from "@/lib/api";
+import { Select } from "./select";
 import { Points, Estimate } from "./shipping-services";
 import { Field, Input } from "./ui";
 
@@ -26,7 +27,13 @@ export type Recipient = Origin & {
   postalCode: string;
 };
 export type Parcel = { name: string; weight: number; length: number; width: number; height: number };
-export type Dispatch = { payer?: Payer | "CHOICE"; origin: Origin; carriers: Carrier[]; templates: Parcel[] };
+export type Dispatch = {
+  payer?: Payer | "CHOICE";
+  origin: Origin;
+  origins?: Partial<Record<Carrier, Origin>>;
+  carriers: Carrier[];
+  templates: Parcel[];
+};
 export type Profile = { revision: number; addresses: Recipient[]; dispatch: Dispatch | null };
 export const blank = (phone = "", carrier: Carrier = "BELPOST"): Recipient => ({
   name: "",
@@ -54,36 +61,47 @@ export function useShippingProfile(id?: string) {
 export function ContactFields({
   value,
   onChange,
-  point = false,
+  postal,
+  office,
   sender = false,
 }: {
   value: Origin;
   onChange: (o: Origin) => void;
-  point?: boolean;
+  postal?: React.ReactNode;
+  office?: React.ReactNode;
   sender?: boolean;
 }) {
   const id = useId();
   return (
-    <div className="grid gap-3">
+    <div className={postal ? "grid grid-cols-[minmax(0,1fr)_7.5rem] gap-3" : "grid gap-3"}>
       {(["name", "phone", "city", "address"] as const).map((k) => {
+        if (k === "address" && office)
+          return (
+            <div key={k} className="col-span-full">
+              {office}
+            </div>
+          );
         const label = {
           name: sender ? "Отправитель" : "ФИО получателя",
           phone: "Телефон",
           city: "Город",
-          address: sender ? "Адрес отправления" : point ? "Номер и адрес отделения" : "Улица, дом, квартира",
+          address: sender ? "Адрес отправления" : "Улица, дом, квартира",
         }[k];
         return (
-          <Field key={k} label={label} htmlFor={id + k} required>
-            <Input
-              id={id + k}
-              required
-              minLength={k === "city" ? 1 : 2}
-              maxLength={{ name: 100, phone: 30, city: 60, address: 120 }[k]}
-              type={k === "phone" ? "tel" : "text"}
-              value={value[k]}
-              onChange={(e) => onChange({ ...value, [k]: e.target.value })}
-            />
-          </Field>
+          <div key={k} className={postal && k === "city" ? "contents" : "col-span-full min-w-0"}>
+            <Field label={label} htmlFor={id + k} required>
+              <Input
+                id={id + k}
+                required
+                minLength={k === "city" ? 1 : 2}
+                maxLength={{ name: 100, phone: 30, city: 60, address: sender ? 140 : 120 }[k]}
+                type={k === "phone" ? "tel" : "text"}
+                value={value[k]}
+                onChange={(e) => onChange({ ...value, [k]: e.target.value })}
+              />
+            </Field>
+            {k === "city" && postal}
+          </div>
         );
       })}
     </div>
@@ -102,73 +120,68 @@ export function RecipientFields({
 }) {
   const id = useId();
   return (
-    <div className="grid gap-4">
-      <div className="flex flex-wrap gap-2">
-        {options.map((c) => (
-          <button
-            type="button"
-            key={c}
-            className={chip(c === a.carrier)}
-            aria-pressed={c === a.carrier}
-            onClick={() => {
-              if (c !== a.carrier)
+    <div className="grid min-w-0 gap-3">
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Служба">
+          <Select
+            value={a.carrier}
+            options={options.map((c) => ({ value: c, label: carriers[c] }))}
+            onChange={(value) => {
+              const carrier = value as Carrier;
+              if (carrier !== a.carrier)
                 set({
                   ...a,
-                  carrier: c,
+                  carrier,
                   pointCode: undefined,
-                  city: (c === "CDEK") !== (a.carrier === "CDEK") ? "" : a.city,
                   address: "",
                   postalCode: "",
+                  city: (carrier === "CDEK") !== (a.carrier === "CDEK") ? "" : a.city,
                 });
             }}
-          >
-            {carriers[c]}
-          </button>
-        ))}
-      </div>
-      <p className="text-sm text-ink-2">
-        {a.carrier === "CDEK" ? "Россия" : "Беларусь"} · Условия и стоимость уточните у продавца
-      </p>
-      <div className="flex flex-wrap gap-2">
-        {(["POINT", "DOOR"] as const).map((k) => (
-          <button
-            type="button"
-            className={chip(a.kind === k)}
-            aria-pressed={a.kind === k}
-            key={k}
-            onClick={() => k !== a.kind && set({ ...a, kind: k, address: "", pointCode: undefined })}
-          >
-            {k === "POINT" ? "В отделение" : "До двери"}
-          </button>
-        ))}
+          />
+        </Field>
+        <Field label="Получение">
+          <Select
+            value={a.kind}
+            options={[
+              { value: "POINT", label: "В отделение" },
+              { value: "DOOR", label: "До двери" },
+            ]}
+            onChange={(kind) => {
+              if ((kind === "POINT" || kind === "DOOR") && kind !== a.kind)
+                set({ ...a, kind, address: "", pointCode: undefined });
+            }}
+          />
+        </Field>
       </div>
       <ContactFields
         value={a}
-        point={a.kind === "POINT"}
         onChange={(o) =>
           set({ ...a, ...o, pointCode: o.city === a.city && o.address === a.address ? a.pointCode : undefined })
         }
+        office={a.kind === "POINT" && <Points key={a.carrier} a={a} change={set} sellerId={sellerId} />}
+        postal={
+          <Field label="Индекс" htmlFor={id} required={a.carrier === "BELPOST"}>
+            <Input
+              id={id}
+              required={a.carrier === "BELPOST"}
+              inputMode="numeric"
+              pattern="[0-9]{6}"
+              maxLength={6}
+              placeholder="6 цифр"
+              value={a.postalCode}
+              onChange={(e) => set({ ...a, postalCode: e.target.value })}
+            />
+          </Field>
+        }
       />
-      {a.kind === "POINT" && <Points key={a.carrier} a={a} change={set} sellerId={sellerId} />}
-      <Field label="Индекс" htmlFor={id} required={a.carrier === "BELPOST"}>
-        <Input
-          id={id}
-          required={a.carrier === "BELPOST"}
-          inputMode="numeric"
-          pattern="[0-9]{6}"
-          maxLength={6}
-          placeholder="6 цифр"
-          value={a.postalCode}
-          onChange={(e) => set({ ...a, postalCode: e.target.value })}
-        />
-      </Field>
     </div>
   );
 }
 export function ParcelFields({ value: p, onChange: set }: { value: Parcel; onChange: (p: Parcel) => void }) {
   const id = useId();
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid grid-cols-6 gap-3 [&>*]:col-span-2 [&>*:nth-child(-n+2)]:col-span-3">
       <Field label="Упаковка" htmlFor={id}>
         <Input id={id} required maxLength={50} value={p.name} onChange={(e) => set({ ...p, name: e.target.value })} />
       </Field>
@@ -192,7 +205,12 @@ export function ParcelFields({ value: p, onChange: set }: { value: Parcel; onCha
     </div>
   );
 }
-export function useCheckoutShipping(id: string | undefined, ids: string[], phone: string, remaining: Record<string, number> = {}) {
+export function useCheckoutShipping(
+  id: string | undefined,
+  ids: string[],
+  phone: string,
+  remaining: Record<string, number> = {},
+) {
   const profile = useShippingProfile(id);
   const options = useSWR(id && ids.length ? ["/shipping/checkout", ids] : null, () =>
     api<Record<string, { carriers: Carrier[]; payer: Payer | "CHOICE" }>>("/shipping/checkout", { body: { ids } }),
@@ -215,13 +233,20 @@ export function useCheckoutShipping(id: string | undefined, ids: string[], phone
   return {
     newPhone(s: string) {
       const number = selection(s).current.phone.trim();
-      return profile.data?.addresses.some(a => a.phone.replace(/\D/g, "") === number.replace(/\D/g, "")) ? "" : number;
+      return profile.data?.addresses.some((a) => a.phone.replace(/\D/g, "") === number.replace(/\D/g, ""))
+        ? ""
+        : number;
     },
     complete(s: string) {
       const a = selection(s).current;
-      return a.name.trim().length >= 2 && !!a.city.trim() && a.address.trim().length >= 2 &&
-        /^[+\d() -]+$/.test(a.phone) && /^\d{9,15}$/.test(a.phone.replace(/\D/g, "")) &&
-        ((!a.postalCode && a.carrier !== "BELPOST") || /^\d{6}$/.test(a.postalCode));
+      return (
+        a.name.trim().length >= 2 &&
+        !!a.city.trim() &&
+        a.address.trim().length >= 2 &&
+        /^[+\d() -]+$/.test(a.phone) &&
+        /^\d{9,15}$/.test(a.phone.replace(/\D/g, "")) &&
+        ((!a.postalCode && a.carrier !== "BELPOST") || /^\d{6}$/.test(a.postalCode))
+      );
     },
     compatible(from: string, to: string) {
       const dest = selection(to);
@@ -229,7 +254,7 @@ export function useCheckoutShipping(id: string | undefined, ids: string[], phone
     },
     copy(from: string, targets: string[]) {
       const address = selection(from).current;
-      set(prev => ({ ...prev, ...Object.fromEntries(targets.map(id => [id, { ...address }])) }));
+      set((prev) => ({ ...prev, ...Object.fromEntries(targets.map((id) => [id, { ...address }])) }));
     },
     recipient: (s: string) => ({ ...selection(s).current, payer: payer(s) }),
     ready: !!options.data && !!(profile.data || profile.error),
@@ -244,7 +269,7 @@ export function useCheckoutShipping(id: string | undefined, ids: string[], phone
       const { allowed, saved, current } = selection(s);
       const change = (v: Recipient) => set((prev) => ({ ...prev, [s]: v }));
       return (
-        <div className="mt-4 grid min-w-0 gap-3 border-t border-line pt-4">
+        <div className="grid min-w-0 gap-3">
           {saved.map((a, i) => (
             <button
               key={i}
@@ -288,36 +313,39 @@ export function useCheckoutShipping(id: string | undefined, ids: string[], phone
           ) : (
             <RecipientFields sellerId={s} value={current} options={allowed} onChange={change} />
           )}
-          <fieldset className="min-w-0 space-y-2 border-t border-line pt-4">
-            <legend className="text-sm font-bold">Кто оплачивает доставку</legend>
+          <div className="space-y-1">
             {remaining[s] === 0 ? (
               <p className="text-sm font-semibold text-indigo">Бесплатно для вас · доставку оплачивает бренд</p>
             ) : remaining[s] == null && (options.data[s]?.payer ?? "CHOICE") === "CHOICE" ? (
-              <div className="flex flex-wrap gap-2">
-                {(["BUYER", "SELLER"] as const).map((v) => (
-                  <button
-                    key={v}
-                    type="button"
-                    className={chip(payer(s) === v)}
-                    aria-pressed={payer(s) === v}
-                    onClick={() => setPayers((prev) => ({ ...prev, [s]: v }))}
-                  >
-                    {v === "BUYER" ? "Я, покупатель" : "Продавец"}
-                  </button>
-                ))}
+              <div className="flex flex-wrap items-center justify-between gap-1 text-sm">
+                <span>Доставку оплатит</span>
+                <div className="flex rounded-xl bg-ink/5 p-1">
+                  {(["BUYER", "SELLER"] as const).map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      className="min-h-9 rounded-lg px-3 transition-colors aria-pressed:bg-indigo aria-pressed:text-white"
+                      aria-pressed={payer(s) === v}
+                      onClick={() => setPayers((prev) => ({ ...prev, [s]: v }))}
+                    >
+                      {v === "BUYER" ? "Я" : "Продавец"}
+                    </button>
+                  ))}
+                </div>
               </div>
             ) : (
               <p className="text-sm">{paymentLabel(payer(s))}</p>
             )}
-            {payer(s) === "BUYER" && <p className="text-sm text-ink-2">
-              {remaining[s] > 0 ? "До бесплатной доставки ещё " + remaining[s] + " BYN" : "Доставка оплачивается отдельно."}
-            </p>}
-          </fieldset>
-          {payer(s) === "BUYER" && <Estimate a={current} sellerId={s} key={JSON.stringify(current)} />}
-          <Link href="/settings#shipping" target="_blank" className="text-sm text-indigo underline underline-offset-4">
-            Мои адреса ↗
-          </Link>
-          <p className="text-xs text-ink-2">Контакты получателя увидит продавец после подтверждения сделки.</p>
+            {payer(s) === "BUYER" && remaining[s] > 0 && (
+              <p className="text-sm text-ink-2">До бесплатной доставки ещё {remaining[s]} BYN</p>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-indigo [&_a]:no-underline hover:[&_a]:underline">
+            {payer(s) === "BUYER" && <Estimate a={current} sellerId={s} key={JSON.stringify(current)} />}
+            <Link href="/settings#addresses" target="_blank">
+              Мои адреса ↗
+            </Link>
+          </div>
         </div>
       );
     },

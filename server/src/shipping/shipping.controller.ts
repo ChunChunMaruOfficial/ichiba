@@ -90,7 +90,11 @@ export class ShippingController {
       select: { dispatch: true },
     });
     if (!row?.dispatch) throw new BadRequestException({ message: 'Заполните данные отправителя в настройках' });
-    const shipment = { mode: 'MANUAL', origin: dispatch.parse(row.dispatch).origin, parcel: box, preparedAt: new Date().toISOString() };
+    const settings = dispatch.parse(row.dispatch);
+    const order = await this.db.buyRequest.findFirst({ where: { id, sellerId: user.id }, select: { recipient: true } });
+    const address = recipient.safeParse(order?.recipient);
+    const origin = (address.success && settings.origins?.[address.data.carrier]) || settings.origin;
+    const shipment = { mode: 'MANUAL', origin, parcel: box, preparedAt: new Date().toISOString() };
     const saved = await this.db.buyRequest.updateMany({
       where: {
         id,

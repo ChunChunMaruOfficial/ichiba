@@ -64,7 +64,7 @@ function Sales() {
           <h1 className="rise text-3xl font-bold tracking-tight md:text-4xl">Продажи</h1>
         </TitleWithKanji>
         <ButtonLink href="/sales/shipping" size="sm">Отправления</ButtonLink>
-        <ButtonLink href="/settings/shipping#dispatch" variant="secondary" size="sm">Доставка</ButtonLink>
+        <ButtonLink href="/settings#shipping" variant="secondary" size="sm">Доставка</ButtonLink>
         <ButtonLink href="/sales/stats" variant="secondary" size="sm">
           Статистика
         </ButtonLink>

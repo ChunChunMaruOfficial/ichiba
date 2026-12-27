@@ -95,7 +95,7 @@ function Shipment({ id, me }: { id: string; me: Me }) {
       wait(false);
     }
   }
-  const origin = d.shipment?.origin ?? settings?.origin;
+  const origin = d.shipment?.origin ?? (d.recipient && settings?.origins?.[d.recipient.carrier]) ?? settings?.origin;
   return (
     <div className="mx-auto max-w-2xl space-y-6 px-4 py-8">
       <Link className="text-sm text-ink-2 hover:underline" href={"/deals/" + id}>
@@ -157,7 +157,7 @@ function Shipment({ id, me }: { id: string; me: Me }) {
               Отправитель · {origin.name}, {origin.phone}, {origin.city}, {origin.address}
             </p>
           )}
-          <Link className="block text-sm text-indigo underline" href="/settings/shipping#dispatch">
+          <Link className="block text-sm text-indigo underline" href="/settings#shipping">
             {settings ? "Настроить отправку" : "Заполнить данные отправителя →"}
           </Link>
           {settings && (!d.shipment?.mode || d.shipment.mode === "MANUAL") && (

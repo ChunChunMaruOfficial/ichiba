@@ -586,6 +586,7 @@ export function Modal({
   onClose,
   onBack,
   backLabel,
+  headerAction,
   title,
   children,
   width = "max-w-md",
@@ -594,6 +595,7 @@ export function Modal({
   onClose: () => void;
   onBack?: () => void;
   backLabel?: string;
+  headerAction?: React.ReactNode;
   title?: string;
   children: React.ReactNode;
   width?: string;
@@ -647,6 +649,7 @@ export function Modal({
             <div className="relative flex items-center justify-between gap-3">
               {onBack && <button type="button" aria-label={backLabel} onClick={onBack} className="-m-2 grid size-12 shrink-0 place-items-center rounded-full text-2xl hover:bg-ink/5">←</button>}
               {title ? <h2 id={titleId} className="flex-1 text-[22px] font-bold leading-tight">{title}</h2> : <span />}
+              {headerAction}
               <button type="button" data-modal-close aria-label="Закрыть" onClick={onClose} className="-m-2 hidden shrink-0 rounded-full p-2 text-ink-2 hover:bg-ink/5 md:block">
                 <IconX />
               </button>

@@ -1,4 +1,7 @@
 "use client";
+import { EripSettings } from "@/components/erip";
+
+import { Fragment } from "react";
 import { DetectCity } from "@/components/detect-city";
 import { pocketHome } from "@/lib/telegram-shop";
 
@@ -21,7 +24,6 @@ import { useToast } from "@/components/toast";
 import { tiersText } from "@/components/trust";
 import { Button, Field, IconPhone, IconX, Input, Modal, Spinner, Textarea } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import useSWR from "swr";
 import { uploadPhoto } from "@/lib/upload";
 import { useMoney } from "@/lib/money";
 import { BYN_NAME, CURRENCIES } from "@/lib/money-catalog";
@@ -182,12 +184,13 @@ function Settings({ me }: { me: Me }) {
           ["privacy", "隠", "Приватность профиля"],
           ["appearance", "装", "Карточки вещей"],
           ["phone", "電", "Телефон"],
-          ["shipping", "便", "Доставка"],
+          ["shipping", "便", me.isBrand ? "Отправка заказов" : "Доставка"],
           ...(me.isBrand ? ([["shop-assistant", "話", "Помощник магазина"]] as const) : []),
-          ["sizes", "寸", "Мои размеры"],
-          ...(me.isBrand ? ([["bundle", "組", "Условия покупки"], ["journey", "道", "Путь покупателя"]] as const) : []),
+          ...(!me.isBrand ? ([["sizes", "寸", "Мои размеры"]] as const) : []),
+          ...(me.isBrand ? ([["erip", "円", "Приём оплаты"], ["bundle", "組", "Условия покупки"]] as const) : []),
           ...(me.isSeller || me.isBrand ? ([["notify", "便", "Уведомления на почту"]] as const) : []),
           ...(me.telegram?.available || me.telegram?.linked ? ([["telegram", "報", "Telegram"]] as const) : []),
+          ...(me.isBrand ? ([["purchases", "買", "Настройки покупок"]] as const) : []),
           ["danger", "出", "Выход и удаление"],
         ]}
       />
@@ -195,19 +198,29 @@ function Settings({ me }: { me: Me }) {
       <ProfileSection me={me} />
       <PrivacySection />
       <AppearanceSection me={me} />
-      <CurrencySection />
+      {!me.isBrand && <CurrencySection />}
       <PhoneSection me={me} />
-      <Section id="shipping" title="Доставка" hint="Основной адрес подставится при покупке, если продавец отправляет этой службой.">
-        <ShippingSettings me={me} addressesOnly />
-        <Link className="mt-5 inline-block font-medium text-indigo underline underline-offset-4" href="/settings/shipping#dispatch">
-          Настройки отправки →
-        </Link>
+      <Section id="shipping" title={me.isBrand ? "Отправка заказов" : "Доставка"}>
+        <div id={me.isBrand ? undefined : "addresses"} className="scroll-mt-24">
+          <ShippingSettings me={me} part={me.isBrand ? "sending" : "both"} />
+        </div>
       </Section>
-      {me.isBrand && <Section id="shop-assistant" title="Помощник магазина"><ShopAssistantSettings key={me.id} me={me} /></Section>}
-      <SizesSection me={me} />
-      {me.isBrand && <><BundleSection me={me} /><Journey /></>}
+      {me.isBrand && <section id="shop-assistant" className="scroll-mt-24 border-t border-line pt-8"><ShopAssistantSettings key={me.id} me={me} /></section>}
+      {!me.isBrand && <SizesSection me={me} />}
+      {me.isBrand && <Section id="erip" title="Приём оплаты"><EripSettings me={me} /></Section>}
+      {me.isBrand && <BundleSection me={me} />}
       {(me.isSeller || me.isBrand) && <NotifyEmailSection me={me} Section={Section} />}
       <TelegramSection me={me} Section={Section} />
+      {me.isBrand && (
+        <section id="purchases" className="flex scroll-mt-24 flex-col gap-8 border-t border-line pt-8">
+          <h2 className="text-2xl font-bold">Настройки покупок</h2>
+          <div id="addresses" className="scroll-mt-24">
+            <ShippingSettings me={me} part="receiving" />
+          </div>
+          <SizesSection me={me} />
+          <CurrencySection />
+        </section>
+      )}
       {/* The only place to sign out (it is not in the account menu) and to delete the account. */}
       <AccountActions
         me={me}
@@ -587,8 +600,8 @@ function SizesSection({ me }: { me: Me }) {
       <div className="flex flex-col gap-5">
         {meta && <PreferredSizeFields meta={meta} sizes={sizes} onChange={setSizes} />}
         <div>
-          <p className="text-sm font-medium">Замеры тела, см</p>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <h3 className="mb-5 text-base font-semibold">Замеры тела, см</h3>
+          <div className="grid grid-cols-1 gap-x-4 gap-y-5 sm:grid-cols-2">
             {BODY.map((b) => (
               <Field key={b.key} label={b.label} htmlFor={`body-${b.key}`} hint={b.hint} error={fields[`bodyMeasurements.${b.key}`] ? `От ${b.min} до ${b.max} см` : undefined}>
                 <Input id={`body-${b.key}`} inputMode="decimal" value={body[b.key] ?? ""} onChange={(e) => setBody((s) => ({ ...s, [b.key]: e.target.value.replace(/[^\d.,]/g, "").slice(0, 5) }))} placeholder="—" />
@@ -639,12 +652,15 @@ function BundleSection({ me }: { me: Me }) {
           </div>
         </div>
         {tiers.map((t,i) => (
-          <div key={i} className="grid grid-cols-[1fr_1fr_auto] items-center gap-2">
+          <div key={i} className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-2">
             {(["minItems","percent"] as const).map(k => (
-              <Field key={k} label={k === "minItems" ? "Вещей от" : "Скидка, %"} htmlFor={k+i}>
+              <Fragment key={k}>
+                {k === "percent" && <span aria-hidden="true" className="text-xl leading-none text-indigo">→</span>}
+                <Field label={k === "minItems" ? "Вещей от" : "Скидка, %"} htmlFor={k+i}>
                 <Input id={k+i} inputMode="numeric" value={t[k]} onFocus={e => e.target.select()}
                   onChange={e => setTiers(tiers.map((x,j) => i === j ? {...x, [k]: e.target.value.replace(/[^0-9]/g,"").slice(0,2)} : x))} />
-              </Field>
+                </Field>
+              </Fragment>
             ))}
             <button type="button" className="grid size-10 place-items-center text-muted hover:text-danger" aria-label={"Удалить ступень " + (i+1)}
               onClick={() => setTiers(tiers.filter((_,j) => i !== j))}><IconX className="size-5" /></button>
@@ -673,46 +689,6 @@ function BundleSection({ me }: { me: Me }) {
           bundleDiscounts: parsed, freeShippingFrom: threshold ? +threshold : null, deliveryNote: note.trim() || null,
         }, "Условия покупки сохранены")}>Сохранить условия</Button>
       </div>
-    </Section>
-  );
-}
-
-type JourneyStats = {
-  views: number | null; carts: number | null; favorites: number | null; checkouts: number | null;
-  requests: number; accepted: number; completed: number; cancelled: number;
-  average: number | null; buyers: number; repeat: number; bundles: number;
-};
-
-function Journey() {
-  const [days, setDays] = useState(30);
-  const { data, error, mutate } = useSWR<JourneyStats>("/stats/journey?days=" + days);
-  return (
-    <Section id="journey" title="Путь покупателя">
-      <div className="mb-5 flex w-fit rounded-full bg-ink/5 p-1">
-        {[7,30].map(n => <button key={n} type="button" aria-pressed={days === n} onClick={() => setDays(n)}
-          className={clsx("rounded-full px-5 py-2 text-sm",days === n && "bg-indigo text-white")}>{n} дней</button>)}
-      </div>
-      {error ? <button onClick={() => void mutate()}>Не удалось загрузить. Повторить</button> : !data ? <Spinner /> : <>
-        <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-          {Object.entries({"Просмотры": data.views, "В избранное": data.favorites, "В корзину": data.carts, "Начали оформление": data.checkouts}).map(([name,count]) =>
-            <div key={name}><dt className="text-sm text-ink-2">{name}</dt><dd className="tabular text-2xl font-bold">{count ?? 0}</dd></div>)}
-        </dl>
-        <p className="mt-2 text-xs text-muted">Учитываем повторные действия. Одно оформление может включать несколько вещей.</p>
-        <div className="my-5 space-y-4 border-y border-line py-5">
-          {Object.entries({"Получено заказов": data.requests, "Подтверждено": data.accepted, "Завершено": data.completed}).map(([name,n]) =>
-            <div key={name}>
-              <div className="mb-1 flex justify-between text-sm"><span>{name}</span><b className="tabular">{n}</b></div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-ink/10"><div className="h-full rounded-full bg-indigo" style={{width: (100*n/(data.requests || 1))+"%"}} /></div>
-            </div>)}
-          <p className="text-sm text-ink-2">{data.requests ? "Завершено " + Math.round(100*data.completed/data.requests) + "% заказов · отменено или отклонено " + data.cancelled : "За этот период заказов пока нет."}</p>
-        </div>
-        {data.completed > 0 && <dl className="mb-5 space-y-2 text-sm">
-          {Object.entries({"Средний чек": Math.round(data.average ?? 0)+" BYN", "Продажи со скидкой за комплект":data.bundles,
-            "Купили повторно за период": data.repeat+" из "+data.buyers}).map(([name,value]) =>
-              <div key={name} className="flex justify-between gap-3"><dt>{name}</dt><dd className="shrink-0 font-semibold">{value}</dd></div>)}
-        </dl>}
-        <Link href="/sales/stats" className="text-sm font-medium text-indigo underline underline-offset-4">Статистика по вещам →</Link>
-      </>}
     </Section>
   );
 }

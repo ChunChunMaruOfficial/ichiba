@@ -11,6 +11,7 @@ const DeliveryDto = z.object({
   recipient: recipient.optional(),
   deliveryMethod: z.enum(['IN_PERSON', 'DELIVERY']),
   deliveryPoint: z.string().max(200).nullish(),
+  erip: z.boolean().optional(),
   rememberPhone: z.boolean().optional(),
   contactPhone: z.string().max(30).nullish(),
   buyerComment: z.string().max(300, 'До 300 символов').nullish(),
@@ -26,6 +27,11 @@ const CreateDto = DeliveryDto.extend({
   /** The total shown to the buyer at checkout; when it no longer matches, the request is refused with PRICE_CHANGED. */
   expectedTotal: z.number().int().min(0).max(100_000_000).optional(),
 }).refine((d) => d.listingId || d.listingIds?.length, { message: 'Не выбрана вещь', path: ['listingId'] });
+
+const PaymentDto = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('receipt'), photoId: z.uuid(), threadId: z.uuid() }),
+  z.object({ action: z.enum(['confirm','reject']), receiptId: z.uuid(), threadId: z.uuid() }),
+]);
 
 const ReasonDto = z.object({ reason: z.string().max(300).nullish() });
 const TrackingDto = z.object({ trackingNumber: z.string().trim().min(4, 'Проверьте трек-номер').max(40) });
@@ -48,6 +54,12 @@ export class RequestsController {
       sizes: listingId && size ? { [listingId]: size } : undefined,
       madeToMeasure: !!listingId && !!madeToMeasure,
     });
+  }
+
+  @Post('requests/:id/erip')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  payment(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(PaymentDto)) dto: z.infer<typeof PaymentDto>) {
+    return this.requests.payment(user.id, id, dto);
   }
 
   @Post('requests/:id/confirm-delivery')

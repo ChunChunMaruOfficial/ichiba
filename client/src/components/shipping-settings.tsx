@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { ConnectionInfo } from "@/components/shipping-services";
-import { Button, Spinner, ErrorState } from "@/components/ui";
+import { Button, Spinner, ErrorState, Modal, IconCheck, IconChevronRight } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { api, ApiError } from "@/lib/api";
 import type { Me } from "@/lib/types";
@@ -10,7 +10,7 @@ import {
   box,
   card,
   chip,
-  codes,
+  codes, carriers, type Carrier, type Origin, type Parcel,
   route,
   formatBox,
   ContactFields,
@@ -22,7 +22,9 @@ import {
   type Recipient,
 } from "@/components/shipping";
 
-export function ShippingSettings({ me, addressesOnly = false }: { me: Me; addressesOnly?: boolean }) {
+type ShippingPart = "both" | "sending" | "receiving";
+
+export function ShippingSettings({ me, part = "both" }: { me: Me; part?: ShippingPart }) {
   const { data, error, mutate } = useShippingProfile(me.id);
   if (error) return <ErrorState message="Не удалось загрузить адреса" onRetry={() => mutate()} />;
   if (!data)
@@ -32,34 +34,53 @@ export function ShippingSettings({ me, addressesOnly = false }: { me: Me; addres
       </div>
     );
   return (
-    <Book key={me.id} me={me} addressesOnly={addressesOnly} initial={data} update={(p) => void mutate(p, false)} />
+    <Book key={me.id} me={me} profile={data} part={part} update={(p) => void mutate(p, false)} />
   );
 }
 function Book({
   me,
-  initial,
+  profile,
+  part,
   update,
-  addressesOnly,
 }: {
   me: Me;
-  addressesOnly: boolean;
-  initial: Profile;
+  profile: Profile;
+  part: ShippingPart;
   update: (v: Profile) => void;
 }) {
   const toast = useToast();
-  const [profile, setProfile] = useState(initial);
   const [editing, set] = useState<{ index: number; a: Recipient } | null>(null);
   const [busy, wait] = useState(false);
-  const [d, change] = useState<Dispatch>(
-    initial.dispatch ?? {
-      carriers: codes,
-      origin: { name: "", phone: me.phone ?? "", city: "", address: "" },
-      templates: [],
-    },
-  );
+  const [service, setService] = useState<{ code: Carrier; origin: Origin } | null>(null);
+  const [parcel, setParcel] = useState<{ index: number; value: Parcel } | null>(null);
+  const d = profile.dispatch;
+  const connected = service && d?.carriers.includes(service.code);
+  function openService(code: Carrier) {
+    const origin = d?.origins?.[code] ?? d?.origin ?? { name: "", phone: me.phone ?? "", city: me.city ?? "", address: "" };
+    setService({ code, origin });
+  }
+  function connect(code: Carrier, origin: Origin) {
+    const enabled = d?.carriers ?? [];
+    // Snapshot legacy senders before updating the default for future connections.
+    const origins = Object.fromEntries(enabled.map(k => [k, d?.origins?.[k] ?? d?.origin]));
+    void save({ ...profile, dispatch: {
+      ...d, origin, origins: { ...origins, [code]: origin },
+      carriers: enabled.includes(code) ? enabled : [...enabled, code], templates: d?.templates ?? [],
+    } });
+  }
+  function disconnect(code: Carrier) {
+    if (!d || d.carriers.length < 2 || !confirm("Отключить службу для новых заказов?")) return;
+    const remaining = d.carriers.filter(k => k !== code);
+    const origins = { ...d.origins };
+    delete origins[code];
+    void save({ ...profile, dispatch: { ...d, carriers: remaining, origins, origin: origins[remaining[0]] ?? d.origin } });
+  }
+  function saveBoxes(templates: Parcel[]) {
+    if (d) void save({ ...profile, dispatch: { ...d, templates } });
+  }
   const list = profile.addresses;
   const threshold = me.isBrand ? me.freeShippingFrom : null;
-  const effectivePayer = threshold != null && d.payer !== "SELLER" ? "BUYER" : (d.payer ?? "CHOICE");
+  const effectivePayer = threshold != null && d?.payer !== "SELLER" ? "BUYER" : (d?.payer ?? "CHOICE");
   async function save(p: Profile) {
     wait(true);
     try {
@@ -67,9 +88,10 @@ function Book({
         method: "PUT",
         body: { ...p, dispatch: p.dispatch },
       });
-      setProfile(result);
       update(result);
       set(null);
+      setService(null);
+      setParcel(null);
       toast("Настройки доставки сохранены");
     } catch (e) {
       toast(e instanceof ApiError ? Object.values(e.fields)[0] || e.message : "Не удалось сохранить", {
@@ -81,28 +103,8 @@ function Book({
   }
   return (
     <div className="space-y-8">
-      {!addressesOnly && (
-        <nav className="flex flex-wrap gap-2 text-sm" aria-label="Разделы доставки">
-          <a className={chip(false)} href="#addresses">
-            Получение
-          </a>
-          <a className={chip(false)} href="#dispatch">
-            Отправка
-          </a>
-          <a className={chip(true)} href="/sales/shipping">
-            Отправления →
-          </a>
-        </nav>
-      )}
-      <section id={addressesOnly ? undefined : "addresses"} className="scroll-mt-24 space-y-4">
-        {!addressesOnly && (
-          <>
-            <h2 className="text-xl font-bold">Мои адреса</h2>
-            <p className="text-sm text-ink-2">
-              Основной адрес подставится при покупке, если продавец отправляет этой службой.
-            </p>
-          </>
-        )}
+      {part !== "sending" && <section className="space-y-4">
+        <h3 className="text-lg font-bold">Мои адреса</h3>
         {!editing &&
           list.map((a, i) => (
             <article key={i} className={card + " break-words " + (i === 0 ? "border-indigo/50" : "")}>
@@ -177,39 +179,46 @@ function Book({
             </Button>
           )
         )}
-      </section>
-      {!addressesOnly && (
-        <form
-          id="dispatch"
-          className="scroll-mt-24 space-y-5 border-t border-line pt-8"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save({ ...profile, dispatch: d });
-          }}
-        >
-          <h2 className="text-xl font-bold">{me.isBrand ? "Отправка от бренда" : "Мои отправления"}</h2>
-          <p className="text-sm text-ink-2">
-            Выберите службы для покупателей. Если автоматическое оформление недоступно, перенесите данные из черновика в
-            кабинет службы.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {codes.map((c) => {
-              const on = d.carriers.includes(c);
-              return (
-                <button
-                  key={c}
-                  className={chip(on)}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() =>
-                    change({ ...d, carriers: on ? d.carriers.filter((k) => k !== c) : [...d.carriers, c] })
-                  }
-                >
-                  {route(c)}
-                </button>
-              );
-            })}
-          </div>
+      </section>}
+      {part !== "receiving" && <section className={part === "both" ? "space-y-4 border-t border-line pt-6" : "space-y-4"}>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-lg font-bold">Службы доставки</h3>
+          <a className="text-sm text-indigo hover:underline" href="/sales/shipping">Отправления →</a>
+        </div>
+        <div className="divide-y divide-line overflow-hidden rounded-3xl border border-line bg-surface">
+          {codes.map(code => {
+            const on = d?.carriers.includes(code);
+            return (
+              <button key={code} type="button" disabled={busy || !!editing} onClick={() => openService(code)}
+                className="flex w-full items-center gap-2 px-4 py-4 text-left transition-colors hover:bg-indigo/5 disabled:opacity-50">
+                <span className="flex-1 font-semibold">{carriers[code]}
+                  <span className="block text-xs font-normal text-muted">{code === "CDEK" ? "Россия" : "Беларусь"}</span>
+                </span>
+                {on ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-indigo/10 px-2 py-1 text-xs font-medium text-indigo">
+                    <IconCheck className="size-4" /> Подключено
+                  </span>
+                ) : <span className="text-sm text-indigo">Подключить</span>}
+                <IconChevronRight className="size-4 text-muted" />
+              </button>
+            );
+          })}
+        </div>
+        {service && (
+          <Modal open title={route(service.code)} onClose={() => { if (!busy) setService(null); }}>
+            <form className="grid gap-4" onSubmit={e => { e.preventDefault(); connect(service.code, service.origin); }}>
+              <ContactFields sender value={service.origin} onChange={origin => setService({ ...service, origin })} />
+              {me.isBrand ? <ConnectionInfo sellerId={me.id} service={carriers[service.code]} /> :
+                <p className="text-sm text-muted">Отправление оформляется вручную.</p>}
+              <Button block type="submit" loading={busy}>{connected ? "Сохранить" : "Подключить"}</Button>
+              {connected && d && d.carriers.length > 1 && (
+                <button type="button" disabled={busy} className="text-sm text-shu" onClick={() => disconnect(service.code)}>Отключить службу</button>
+              )}
+            </form>
+          </Modal>
+        )}
+        {d && (
+          <>
           <fieldset className={card + " space-y-3"}>
             <legend className="font-bold">Кто оплачивает доставку</legend>
             <div className="flex flex-wrap gap-2">
@@ -221,7 +230,7 @@ function Book({
                     type="button"
                     aria-pressed={effectivePayer === payer}
                     className={chip(effectivePayer === payer)}
-                    onClick={() => change({ ...d, payer })}
+                    disabled={busy || !!editing} onClick={() => void save({ ...profile, dispatch: { ...d, payer } })}
                   >
                     {threshold != null && payer === "BUYER"
                       ? "По сумме заказа"
@@ -230,60 +239,66 @@ function Book({
                 ))}
             </div>
             <p className="text-sm text-ink-2">
-              {d.payer === "SELLER"
+              {d?.payer === "SELLER"
                 ? "Вы оплачиваете доставку. Покупатель увидит это при оформлении."
                 : threshold != null
                   ? `От ${threshold} BYN доставку оплачивает бренд, до этой суммы — покупатель. Пока действует порог, покупатель не выбирает плательщика.`
-                  : d.payer === "BUYER"
+                  : d?.payer === "BUYER"
                     ? "Доставку оплачивает покупатель отдельно от товара."
                     : "Покупатель выбирает плательщика для каждого заказа. Вы увидите его выбор до принятия заказа."}{" "}
               Условие действует для новых заказов.
             </p>
           </fieldset>
-          {!d.carriers.length && <p role="alert">Выберите хотя бы одну службу</p>}
-          <div className={card}>
-            <ContactFields sender value={d.origin} onChange={(origin) => change({ ...d, origin })} />
-          </div>
-          {me.isBrand ? (
-            <ConnectionInfo key={profile.revision} sellerId={me.id} />
-          ) : (
-            <p className="text-sm text-ink-2">
-              Сохраните черновик в заказе, перенесите данные в кабинет службы и укажите трек после отправки.
-            </p>
-          )}
-          <h3 className="text-lg font-bold">Шаблоны упаковки</h3>
-          <p className="text-sm text-ink-2">Первый шаблон подставится в черновик. Укажите вес вместе с упаковкой.</p>
-          {d.templates.map((p, i) => (
-            <div key={i} className={card + " space-y-4"}>
-              <p className="text-sm text-ink-2">{formatBox(p)}</p>
-              <ParcelFields
-                value={p}
-                onChange={(v) => change({ ...d, templates: d.templates.map((x, j) => (j === i ? v : x)) })}
-              />
-              <button
-                type="button"
-                className="text-sm text-shu"
-                onClick={() => change({ ...d, templates: d.templates.filter((_, j) => j !== i) })}
-              >
-                Удалить шаблон
-              </button>
+            <div className="space-y-3 pt-3">
+              <h3 className="text-lg font-bold">Шаблоны упаковки</h3>
+              {d.templates.map((v, i) => (
+                <button key={i} type="button" disabled={busy || !!editing} onClick={() => setParcel({ index: i, value: v })}
+                  className="flex w-full items-center gap-3 rounded-2xl border border-line bg-surface p-4 text-left hover:border-indigo/50">
+                  <svg aria-hidden viewBox="0 0 24 24" className="size-8 shrink-0 text-indigo" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
+                    <path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5v4" />
+                  </svg>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <b className="truncate">{v.name}</b>
+                      {!i && <span className="rounded-full bg-indigo/10 px-2 py-0.5 text-xs text-indigo">Основной</span>}
+                    </span>
+                    <span className="mt-1 block text-sm text-muted">{formatBox(v)}</span>
+                  </span>
+                  <IconChevronRight className="size-4 text-muted" />
+                </button>
+              ))}
+              {d.templates.length < 20 && (
+                <Button variant="secondary" disabled={busy || !!editing} onClick={() => setParcel({ index: d.templates.length, value: { ...box } })}>
+                  ＋ Добавить шаблон
+                </Button>
+              )}
             </div>
-          ))}
-          {d.templates.length < 20 && (
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => change({ ...d, templates: [...d.templates, { ...box }] })}
-            >
-              ＋ Добавить шаблон
-            </Button>
-          )}
-          {editing && <p>Сначала сохраните или закройте адрес.</p>}
-          <Button block type="submit" disabled={!d.carriers.length || !!editing} loading={busy}>
-            Сохранить настройки отправки
-          </Button>
-        </form>
-      )}
+            {parcel && (
+              <Modal open title={parcel.index === d.templates.length ? "Новая упаковка" : "Изменить упаковку"} onClose={() => { if (!busy) setParcel(null); }}>
+                <form className="grid gap-4" onSubmit={e => {
+                  e.preventDefault();
+                  const templates = [...d.templates];
+                  templates[parcel.index] = parcel.value;
+                  saveBoxes(templates);
+                }}>
+                  <ParcelFields value={parcel.value} onChange={value => setParcel({ ...parcel, value })} />
+                  <p className="text-sm text-muted">Укажите вес вместе с упаковкой.</p>
+                  <Button block type="submit" loading={busy}>Сохранить шаблон</Button>
+                  {parcel.index > 0 && (
+                    <button type="button" disabled={busy} className="text-sm text-indigo"
+                      onClick={() => saveBoxes([parcel.value, ...d.templates.filter((_, i) => i !== parcel.index)])}>Сделать основным</button>
+                  )}
+                  {parcel.index < d.templates.length && (
+                    <button type="button" disabled={busy} className="text-sm text-shu" onClick={() => {
+                      if (confirm("Удалить шаблон упаковки?")) saveBoxes(d.templates.filter((_, i) => i !== parcel.index));
+                    }}>Удалить шаблон</button>
+                  )}
+                </form>
+              </Modal>
+            )}
+          </>
+        )}
+      </section>}
     </div>
   );
 }

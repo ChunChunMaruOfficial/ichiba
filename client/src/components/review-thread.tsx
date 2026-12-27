@@ -4,7 +4,7 @@ import { Select } from "@/components/select";
 import { useState } from "react";
 import useSWR from "swr";
 import { api } from "@/lib/api";
-import { Button, Textarea } from "./ui";
+import { Button, IconMessage, Modal, Textarea } from "./ui";
 
 export interface ThreadData {
   buyerId?: string;
@@ -14,7 +14,7 @@ export interface ThreadData {
   messages: { id: string; text: string; authorId: string; moderation: string; createdAt: string }[];
 }
 
-export function ReviewThread({ id, buyer, reply, admin = false }: { id: string; buyer: boolean; reply: boolean; admin?: boolean }) {
+export function ReviewThread({ id, buyer, reply, admin = false, icon = false }: { icon?: boolean; id: string; buyer: boolean; reply: boolean; admin?: boolean }) {
   const [open, setOpen] = useState(admin);
   const base = admin ? "/admin/product-reviews/" : "/reviews/";
   const { data, error, mutate } = useSWR<ThreadData>(open ? base + id + "/thread" : null, { refreshInterval: open ? 15000 : 0 });
@@ -37,6 +37,14 @@ export function ReviewThread({ id, buyer, reply, admin = false }: { id: string; 
       setBusy(false);
     }
   }
+  const trigger = (
+    <button type="button" aria-label="Переписка и спор" title="Переписка и спор" aria-haspopup="dialog"
+      className="grid size-10 shrink-0 place-items-center rounded-full text-indigo hover:bg-indigo/10"
+      onClick={() => setOpen(true)}>
+      <IconMessage className="size-5" />
+    </button>
+  );
+  if (!open && icon) return trigger;
   if (!open)
     return (
       <button className="text-left text-sm underline" onClick={() => setOpen(true)}>
@@ -44,7 +52,7 @@ export function ReviewThread({ id, buyer, reply, admin = false }: { id: string; 
       </button>
     );
   const dispute = data?.thread?.kind === "dispute";
-  return (
+  const content = (
     <section className="grid gap-2 rounded-xl border border-line p-3">
       <strong>
         {dispute ? "Спор" : "Переписка"} {data?.thread && { open: "· открыта", in_progress: "· в работе", closed: "· закрыта" }[data.thread.status]}
@@ -105,5 +113,12 @@ export function ReviewThread({ id, buyer, reply, admin = false }: { id: string; 
       )}
       {failure && <p role="alert">{failure}</p>}
     </section>
+  );
+  if (!icon || admin) return content;
+  return (
+    <>
+      {trigger}
+      <Modal open={open} title="Переписка и спор" onClose={() => setOpen(false)}>{content}</Modal>
+    </>
   );
 }

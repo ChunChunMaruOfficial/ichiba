@@ -2,17 +2,26 @@
 
 import clsx from "clsx";
 import Link from "next/link";
-import useSWR from "swr";
+import useSWR, { useSWRConfig } from "swr";
+import { useState } from "react";
+import { api } from "@/lib/api";
+import { useToast } from "./toast";
+import { SwipeThread } from "./chat/swipe-thread";
 import { timeAgo } from "@/lib/labels";
 import { usePrefs } from "@/lib/prefs";
 import type { AssistantSummary, ThreadSummary } from "@/lib/types";
 import { IconPushpin } from "./chat/icons";
 import { useSession } from "./session";
-import { DealBadge, EmptyState, ErrorState, Skeleton } from "./ui";
+import { Button, Modal, DealBadge, EmptyState, ErrorState, Skeleton } from "./ui";
 
 /** Conversations (frame 15): one per item, newest first, unread in bold. `activeId` highlights the open one. */
 export function ThreadList({ activeId, compact }: { activeId?: string; compact?: boolean }) {
-  const { realtime } = useSession();
+  const { realtime, refresh } = useSession();
+  const { mutate: invalidate } = useSWRConfig();
+  const toast = useToast();
+  const [open, setOpen] = useState<string | null>(null);
+  const [target, setTarget] = useState<ThreadSummary | null>(null);
+  const [busy, setBusy] = useState(false);
   // Without a live channel the list polls for new messages.
   const { data, error, mutate } = useSWR<{ items: ThreadSummary[] }>("/threads", { refreshInterval: realtime === "live" ? 0 : 15_000 });
   const assistant = useSWR<AssistantSummary>("/assistant/summary", { refreshInterval: 0 });
@@ -26,6 +35,21 @@ export function ThreadList({ activeId, compact }: { activeId?: string; compact?:
         ))}
       </div>
     );
+  async function remove() {
+    if (!target || busy) return;
+    setBusy(true);
+    try {
+      await api(`/threads/${target.id}`, { method: "DELETE" });
+      setTarget(null);
+      void invalidate(`/threads/${target.id}`, undefined, { revalidate: false });
+      void mutate(prev => prev && { items: prev.items.filter(t => t.id !== target.id) });
+      void refresh();
+    } catch {
+      toast("Не удалось удалить чат. Попробуйте ещё раз", { tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  }
   // The assistant's chat is one of the rows: on top while pinned, by the time of its last message otherwise.
   const at = assistant.data ? new Date(assistant.data.lastMessageAt).getTime() : 0;
   const before = prefs.assistantPinned ? 0 : data.items.filter((t) => new Date(t.lastMessageAt).getTime() > at).length;
@@ -35,7 +59,10 @@ export function ThreadList({ activeId, compact }: { activeId?: string; compact?:
     </li>
   );
   return (
-    <ul className="flex flex-col divide-y divide-line">
+    <>
+    <ul className="flex flex-col divide-y divide-line" onTouchStart={e => {
+      if (open && (e.target as HTMLElement).closest("li")?.dataset.thread !== open) setOpen(null);
+    }}>
       {before === 0 && row}
       {data.items.length === 0 && !compact && (
         <li>
@@ -43,7 +70,8 @@ export function ThreadList({ activeId, compact }: { activeId?: string; compact?:
         </li>
       )}
       {data.items.flatMap((t, i) => [
-        <li key={t.id} className="rise" style={{ animationDelay: `${Math.min(i, 10) * 30}ms` }}>
+        <li key={t.id} data-thread={t.id} className="rise" style={{ animationDelay: `${Math.min(i, 10) * 30}ms` }}>
+          <SwipeThread open={open === t.id} onOpen={v => setOpen(v ? t.id : null)} onDelete={() => { setOpen(null); setTarget(t); }}>
           <Link
             href={`/messages/${t.id}`}
             aria-current={t.id === activeId ? "page" : undefined}
@@ -79,10 +107,19 @@ export function ThreadList({ activeId, compact }: { activeId?: string; compact?:
               </span>
             )}
           </Link>
+          </SwipeThread>
         </li>,
         before === i + 1 ? row : null,
       ])}
     </ul>
+    <Modal open={!!target} onClose={() => { if (!busy) setTarget(null); }} title="Удалить чат?">
+      <p className="break-words text-sm text-ink-2">Переписка с @{target?.counterpart.username} исчезнет только у вас. У собеседника она останется.</p>
+      <div className="mt-5 flex justify-end gap-2">
+        <Button variant="ghost" disabled={busy} onClick={() => setTarget(null)}>Отмена</Button>
+        <Button variant="danger" loading={busy} onClick={remove}>Удалить у себя</Button>
+      </div>
+    </Modal>
+    </>
   );
 }
 

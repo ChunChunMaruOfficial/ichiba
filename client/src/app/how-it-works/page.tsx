@@ -55,8 +55,7 @@ export default function HowItWorksPage() {
         <section className="rounded-[28px] bg-surface p-6 shadow-[var(--shadow-paper)]">
           <h2 className="text-xl font-bold">Оплата</h2>
           <p className="mt-2 text-[15px] leading-relaxed text-ink-2">
-            Сейчас — при получении, напрямую продавцу. Не переводите предоплату незнакомым: чат предупредит, если вас об этом попросят. Онлайн-оплату делаем как
-            безопасную сделку — деньги будут храниться у площадки до «Я получил».
+            Оплата при получении или через ЕРИП у подключённых брендов. Платите напрямую продавцу. Для ЕРИП используйте только карточку заказа в чате, проверьте сумму и получателя. Площадка не хранит деньги. Чек проверяет продавец.
           </p>
         </section>
         <section className="rounded-[28px] bg-surface p-6 shadow-[var(--shadow-paper)]">

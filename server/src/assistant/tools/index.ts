@@ -1,3 +1,4 @@
+import { overview } from './overview.js';
 import type { Tool } from '../types.js';
 import { accountSettings } from './account.js';
 import { cleanFavorites, clearCart, unfollow } from './buyer.js';
@@ -14,6 +15,7 @@ import { help, myListings, pending, shopStats } from './read.js';
  * link and the person does it themselves.
  */
 export const TOOLS = [
+  overview,
   myListings,
   shopStats,
   pending,

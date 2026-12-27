@@ -423,13 +423,20 @@ export function MobileCatalog() {
                 </li>
               </ul>
               {/* The header's «Открыть лавку» and «Как работает сделка» don't fit a phone's header: they live here. */}
-              <div className="mt-2 flex flex-col border-t border-line px-3 pt-2">
-                <Link href="/sellers" onClick={close} className="py-3 text-[16px] font-medium">
-                  Открыть лавку
-                </Link>
-                <Link href="/how-it-works" onClick={close} className="py-3 text-[16px] font-medium">
-                  Как работает сделка
-                </Link>
+              <div className="grid shrink-0 grid-cols-2 gap-2 border-t border-line px-3 py-3">
+                {[
+                  ["/sellers", "Открыть лавку"],
+                  ["/how-it-works", "Как работает сделка"],
+                ].map(([href, label]) => (
+                  <Link
+                    key={href}
+                    href={href}
+                    onClick={close}
+                    className="flex min-h-12 items-center justify-center rounded-2xl border border-current/25 bg-current/5 px-2 py-2 text-center text-sm font-medium leading-tight text-balance transition-colors hover:bg-current/10 active:bg-current/15"
+                  >
+                    {label}
+                  </Link>
+                ))}
               </div>
             </div>
           </div>,

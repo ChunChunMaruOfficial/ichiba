@@ -8,7 +8,7 @@ import { api, ApiError } from "@/lib/api";
 import { plural, timeAgo } from "@/lib/labels";
 import type { BundleTier, ListingStats } from "@/lib/types";
 import { useToast } from "./toast";
-import { IconHanger, IconHandshake, IconReceipt, IconUsers } from "./ui";
+import { IconHanger, IconReceipt, IconUsers } from "./ui";
 import { Button } from "./ui";
 
 // ---------- rating ----------
@@ -72,7 +72,6 @@ export function SellerStats({
   active,
   sold,
   followers,
-  completedDeals,
   rating,
   username,
   onFollowers,
@@ -81,7 +80,6 @@ export function SellerStats({
   active: number;
   sold?: number;
   followers?: number;
-  completedDeals?: number;
   rating?: { avg: number; count: number } | null;
   username: string;
   onFollowers?: () => void;
@@ -128,14 +126,6 @@ export function SellerStats({
           <span className="sr-only">{plural(rating.count, "отзыв", "отзыва", "отзывов")}</span>
           <span aria-hidden className="max-md:hidden">{plural(rating.count, "отзыв", "отзыва", "отзывов")}</span>
         </Link>
-      )}
-      {!!completedDeals && (
-        <span className={chip}>
-          <IconHandshake className="size-4" aria-hidden />
-          <b className="tabular font-semibold">{completedDeals}</b>
-          <span className="sr-only">{plural(completedDeals, "сделка через ichiba", "сделки через ichiba", "сделок через ichiba")}</span>
-          <span aria-hidden className="max-md:hidden">{plural(completedDeals, "сделка", "сделки", "сделок")}</span>
-        </span>
       )}
     </div>
   );

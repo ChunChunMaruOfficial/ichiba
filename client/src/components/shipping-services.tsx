@@ -1,9 +1,9 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import useSWR from "swr";
 import { api, ApiError } from "@/lib/api";
 import type { Recipient, Parcel } from "./shipping";
-import { Button, Input } from "./ui";
+import { Button, Field, Input } from "./ui";
 
 type Office = { city: string; address: string; code: string; lat?: number; lon?: number; postalCode?: string };
 type Connection = { live: boolean; orders: boolean };
@@ -14,6 +14,7 @@ function useConnection(id?: string) {
   ).data?.[id ?? ""];
 }
 export function Points({ a, change, sellerId }: { a: Recipient; change: (v: Recipient) => void; sellerId?: string }) {
+  const id = useId();
   const [q, set] = useState("");
   const [city, search] = useState("");
   const [map, show] = useState<Office>();
@@ -29,141 +30,188 @@ export function Points({ a, change, sellerId }: { a: Recipient; change: (v: Reci
       return r.json();
     },
   );
+  const container = useRef<HTMLDivElement>(null);
+  const searching = !cdek && !!q.trim();
+  useEffect(() => {
+    if (!searching) return;
+    function dismiss(e: Event) {
+      if (e.target instanceof Node && !container.current?.contains(e.target)) {
+        set("");
+        show(undefined);
+      }
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+    };
+  }, [searching]);
   const words = q.toLowerCase().trim().split(/\s+/);
   const rows = data
     ?.filter((p) => words.every((w) => (p.city + " " + p.address + " " + p.code).toLowerCase().includes(w)))
     .slice(0, 12);
   return (
-    <div className="grid gap-3 rounded-2xl border border-line bg-surface p-3 text-sm">
-      {(!cdek || connected) && (
+    <div ref={container} className="grid gap-2 text-sm">
+      <Field label={cdek ? "Адрес ПВЗ" : "Номер или адрес отделения"} htmlFor={id} required>
+        <Input
+          id={id}
+          required
+          minLength={2}
+          maxLength={120}
+          autoComplete="off"
+          value={a.address}
+          onChange={(e) => {
+            const address = e.target.value;
+            change({ ...a, address, pointCode: undefined });
+            if (!cdek) set(address);
+            show(undefined);
+          }}
+        />
+      </Field>
+      {(cdek || q.trim()) && (
         <>
-          {cdek && (
-            <Button
-              size="sm"
-              type="button"
-              variant="secondary"
-              disabled={a.city.trim().length < 2}
-              onClick={() => {
-                search(a.city.trim());
-                set("");
-                show(undefined);
-              }}
-            >
-              Найти ПВЗ по городу выше
-            </Button>
-          )}
-          {(!cdek || city) && (
-            <Input
-              type="search"
-              aria-label="Поиск отделения"
-              value={q}
-              onChange={(e) => {
-                set(e.target.value);
-                show(undefined);
-              }}
-              placeholder="Город, улица или номер"
-            />
-          )}
-          {isLoading && <span>Ищем отделения…</span>}
-          {error && <span>Справочник недоступен. Введите адрес вручную.</span>}
-          {rows && (q.trim() || cdek) && (
-            <div className="max-h-60 divide-y divide-line overflow-y-auto overscroll-contain">
-              {!rows.length && <p>Совпадений нет. Проверьте адрес у службы.</p>}
-              {rows.map((p) => (
-                <div key={p.code + p.address} className="py-2">
+          {(!cdek || connected) && (
+            <>
+              {cdek && (
+                <Button
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                  disabled={a.city.trim().length < 2}
+                  onClick={() => {
+                    search(a.city.trim());
+                    set("");
+                    show(undefined);
+                  }}
+                >
+                  Найти ПВЗ по городу выше
+                </Button>
+              )}
+              {cdek && city && (
+                <Input
+                  type="search"
+                  aria-label="Поиск отделения"
+                  value={q}
+                  onChange={(e) => {
+                    set(e.target.value);
+                    show(undefined);
+                  }}
+                  placeholder="Город, улица или номер"
+                />
+              )}
+              {isLoading && <span>Ищем отделения…</span>}
+              {error && <span>Справочник недоступен. Введите адрес вручную.</span>}
+              {rows && (q.trim() || cdek) && (
+                <div className="max-h-60 divide-y divide-line overflow-y-auto overscroll-contain">
+                  {!rows.length && <p>Совпадений нет. Проверьте адрес у службы.</p>}
+                  {rows.map((p) => (
+                    <div key={p.code + p.address} className="py-2">
+                      <button
+                        type="button"
+                        className="block w-full text-left hover:underline"
+                        onClick={() => {
+                          change({
+                            ...a,
+                            city: p.city || a.city,
+                            address: p.address,
+                            postalCode: p.postalCode ?? "",
+                            pointCode: p.code,
+                          });
+                          set("");
+                          search("");
+                          show(undefined);
+                        }}
+                      >
+                        <b>{p.city || "Уточните город"}</b> {p.address} →
+                      </button>
+                      {p.lat && p.lon ? (
+                        <button type="button" className="mt-1 text-indigo underline" onClick={() => show(p)}>
+                          На карте
+                        </button>
+                      ) : (
+                        <a
+                          href={"https://yandex.by/maps/?text=" + encodeURIComponent(p.city + " " + p.address)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-indigo underline"
+                        >
+                          На карте ↗
+                        </a>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {map?.lat && map.lon && (
+                <>
+                  <iframe
+                    title="Расположение отделения"
+                    referrerPolicy="no-referrer"
+                    className="h-60 w-full rounded-xl"
+                    src={
+                      "https://www.openstreetmap.org/export/embed.html?bbox=" +
+                      [map.lon - 0.008, map.lat - 0.005, map.lon + 0.008, map.lat + 0.005].join(",") +
+                      "&layer=mapnik&marker=" +
+                      map.lat +
+                      "," +
+                      map.lon
+                    }
+                  />
                   <button
                     type="button"
-                    className="block w-full text-left hover:underline"
+                    className="text-left text-indigo"
                     onClick={() => {
                       change({
                         ...a,
-                        city: p.city || a.city,
-                        address: p.address,
-                        postalCode: p.postalCode ?? "",
-                        pointCode: p.code,
+                        city: map.city || a.city,
+                        address: map.address,
+                        postalCode: map.postalCode ?? "",
+                        pointCode: map.code,
                       });
+                      show(undefined);
                       set("");
                       search("");
-                      show(undefined);
                     }}
                   >
-                    <b>{p.city || "Уточните город"}</b> {p.address} →
+                    Выбрать · {map.address}
                   </button>
-                  {p.lat && p.lon ? (
-                    <button type="button" className="mt-1 text-indigo underline" onClick={() => show(p)}>
-                      На карте
-                    </button>
-                  ) : (
-                    <a
-                      href={"https://yandex.by/maps/?text=" + encodeURIComponent(p.city + " " + p.address)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-indigo underline"
-                    >
-                      На карте ↗
-                    </a>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-          {map?.lat && map.lon && (
-            <>
-              <iframe
-                title="Расположение отделения"
-                referrerPolicy="no-referrer"
-                className="h-60 w-full rounded-xl"
-                src={
-                  "https://www.openstreetmap.org/export/embed.html?bbox=" +
-                  [map.lon - 0.008, map.lat - 0.005, map.lon + 0.008, map.lat + 0.005].join(",") +
-                  "&layer=mapnik&marker=" +
-                  map.lat +
-                  "," +
-                  map.lon
-                }
-              />
-              <button
-                type="button"
-                className="text-left text-indigo"
-                onClick={() => {
-                  change({
-                    ...a,
-                    city: map.city || a.city,
-                    address: map.address,
-                    postalCode: map.postalCode ?? "",
-                    pointCode: map.code,
-                  });
-                  show(undefined);
-                  set("");
-                  search("");
-                }}
-              >
-                Выбрать · {map.address}
-              </button>
+                </>
+              )}
             </>
           )}
+          {euro ? (
+            <a
+              target="_blank"
+              rel="noreferrer"
+              className="text-indigo underline"
+              href="https://evropochta.by/about/offices/"
+            >
+              Проверить на карте Европочты ↗
+            </a>
+          ) : cdek ? (
+            <a
+              target="_blank"
+              rel="noreferrer"
+              className="text-indigo underline"
+              href="https://www.cdek.ru/ru/offices/"
+            >
+              Карта СДЭК ↗
+            </a>
+          ) : (
+            <small>
+              Неполный справочник ·{" "}
+              <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+                © OpenStreetMap, ODbL
+              </a>
+              . Сверьте индекс с{" "}
+              <a className="underline" href="https://belpost.by/" target="_blank" rel="noreferrer">
+                Белпочтой
+              </a>
+              .
+            </small>
+          )}
         </>
-      )}
-      {euro ? (
-        <a target="_blank" rel="noreferrer" className="text-indigo underline" href="https://evropochta.by/about/offices/">
-          Проверить на карте Европочты ↗
-        </a>
-      ) : cdek ? (
-        <a target="_blank" rel="noreferrer" className="text-indigo underline" href="https://www.cdek.ru/ru/offices/">
-          Карта СДЭК ↗
-        </a>
-      ) : (
-        <small>
-          Неполный справочник ·{" "}
-          <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
-            © OpenStreetMap, ODbL
-          </a>
-          . Сверьте индекс с{" "}
-          <a className="underline" href="https://belpost.by/" target="_blank" rel="noreferrer">
-            Белпочтой
-          </a>
-          .
-        </small>
       )}
     </div>
   );
@@ -177,7 +225,12 @@ export function euroRate(grams: number, door: boolean) {
 export function Rate({ a, weight, business }: { a: Recipient; weight: number; business: boolean }) {
   if (a.carrier === "BELPOST")
     return (
-      <a className="text-sm text-indigo underline" href="https://tarifikator.belpost.by/" target="_blank" rel="noreferrer">
+      <a
+        className="text-sm text-indigo underline"
+        href="https://tarifikator.belpost.by/"
+        target="_blank"
+        rel="noreferrer"
+      >
         Калькулятор Белпочты ↗
       </a>
     );
@@ -337,7 +390,8 @@ export function Registration({
             <>
               <label className="flex gap-3">
                 <input type="checkbox" checked={paid} onChange={(e) => confirmPaid(e.target.checked)} />
-                Заказ полностью оплачен. Подтверждаю передачу данных в СДЭК и оформление по договору без наложенного платежа.
+                Заказ полностью оплачен. Подтверждаю передачу данных в СДЭК и оформление по договору без наложенного
+                платежа.
               </label>
               <Button disabled={!paid || busy} onClick={() => run("register")}>
                 Зарегистрировать в СДЭК
@@ -351,7 +405,7 @@ export function Registration({
   );
 }
 
-export function ConnectionInfo({ sellerId }: { sellerId: string }) {
+export function ConnectionInfo({ sellerId, service }: { sellerId: string; service: string }) {
   const c = useConnection(sellerId);
   const info = [
     ["Белпочта", "Справочник и карта · вручную", "https://belpost.by/biznesu/apiintegratsiyadlyabizn"],
@@ -364,20 +418,24 @@ export function ConnectionInfo({ sellerId }: { sellerId: string }) {
   ];
   return (
     <section className="rounded-3xl border border-line bg-surface px-5 py-4">
-      <h3 className="mb-2 text-lg font-bold">Подключения</h3>
       <div className="divide-y divide-line">
-        {info.map(([name, status, href]) => (
-          <div key={name} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-            <a className="font-medium text-indigo underline underline-offset-4" href={href} target="_blank" rel="noreferrer">
-              {name} ↗
-            </a>
-            <span className="text-ink-2">{status}</span>
-          </div>
-        ))}
+        {info
+          .filter(([name]) => name === service)
+          .map(([name, status, href]) => (
+            <div key={name} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+              <a
+                className="font-medium text-indigo underline underline-offset-4"
+                href={href}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {name} ↗
+              </a>
+              <span className="text-ink-2">{status}</span>
+            </div>
+          ))}
       </div>
-      <p className="text-xs text-ink-2">
-        По ссылкам доступны условия подключения для бизнеса. Ключи доступа хранятся на сервере.
-      </p>
+      <p className="text-xs text-ink-2">По ссылке — условия для бизнеса.</p>
     </section>
   );
 }

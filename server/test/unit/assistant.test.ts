@@ -142,3 +142,44 @@ test('the commonest requests are understood without a model, and only when nothi
 test('counting words', () => {
   assert.deepEqual([1, 2, 5, 11, 21, 22, 112].map(things), ['1 вещь', '2 вещи', '5 вещей', '11 вещей', '21 вещь', '22 вещи', '112 вещей']);
 });
+
+test('overview and email work without AI and never accept another account', async () => {
+  assert.deepEqual(quick('Что тут обычно продают?'), { tool: 'overview', args: { scope: 'catalog' } });
+  assert.deepEqual(quick('Мой аккаунт'), { tool: 'overview', args: { scope: 'account' } });
+  assert.deepEqual(quick('Включи уведомления на почту мне'), { tool: 'account_settings', args: { emailOff: [] } });
+  assert.equal(quick('Включи уведомления на почту кроме отзывов'), null);
+  assert.equal(quick('Не включай уведомления на почту'), null);
+  const info = toolByName('overview')!;
+  assert.equal(info.args.safeParse({ scope: 'account', userId: 'someone' }).success, false);
+  const ctx = {
+    userId: 'me',
+    prisma: { user: { findUniqueOrThrow: async ({ where }: { where: { id: string } }) => {
+      assert.equal(where.id, 'me');
+      return { notifyEmail: null };
+    } } },
+  } as unknown as Parameters<typeof info.run>[0];
+  const settings = toolByName('account_settings')!;
+  await assert.rejects(settings.ask!(ctx, { emailOff: [] }), /подтвердите почту/);
+  await assert.rejects(settings.run(ctx, { emailOff: [] }), /подтвердите почту/);
+  assert.match((await info.run(ctx, { scope: 'mail' })).report, /не подключена/);
+});
+
+test('mail preview is read-only, confirmation and undo affect only the signed-in account', async () => {
+  const settings = toolByName('account_settings')!;
+  let off = ['offers'];
+  const ctx = {
+    userId: 'me',
+    prisma: { user: { findUniqueOrThrow: async () => ({ notifyEmail: 'test@example.org', emailPrefs: { notifyOff: off } }) } },
+    users: { updateMe: async (id: string, dto: { emailPrefs: { notifyOff: string[] } }) => {
+      assert.equal(id, 'me');
+      off = dto.emailPrefs.notifyOff;
+    } },
+  } as unknown as Parameters<typeof settings.run>[0];
+  const args = settings.args.parse({ emailOff: [] });
+  assert.match(await settings.ask!(ctx, args) ?? '', /включить все/);
+  assert.deepEqual(off, ['offers']);
+  const result = await settings.run(ctx, args);
+  assert.deepEqual(off, []);
+  await settings.undo!(ctx, result.snapshot);
+  assert.deepEqual(off, ['offers']);
+});

@@ -1,4 +1,5 @@
 "use client";
+import { EripCard } from "@/components/erip";
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -170,7 +171,7 @@ function Thread({ id }: { id: string }) {
   const thread = data?.thread;
   // The deal tied to this conversation: its status, next step and buttons live in a panel under the header.
   // Deal changes arrive as notifications, which revalidate every /requests key (session.tsx).
-  const deal = useSWR<Deal>(thread?.request ? `/requests/${thread.request.id}` : null);
+  const deal = useSWR<Deal>(thread?.request ? `/requests/${thread.request.id}` : null, { refreshInterval: d => d?.erip && d.status === "WAITING_HANDOVER" ? 10000 : 0 });
   const counterpart = thread?.counterpart.username ?? "";
   const pins = useMemo(() => data?.pins ?? [], [data?.pins]);
   const pinned = useMemo(() => new Set(pins.map((p) => p.messageId)), [pins]);
@@ -799,6 +800,12 @@ function Thread({ id }: { id: string }) {
             );
           })}
         </ol>
+        {deal.data?.erip && <EripCard key={deal.data.id} deal={deal.data} threadId={id} update={d => {
+          if (d) void deal.mutate(d, false);
+          else void deal.mutate();
+          void mutate();
+          void globalMutate("/threads");
+        }} />}
         {completed && deal.data && (
           <div className="mt-auto"><SellerRating key={deal.data.id} deal={deal.data} onSaved={() => void deal.mutate()} /></div>
         )}

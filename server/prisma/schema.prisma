@@ -125,6 +125,7 @@ model User {
   bodyMeasurements  Json?
   /// Seller's bundle discount tiers: [{ minItems, percent }] (ascending, up to 3)
   bundleDiscounts   Json?
+  eripUrl String?
   freeShippingFrom  Int?
   deliveryNote      String?
   /// Email preferences: { deals: boolean }
@@ -554,6 +555,9 @@ model BuyRequest {
   source          RequestSource  @default(BUY)
   deliveryMethod  DeliveryMethod
   deliveryPoint   String?
+  eripUrl String?
+  eripStatus String?
+  eripReceipt String?
   contactPhone    String?
   buyerComment    String?
   trackingNumber  String?

@@ -217,7 +217,7 @@ function Desk({ userId }: { userId: string }) {
               <p className="text-xs text-ink-2">Выберите заказы без черновиков. Один шаблон на каждую посылку.</p>
             </>
           ) : (
-            <Link href="/settings/shipping#dispatch" className="text-indigo underline">
+            <Link href="/settings#shipping" className="text-indigo underline">
               Добавить шаблон упаковки
             </Link>
           )}
@@ -278,7 +278,7 @@ function Desk({ userId }: { userId: string }) {
     <main className="mx-auto max-w-5xl space-y-4 px-4 py-6 md:space-y-6 md:py-8">
       <div className="flex flex-wrap justify-between gap-2 text-sm text-indigo">
         <Link href="/sales">← Продажи</Link>
-        <Link href="/settings/shipping#dispatch">Настроить отправку →</Link>
+        <Link href="/settings#shipping">Настроить отправку →</Link>
       </div>
       <TitleWithKanji kanji="発送">
         <h1 className="text-3xl font-bold md:text-4xl">Отправления</h1>

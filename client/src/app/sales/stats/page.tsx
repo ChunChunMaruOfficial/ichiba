@@ -15,7 +15,7 @@ import { useMoney } from "@/lib/money";
 import type { StatsOverview } from "@/lib/types";
 
 export default function StatsPage() {
-  return <RequireAuth reason="чтобы открыть статистику">{() => <Stats />}</RequireAuth>;
+  return <RequireAuth reason="чтобы открыть статистику">{me => <Stats brand={!!me.isBrand} />}</RequireAuth>;
 }
 
 /** Change against the previous period of the same length. */
@@ -27,7 +27,7 @@ function Delta({ now, prev }: { now: number; prev: number }) {
 
 const dayLabel = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
 
-function Stats() {
+function Stats({ brand }: { brand: boolean }) {
   const money = useMoney();
   const [days, setDays] = useState<7 | 30>(7);
   const { data, error, mutate } = useSWR<StatsOverview>(`/stats/overview?days=${days}`);
@@ -100,6 +100,7 @@ function Stats() {
               </p>
             </section>
 
+            {brand ? <Journey days={days} /> : (
             <section className="rounded-3xl bg-surface p-5">
               <h2 className="font-semibold">Воронка</h2>
               <ol className="mt-4 flex flex-col gap-3">
@@ -124,6 +125,7 @@ function Stats() {
                 })}
               </ol>
             </section>
+            )}
           </div>
 
           {data.tips.length > 0 && (
@@ -186,5 +188,41 @@ function Stats() {
         </>
       )}
     </div>
+  );
+}
+
+type JourneyStats = {
+  views: number | null; carts: number | null; favorites: number | null; checkouts: number | null;
+  requests: number; accepted: number; completed: number; cancelled: number;
+  average: number | null; buyers: number; repeat: number; bundles: number;
+};
+
+function Journey({ days }: { days: 7 | 30 }) {
+  const money = useMoney();
+  const { data, error, mutate } = useSWR<JourneyStats>("/stats/journey?days=" + days);
+  return (
+    <section id="journey" className="min-w-0 rounded-3xl bg-surface p-5">
+      <h2 className="mb-4 font-semibold">Путь покупателя</h2>
+      {error ? <button onClick={() => void mutate()}>Не удалось загрузить. Повторить</button> : !data ? <Skeleton className="h-48 rounded-2xl" /> : <>
+        <dl className="grid grid-cols-2 gap-3">
+          {Object.entries({"В корзину": data.carts, "Начали оформление": data.checkouts}).map(([name,count]) =>
+            <div key={name}><dt className="text-sm text-ink-2">{name}</dt><dd className="tabular text-2xl font-bold">{count ?? 0}</dd></div>)}
+        </dl>
+        <p className="mt-2 text-xs text-muted">Учитываются повторные действия.</p>
+        <div className="my-5 space-y-4 border-y border-line py-5">
+          {Object.entries({"Получено заказов": data.requests, "Подтверждено": data.accepted, "Завершено": data.completed}).map(([name,n]) =>
+            <div key={name}>
+              <div className="mb-1 flex justify-between text-sm"><span>{name}</span><b className="tabular">{n}</b></div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-ink/10"><div className="h-full rounded-full bg-indigo" style={{width: (100*n/(data.requests || 1))+"%"}} /></div>
+            </div>)}
+          <p className="text-sm text-ink-2">{data.requests ? "Завершено " + Math.round(100*data.completed/data.requests) + "% заказов · отменено или отклонено " + data.cancelled : "За этот период заказов пока нет."}</p>
+        </div>
+        {data.completed > 0 && <dl className="space-y-2 text-sm">
+          {Object.entries({"Средний чек": money.format(Math.round(data.average ?? 0)), "Продажи со скидкой за комплект":data.bundles,
+            "Купили повторно за период": data.repeat+" из "+data.buyers}).map(([name,value]) =>
+              <div key={name} className="flex justify-between gap-3"><dt>{name}</dt><dd className="shrink-0 font-semibold">{value}</dd></div>)}
+        </dl>}
+      </>}
+    </section>
   );
 }

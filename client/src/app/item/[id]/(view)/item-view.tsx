@@ -435,7 +435,7 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
       {!l.isOwner && !sold && (
         <li className="flex items-center gap-2">
           <InfoSeal><IconWallet className="size-[18px]" /></InfoSeal>
-          Оплата при получении
+          {l.seller.eripAvailable ? "ЕРИП или при получении" : "Оплата при получении"}
         </li>
       )}
       {deliveryWays(l.deliveryOptions).map((w) => (
@@ -718,7 +718,6 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
               active={hideStats.hideListingsCount ? 0 : seller.activeCount}
               sold={hideStats.hideSoldCount ? 0 : seller.soldCount}
               followers={hideStats.hideFollowers ? 0 : seller.followers}
-              completedDeals={seller.completedDeals}
               rating={seller.rating}
               username={seller.username}
               className="col-span-2 md:mt-3"

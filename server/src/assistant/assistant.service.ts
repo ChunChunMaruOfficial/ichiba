@@ -160,6 +160,13 @@ export class AssistantService {
     if (asksMenu(text)) return [await this.say(userId, 'Чем помочь? Напишите своими словами или выберите:', menu(await this.isSeller(userId)))];
     // The commonest requests need no model: done at once (and when no provider answers).
     const fast = quick(text);
+    if (fast?.tool === 'overview') {
+      const tool = toolByName(fast.tool)!;
+      const result = await tool.run(this.ctx(userId), tool.args.parse(fast.args));
+      const buttons = linkRows(result.links);
+      if (fast.args.scope === 'mail' && result.data && typeof result.data === 'object' && 'linked' in result.data && result.data.linked) buttons.unshift([press('say:mail_on', 'Включить все'), press('say:mail_off', 'Выключить все')]);
+      return [await this.say(userId, result.report, buttons)];
+    }
     if (fast) return [await this.act(userId, toolByName(fast.tool)!, toolByName(fast.tool)!.args.parse(fast.args))];
 
     if (!this.ai.available) return [await this.offline(userId, text)];

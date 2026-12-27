@@ -94,7 +94,8 @@ export class ShopAssistantController {
     const paused = await this.db.thread.findMany({ where: { sellerId: user.id, assistantPaused: true },
       orderBy: { lastMessageAt: 'desc' }, take: 50,
       select: { id: true, buyer: { select: { username: true } }, listing: { select: { title: true } } } });
-    return { settings: settings.safeParse(brand.shopAssistant).data ?? settings.parse({}), paused };
+    const saved = settings.safeParse(brand.shopAssistant);
+    return { configured: saved.success, settings: saved.data ?? settings.parse({}), paused };
   }
 
   @Put()

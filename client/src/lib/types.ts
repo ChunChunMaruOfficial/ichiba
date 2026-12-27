@@ -81,6 +81,7 @@ export interface AssistantSummary {
 export type NotifyGroup = "requests" | "offers" | "auctions" | "reviews" | "disputes" | "moderation";
 
 export interface Me {
+  eripUrl?: string | null;
   id: string;
   username: string;
   avatar?: PhotoUrls | null;
@@ -255,6 +256,7 @@ export interface Photo {
 }
 
 export interface SellerSummary {
+  eripAvailable?: boolean;
   id: string;
   username: string;
   /** «Бренд» status: the brand's name, or null. */
@@ -402,6 +404,7 @@ export interface ListingDetail {
 export type ListingResponse = ListingDetail | { unavailable: "hidden" | "blocked"; id: string; seller: { username: string } };
 
 export interface Deal {
+  erip?: { status: "pending" | "review" | "rejected" | "paid"; url: string | null; receiptId: string | null } | null;
   sellerRating?: number | null;
   id: string;
   number: number;
@@ -545,7 +548,7 @@ export interface Offer {
 }
 
 export interface CartGroup {
-  seller: { id: string; username: string; city: string | null; freeShippingFrom?: number | null; avatar?: PhotoUrls | null };
+  seller: { id: string; username: string; city: string | null; eripAvailable?: boolean; freeShippingFrom?: number | null; avatar?: PhotoUrls | null };
   items: Card[];
   deliveryOptions: DeliveryMethod[];
   subtotal: number;

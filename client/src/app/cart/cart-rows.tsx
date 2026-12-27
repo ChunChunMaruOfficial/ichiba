@@ -6,7 +6,7 @@ import { useState } from "react";
 import { ItemReview } from "@/components/reviews";
 import { DragRow } from "@/components/drag-row";
 import { CardRow, SectionHeader } from "@/components/sections";
-import { Badge, Button, Modal } from "@/components/ui";
+import { Badge, Button, IconMessage, Modal } from "@/components/ui";
 import { DEAL_STATUS, items as itemsLabel } from "@/lib/labels";
 import { useMoney } from "@/lib/money";
 import { selectedSizes } from "@/lib/cart-selection";
@@ -23,9 +23,9 @@ export function ActiveOrders({ orders, count }: { orders: Deal[]; count: number 
           const status = DEAL_STATUS[order.status];
           const first = order.items[0];
           const name = first?.seller.brand || `@${order.counterpart.username}`;
-          const chat = order.status === "PENDING_SELLER" && order.threadId;
+          const chatOnly = order.status === "PENDING_SELLER" && !!order.threadId;
           const tracking = order.status === "IN_TRANSIT" && order.deliveryMethod === "DELIVERY";
-          const [action, href] = chat ? ["Написать", "/messages/" + chat] :
+          const [action, href] =
             order.status === "ACCEPTED" && first ? ["Выбрать получение", "/buy/" + first.id + "?request=" + order.id] :
             tracking ? ["Отследить", "/shipping/" + order.id] :
             [order.status === "DISPUTED" ? "К спору" : order.status === "HANDED_OVER" ? "Подтвердить получение" : "Открыть", "/deals/" + order.id];
@@ -35,7 +35,7 @@ export function ActiveOrders({ orders, count }: { orders: Deal[]; count: number 
                 <Badge tone={status.tone}>{status.buyer}</Badge>
                 <span className="text-xs text-muted">№ {order.number}</span>
               </div>
-              <div className="my-3 flex items-center gap-3">
+              <div className="mt-3 flex items-center gap-2.5">
                 <span className="flex -space-x-4">
                   {order.items.slice(0, 3).map(i => (
                     <span key={i.orderItemId} className="block h-16 w-12 overflow-hidden rounded-lg bg-skeleton ring-2 ring-surface">
@@ -44,12 +44,23 @@ export function ActiveOrders({ orders, count }: { orders: Deal[]; count: number 
                     </span>
                   ))}
                 </span>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <Link href={`/deals/${order.id}`} className="block truncate font-semibold after:absolute after:inset-0">{name}</Link>
                   <p className="mt-1 text-sm text-ink-2">{itemsLabel(order.items.length)} · {money.format(order.priceTotal)}</p>
                 </div>
+                {order.threadId && (
+                  <Link
+                    href={`/messages/${order.threadId}`}
+                    aria-label={`Переписка с ${name} по заказу № ${order.number}`}
+                    className="relative z-10 grid size-11 shrink-0 place-items-center rounded-full bg-indigo/5 text-indigo ring-1 ring-inset ring-indigo/15 transition-colors hover:bg-indigo/10 active:bg-indigo/20"
+                  >
+                    <IconMessage className="size-6" />
+                  </Link>
+                )}
               </div>
-              <Link className="relative text-sm font-medium text-indigo hover:underline" href={href}>{action} →</Link>
+              {!chatOnly && (
+                <Link className="relative mt-3 inline-block text-sm font-medium text-indigo hover:underline" href={href}>{action} →</Link>
+              )}
             </article>
           );
         })}
