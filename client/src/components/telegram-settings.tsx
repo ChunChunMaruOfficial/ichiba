@@ -1,5 +1,6 @@
 "use client";
 
+import { IconArrowUpRight } from "@/components/ui";
 import clsx from "clsx";
 import { useEffect, useRef, useState } from "react";
 import useSWR from "swr";
@@ -54,7 +55,7 @@ function Preview() {
       <div className="relative mt-1.5 grid max-w-[330px] grid-cols-2 gap-1.5 text-[13px] font-medium text-indigo">
         <span className="rounded-xl bg-surface/70 py-2 text-center">✅ Принять</span>
         <span className="rounded-xl bg-surface/70 py-2 text-center">✖️ Отклонить</span>
-        <span className="col-span-2 rounded-xl bg-surface/70 py-2 text-center">Открыть сделку ↗</span>
+        <span className="col-span-2 rounded-xl bg-surface/70 py-2 text-center">Открыть сделку <IconArrowUpRight /></span>
       </div>
     </div>
   );

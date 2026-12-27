@@ -414,7 +414,6 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
         </p>
       )}
       {l.status === "PUBLISHED" && l.saleType === "FIXED" && l.price != null && <LikersOfferButton listingId={l.id} price={l.price} />}
-      {l.status !== "DRAFT" && <ListingStatsCard listingId={l.id} onBumped={refresh} />}
       {l.status === "BLOCKED" && (
         <div className="rounded-xl bg-danger-soft p-3 text-sm text-danger">
           <p>Заблокировано модератором{l.blockedReason ? `: ${l.blockedReason}` : ""}</p>
@@ -438,7 +437,7 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
           {l.seller.eripAvailable ? "ЕРИП или при получении" : "Оплата при получении"}
         </li>
       )}
-      {deliveryWays(l.deliveryOptions).map((w) => (
+      {deliveryWays(l.deliveryOptions).filter(w => w !== "DELIVERY" || l.shipping?.carriers.length !== 0).map((w) => (
         <li key={w} className="last:odd:col-span-2 flex items-center gap-2">
           <InfoSeal>{w === "DELIVERY" ? <IconTruck className="size-[18px]" /> : <IconPin className="size-[18px]" />}</InfoSeal>
           {w === "DELIVERY" ? "Доставка по Беларуси" : l.city ? `Передача лично · ${l.city}` : "Передача лично"}
@@ -502,7 +501,7 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
           </div>
           )}
           {!sold && !auctionRunning && purchaseInfo}
-          {seller.brand && !sold && !auctionRunning && l.deliveryOptions.includes("DELIVERY") && (
+          {seller.brand && !sold && !auctionRunning && l.shipping?.carriers.length !== 0 && l.deliveryOptions.includes("DELIVERY") && (
             <div className="space-y-1 text-sm leading-snug text-ink-2 empty:hidden">
               {(l.shipping?.payer === "SELLER" || seller.freeShippingFrom != null) && (
                 <p className="font-medium text-indigo">{seller.freeShippingFrom == null || l.shipping?.payer === "SELLER" || (l.price ?? 0) >= seller.freeShippingFrom
@@ -689,6 +688,11 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
             {l.favoritesCount >= 3 && <> · {l.favoritesCount} {plural(l.favoritesCount, "сохранение", "сохранения", "сохранений")}</>}
           </p>
         </div>
+        {l.isOwner && l.status !== "DRAFT" && (
+          <div className="col-span-full min-w-0">
+            <ListingStatsCard listingId={l.id} onBumped={refresh} />
+          </div>
+        )}
       </div>
 
       {/* The seller as a little profile card: photo, counts and their wardrobe in one piece, like opening their profile. */}

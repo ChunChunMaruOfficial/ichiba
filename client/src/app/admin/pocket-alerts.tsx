@@ -1,4 +1,5 @@
 "use client";
+import { IconArrowUpRight } from "@/components/ui";
 import { useState } from "react";
 import Link from "next/link";
 import useSWR from "swr";
@@ -45,7 +46,7 @@ export function PocketAlerts() {
   return <section className="grid gap-3">
     {embedded && <nav className="grid grid-cols-2 gap-2 text-sm font-medium">
       {[["Модерация","moderation"],["Споры","disputes"],["Обращения","complaints"],["Журнал","log"],["Бренды","brands"],["Пользователи","users"]].map(([label,path])=>
-        <Link key={path} className="rounded-2xl bg-surface p-4" href={"/admin/"+path}>{label} ↗</Link>)}
+        <Link key={path} className="rounded-2xl bg-surface p-4" href={"/admin/"+path}>{label} <IconArrowUpRight /></Link>)}
     </nav>}
     <details className="rounded-3xl bg-surface p-4">
       <summary className="cursor-pointer font-semibold"><IconBell className="inline size-5 mr-2"/>Журнал в Telegram {current?.connected && "· "+modes[current.mode]}</summary>

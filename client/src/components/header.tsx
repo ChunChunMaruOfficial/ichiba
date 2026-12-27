@@ -311,7 +311,7 @@ function AccountMenu() {
     return () => document.removeEventListener("pointerdown", onDoc);
   }, []);
   if (!me) return null;
-  // Only what the header doesn't already show (♡, messages, notifications and cart are icons next to it).
+  // Brands have statistics in the header, so their cart lives in this menu.
   // Seller tools appear once something is listed; the admin area is reached by URL only; sign-out is in settings.
   const links: Array<[string, string, typeof IconHome, number?]> = [
     ["/wardrobe", "Мой гардероб", IconHanger],
@@ -320,6 +320,7 @@ function AccountMenu() {
     ["/following", "Подписки", IconUsers],
     ["/settings", "Настройки", IconSettings],
   ];
+  if (me.isBrand) links.push(["/cart", "Корзина", IconBag, me.cartCount]);
   const attention = me.pendingSales + me.pendingOffers;
   return (
     <div ref={box} className="relative">
@@ -329,7 +330,7 @@ function AccountMenu() {
         onClick={() => setOpen((v) => !v)}
         className="relative grid size-11 place-items-center rounded-full hover:bg-ink/5"
       >
-        <span className="grid size-8 place-items-center rounded-full bg-accent-soft font-display text-[15px] font-bold uppercase text-ink">{me.username[0]}</span>
+        <Avatar username={me.username} avatar={me.avatar} className="size-8" />
         {attention > 0 && <span className="absolute right-1.5 top-1.5 size-2.5 rounded-full border-2 border-surface bg-shu" aria-hidden />}
       </button>
       {pop.mounted && (

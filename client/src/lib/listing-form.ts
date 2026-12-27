@@ -23,6 +23,8 @@ export interface ListingValues {
   sizeValue: string | null;
   condition: Condition | null;
   /** «Новое»: бирка есть (true) или нет (false). */
+  multipleItems: boolean;
+  stockQuantity: string;
   hasTags: boolean | null;
   defectsPresent: boolean | null;
   defectsDescription: string;
@@ -70,6 +72,8 @@ export const emptyValues = (city: string | null): ListingValues => ({
   sizeSystem: null,
   sizeValue: null,
   condition: null,
+  multipleItems: false,
+  stockQuantity: "",
   hasTags: null,
   defectsPresent: null,
   defectsDescription: "",
@@ -113,6 +117,8 @@ export function valuesFromListing(l: ListingDetail): ListingValues {
     sizeSystem: l.sizeSystem,
     sizeValue: l.size,
     condition: l.condition,
+    multipleItems: !!l.multipleItems,
+    stockQuantity: String(l.stockQuantity ?? ""),
     hasTags: l.hasTags ?? null,
     defectsPresent: l.defectsPresent,
     defectsDescription: l.defectsDescription ?? "",
@@ -230,6 +236,8 @@ export function validate(values: ListingValues, meta: Meta | undefined, photos: 
     if (!values.deliveryOptions.length) e.deliveryOptions = "Выберите хотя бы один способ";
   }
   if ((step === "price" || step === "all") && !(values.priceNegotiable && values.saleType === "FIXED")) {
+    if (values.multipleItems && values.saleType === "FIXED" && values.stockQuantity && Number(values.stockQuantity) === 0)
+      e.stockQuantity = "Укажите количество от 1 или оставьте поле пустым";
     const price = Number(values.price);
     if (!values.price || !Number.isInteger(price) || price < 1) e.price = "Укажите цену";
     if (values.saleType === "FIXED" && values.acceptsOffers && values.minOfferPrice && Number(values.minOfferPrice) >= price) e.minOfferPrice = "Минимальная цена должна быть меньше цены";
@@ -286,6 +294,8 @@ export function toPayload(values: ListingValues, photos: PhotoDraft[], ai: AiSta
     sizeValue: multi ? values.sizes[0] : values.sizeValue,
     sizes: multi ? values.sizes : [],
     condition: values.condition,
+    multipleItems: values.saleType === "FIXED" && !!values.multipleItems,
+    stockQuantity: values.saleType === "FIXED" && values.multipleItems ? num(values.stockQuantity) : null,
     hasTags: values.condition === "NEW_WITH_TAGS" ? values.hasTags : null,
     defectsPresent: values.defectsPresent,
     defectsDescription: values.defectsPresent ? values.defectsDescription.trim() : null,

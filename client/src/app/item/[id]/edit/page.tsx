@@ -87,6 +87,7 @@ function Editor({ listing, onSaved }: { listing: ListingDetail; onSaved: () => v
 
   const save = async (andPublish = false) => {
     const e = validate(values, meta, photos, "all");
+    if (listing.status === "SOLD" && listing.stockQuantity === 0 && values.stockQuantity === "0") delete e.stockQuantity;
     if (Object.keys(e).length && (andPublish || !draft)) {
       return showErrors(e);
     }
@@ -95,7 +96,7 @@ function Editor({ listing, onSaved }: { listing: ListingDetail; onSaved: () => v
     try {
       const payload = toPayload(values, photos, {}, undefined);
       // AI provenance is kept as stored; only the "edited" flags change.
-      await api(`/listings/${listing.id}`, { method: "PATCH", body: { ...payload, aiAttributes: Object.keys(ai).length ? ai : undefined } });
+      await api(`/listings/${listing.id}`, { method: "PATCH", body: { ...payload, expectedStock: draft ? undefined : listing.stockQuantity, aiAttributes: Object.keys(ai).length ? ai : undefined } });
       if (andPublish) await api(`/listings/${listing.id}/publish`, { method: "POST" });
       onSaved();
       toast(andPublish ? "Вещь опубликована" : "Изменения сохранены");

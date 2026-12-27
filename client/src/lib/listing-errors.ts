@@ -13,6 +13,9 @@ const hints: Record<string, [string, string]> = {
   subcategory: ["Подкатегория", "Выберите подкатегорию для текущей категории"],
   size: ["Размер", "Выберите до 15 размеров из одной сетки"],
   condition: ["Состояние", "Выберите состояние вещи"],
+  multipleItems: ["Несколько товаров", "Выберите, продаёте ли вы несколько экземпляров"],
+  stockQuantity: ["Количество", "Укажите от 1 до 999999 или оставьте поле пустым"],
+  expectedStock: ["Остаток", "Обновите страницу и проверьте количество"],
   hasTags: ["Бирка", "Укажите, сохранилась ли бирка"],
   defects: ["Дефекты", "Укажите, есть ли дефекты"],
   defectsDescription: ["Описание дефектов", "Опишите дефекты в пределах 1 000 символов"],
@@ -48,7 +51,7 @@ const aliases: Record<string, string> = {
   sizes: "size", extraSizes: "size", sizeValue: "size", sizeSystem: "size", defectsPresent: "defects",
   videoId: "video", at: "scheduledAt", aiModelVersion: "aiAttributes",
 };
-export const priceFields = new Set(["price", "priceNegotiable", "acceptsOffers", "minOfferPrice", "autoAcceptPrice", "originalPrice", "auctionStep", "auctionHours", "auctionReserve", "auctionBuyNow", "madeToMeasure", "madeToMeasureDays", "labels", "saleType", "scheduledAt"]);
+export const priceFields = new Set(["multipleItems", "stockQuantity", "expectedStock", "price", "priceNegotiable", "acceptsOffers", "minOfferPrice", "autoAcceptPrice", "originalPrice", "auctionStep", "auctionHours", "auctionReserve", "auctionBuyNow", "madeToMeasure", "madeToMeasureDays", "labels", "saleType", "scheduledAt"]);
 
 export function listingErrors(fields: Record<string, string>) {
   const result: Record<string, string> = {};
@@ -73,6 +76,7 @@ export function listingErrors(fields: Record<string, string>) {
 export function remainingErrors(errors: Record<string, string>, patch: Partial<ListingValues>) {
   const next = { ...errors };
   for (const key of Object.keys(patch)) delete next[key === "video" ? "photos" : aliases[key] ?? key];
+  if (patch.multipleItems === false) delete next.stockQuantity;
   if (patch.priceNegotiable) delete next.price;
   if (patch.saleType === "FIXED") {
     delete next.auctionReserve;

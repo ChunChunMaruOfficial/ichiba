@@ -1,3 +1,5 @@
+import { checkCapacity, finishStock, lockStock, stockCounts } from './stock.js';
+import { isDeepStrictEqual } from 'node:util';
 import { profilePhone } from '../common/profile-phone.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
@@ -317,6 +319,7 @@ export class RequestsService {
     await this.linkThreads(request.id, buyerId, ids);
     await this.postComment(request.id, buyerId, input.buyerComment);
     await this.rememberPhone(buyerId, input);
+    await this.rememberAddress(buyerId, input);
     const title = listings.length > 1 ? `${listings[0].title} и ещё ${listings.length - 1}` : listings[0].title;
     await this.notifications.notify(sellerId, 'request_new', { requestId: request.id, title, price: request.priceTotal, buyer: request.buyer.username, ...(measurements ? { sewn: true } : {}) });
     for (const l of listings) {
@@ -374,18 +377,15 @@ export class RequestsService {
   }
 
   /**
-   * Accepted offer → deal at the agreed price in ACCEPTED: the item is reserved for the buyer, who then
+   * Accepted offer → deal at the agreed price in ACCEPTED: the buyer then
    * picks how to receive it (frame 13 SELLER OFFER SCREEN). Runs inside the offer's transaction.
    */
   async createFromOffer(tx: Prisma.TransactionClient, offer: { listingId: string; buyerId: string; sellerId: string; amount: number; acceptedBy: string; size?: string | null }) {
+    await lockStock(tx, [offer.listingId]);
     const listing = await tx.listing.findUniqueOrThrow({ where: { id: offer.listingId } });
-    // Several sizes: the listing stays on sale for the other sizes; the seller takes the sold one off by hand.
-    // The offer was for a size the seller has taken off since: nothing to sell.
-    if (!sizeInStock(listing, offer.size)) throw new ConflictException({ message: 'Выбранный размер уже недоступен', code: 'UNAVAILABLE' });
-    const reserved = multiSize(listing)
-      ? { count: listing.status === 'PUBLISHED' && !!offer.size ? 1 : 0 }
-      : await tx.listing.updateMany({ where: { id: listing.id, status: 'PUBLISHED' }, data: { status: 'RESERVED' } });
-    if (!reserved.count) throw new ConflictException({ message: 'Вещь уже недоступна', code: 'UNAVAILABLE' });
+    if (listing.status !== 'PUBLISHED' || !sizeInStock(listing, offer.size) || (multiSize(listing) && !offer.size))
+      throw new ConflictException({ message: 'Вещь или выбранный размер уже недоступны', code: 'UNAVAILABLE' });
+    await checkCapacity(tx, listing.id, listing, 1);
     return tx.buyRequest.create({
       data: {
         buyerId: offer.buyerId,
@@ -401,14 +401,41 @@ export class RequestsService {
     });
   }
 
-  /** After an accepted offer, competing requests are declined and watchers told the item is reserved. */
-  async afterOfferAccepted(requestId: string, listingId: string, buyerId: string, title: string) {
-    const listing = await this.prisma.listing.findUnique({ where: { id: listingId }, select: { sizes: true } });
-    if (listing && !multiSize(listing)) {
-      await this.listings.declinePendingRequests(listingId, 'Уже продано', requestId);
-      await this.listings.notifyWatchers(listingId, 'item_reserved', title, buyerId);
-    }
+  async afterOfferAccepted(requestId: string, listingId: string, buyerId: string) {
     await this.linkThreads(requestId, buyerId, [listingId]);
+  }
+
+  private async rememberAddress(userId: string, input: DeliveryInput) {
+    if (input.deliveryMethod !== 'DELIVERY' || !input.recipient) return;
+    const address = { ...input.recipient };
+    delete address.payer;
+    // Parallel seller checkouts and settings edits share the profile revision.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        const profile = await this.prisma.shippingProfile.findUnique({
+          where: { userId }, select: { revision: true, addresses: true },
+        });
+        if (!profile) {
+          await this.prisma.shippingProfile.create({ data: { userId, addresses: [address] } });
+          return;
+        }
+        const saved = profile.addresses as Recipient[];
+        const index = saved.findIndex(a => {
+          const copy = { ...a };
+          delete copy.payer;
+          return isDeepStrictEqual(copy, address);
+        });
+        if (index === 0 || (index < 0 && saved.length >= 15)) return;
+        const result = await this.prisma.shippingProfile.updateMany({
+          where: { userId, revision: profile.revision },
+          data: { addresses: [address, ...saved.filter((_, i) => i !== index)], revision: { increment: 1 } },
+        });
+        if (result.count) return;
+      } catch (error) {
+        if ((error as { code?: string }).code !== 'P2002') break;
+      }
+    }
+    this.logger.warn('Could not save checkout address');
   }
 
   private async rememberPhone(buyerId: string, input: DeliveryInput) {
@@ -451,6 +478,7 @@ export class RequestsService {
     await this.postComment(id, buyerId, input.buyerComment);
     await this.notifications.notify(r.sellerId, 'request_accepted', { requestId: id, title: r.items[0]?.listing.title, buyer: r.buyer.username, confirmed: true });
     await this.rememberPhone(buyerId, input);
+    await this.rememberAddress(buyerId, input);
     return this.get(id, buyerId);
   }
 
@@ -521,33 +549,29 @@ export class RequestsService {
     return { r, role };
   }
 
-  /** Accept: the listing is reserved atomically (no double sale), competing requests are declined. */
+  /** Accept only available units while keeping other proposals open. */
   async accept(sellerId: string, id: string, guard?: DecisionGuard) {
     const r = await this.load(id, sellerId);
     if (r.sellerId !== sellerId) throw new ForbiddenException({ message: 'Это действие недоступно' });
     if (r.status !== 'PENDING_SELLER') throw new ConflictException({ message: 'Статус сделки уже изменился — обновите страницу' });
     const listingIds = [...new Set(r.items.map((i) => i.listingId))];
 
-    const single = await this.prisma.$transaction(async (tx) => {
+    await this.prisma.$transaction(async (tx) => {
       await guard?.(tx);
+      await lockStock(tx, listingIds);
       // A size the seller has taken off since the request (sold elsewhere) can't be sold again — also when the
       // listing is down to one size now and so no longer counts as «Несколько размеров».
-      const current = await tx.listing.findMany({ where: { id: { in: listingIds } }, select: { id: true, sizes: true, sizeValue: true } });
+      const current = await tx.listing.findMany({ where: { id: { in: listingIds } }, select: { id: true, sizes: true, sizeValue: true, status:true, multipleItems:true, stockQuantity:true } });
       if (r.items.some((i) => !sizeInStock(current.find((c) => c.id === i.listingId) ?? { sizes: [], sizeValue: null }, i.size))) {
         throw new ConflictException({ message: 'Выбранный размер уже недоступен', code: 'UNAVAILABLE' });
       }
-      // Several sizes: such a listing stays on sale (other sizes, other buyers); only one-of-a-kind items are reserved.
-      // Decided from the rows read here, not from the request loaded before: the seller may have changed the sizes.
-      // A made-to-measure line is sewn anew: its listing isn't reserved (and may be reserved by someone else's order
-      // of the ready piece).
-      const stock = new Set(stockIds(r.items));
-      const single = current.filter((l) => !multiSize(l) && stock.has(l.id)).map((l) => l.id);
-      const multi = current.filter((l) => multiSize(l) && stock.has(l.id)).map((l) => l.id);
-      const sewnIds = current.filter((l) => !stock.has(l.id)).map((l) => l.id);
-      const reserved = await tx.listing.updateMany({ where: { id: { in: single }, status: 'PUBLISHED' }, data: { status: 'RESERVED' } });
-      const onSale = await tx.listing.count({ where: { id: { in: multi }, status: 'PUBLISHED' } });
-      const sewable = await tx.listing.count({ where: { id: { in: sewnIds }, status: { in: ['PUBLISHED', 'RESERVED'] } } });
-      if (reserved.count + onSale + sewable !== listingIds.length) throw new ConflictException({ message: 'Вещь уже недоступна', code: 'UNAVAILABLE' });
+      const counts = stockCounts(stockIds(r.items));
+      for (const item of current) {
+        const units = counts.get(item.id) ?? 0;
+        if (item.status !== 'PUBLISHED' && !(item.status === 'RESERVED' && !units))
+          throw new ConflictException({ message: 'Вещь уже недоступна', code: 'UNAVAILABLE' });
+        if (units) await checkCapacity(tx, item.id, item, units);
+      }
       const moved = await tx.buyRequest.updateMany({ where: { id, status: 'PENDING_SELLER' }, data: { status: 'WAITING_HANDOVER', expiresAt: null } });
       if (!moved.count) throw new ConflictException({ message: 'Статус сделки уже изменился — обновите страницу' });
       await tx.buyRequestEvent.createMany({
@@ -556,16 +580,8 @@ export class RequestsService {
           { requestId: id, status: 'WAITING_HANDOVER', byUserId: sellerId },
         ],
       });
-      // Pending offers on these items are void now.
-      await tx.offer.updateMany({ where: { listingId: { in: single }, status: 'PENDING' }, data: { status: 'CANCELLED' } });
-      return single;
     });
-
     const title = r.items[0]?.listing.title ?? '';
-    for (const listingId of single) {
-      await this.listings.declinePendingRequests(listingId, 'Уже продано', id);
-      await this.listings.notifyWatchers(listingId, 'item_reserved', title, r.buyerId);
-    }
     await this.notifications.notify(r.buyerId, 'request_accepted', { requestId: id, title, seller: r.seller.username });
     return this.get(id, sellerId);
   }
@@ -682,10 +698,8 @@ export class RequestsService {
     if (!count) return false;
     await tx.buyRequestEvent.create({ data: { requestId: id, status: 'COMPLETED', byUserId } });
     const deal = await tx.buyRequest.findUniqueOrThrow({ where: { id }, select: { buyerId: true, items: { select: { listingId: true, bodyMeasurements: true, listing: { select: { sizes: true } } } } } });
-    // A sewn-to-measure line leaves its listing on sale, like a size of a «Несколько размеров» listing.
-    const single = deal.items.filter((i) => !multiSize(i.listing) && !sewn(i)).map((i) => i.listingId);
-    const multi = deal.items.filter((i) => multiSize(i.listing) || sewn(i)).map((i) => i.listingId);
-    await tx.listing.updateMany({ where: { id: { in: single } }, data: { status: 'SOLD', soldAt: new Date() } });
+    const single = await finishStock(tx, stockIds(deal.items));
+    const multi = deal.items.map(i => i.listingId).filter(id => !single.includes(id));
     // Bought: the strongest word on taste there is (on top of the request's signal).
     await tx.signal.createMany({ data: deal.items.map((i) => ({ userId: deal.buyerId, listingId: i.listingId, type: 'purchase', weight: SIGNAL_WEIGHTS.purchase })) });
     await tx.cartItem.deleteMany({ where: { OR: [{ listingId: { in: single } }, { listingId: { in: multi }, userId: deal.buyerId }] } });

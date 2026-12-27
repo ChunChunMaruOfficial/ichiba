@@ -15,6 +15,7 @@ import { editHref } from "./owner-stats";
 import { scheduleLabel } from "./schedule-picker";
 import { plural } from "@/lib/labels";
 import { usePrefsLive } from "@/lib/prefs";
+import { api, ApiError } from "@/lib/api";
 import { useListingActions } from "@/lib/listing-actions";
 import { usePresence } from "@/lib/presence";
 import { usePageScrollLock } from "@/lib/scroll-lock";
@@ -99,6 +100,24 @@ function OwnerMenu({ card, onDone }: { card: Card; onDone: () => void }) {
   const pop = usePresence(open === "menu");
   const router = useRouter();
   const actions = useListingActions(onDone);
+  const toast = useToast();
+  const [saving, setSaving] = useState(false);
+  const [count, setCount] = useState(card.stockQuantity);
+  useEffect(() => setCount(card.stockQuantity), [card.stockQuantity]);
+  async function adjust(delta: number) {
+    if (saving) return;
+    const next = (count ?? 0) + delta;
+    setSaving(true);
+    try {
+      await api("/listings/" + card.id, {method:"PATCH", body:{stockQuantity:next, expectedStock:count ?? null}});
+      setCount(next);
+      onDone();
+      if (next === 0) setOpen(null);
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Не удалось изменить остаток", {tone:"error"});
+      onDone();
+    } finally { setSaving(false); }
+  }
   const reserved = card.status === "RESERVED";
   const sheet = open === "sheet";
   const item = (label: string, onClick: () => void, opts: { danger?: boolean; disabled?: boolean } = {}) => (
@@ -120,11 +139,19 @@ function OwnerMenu({ card, onDone }: { card: Card; onDone: () => void }) {
   );
   const items = (
     <>
+      {card.multipleItems && !reserved && card.status !== "BLOCKED" && (
+        <div className="mb-1 grid grid-cols-[auto_1fr_auto] items-center gap-1 border-b border-line p-2">
+          <button type="button" aria-label="Уменьшить остаток" className="size-10 rounded-full bg-indigo/10 text-xl text-indigo disabled:opacity-35" disabled={saving || !count} onClick={() => adjust(-1)}>−</button>
+          <span aria-live="polite" className="text-center text-sm tabular">{count == null ? "Без лимита" : count + " шт."}</span>
+          <button type="button" aria-label={count == null ? "Установить остаток 1" : "Увеличить остаток"} className="size-10 rounded-full bg-indigo text-xl text-white disabled:opacity-35" disabled={saving || count === 999999} onClick={() => adjust(1)}>+</button>
+        </div>
+      )}
       {item(card.status === "DRAFT" ? "Продолжить" : "Редактировать", () => router.push(card.status === "DRAFT" ? `/sell?draft=${card.id}` : `/item/${card.id}/edit`))}
       {card.status === "PUBLISHED" && item("Снять с продажи", () => actions.hide(card.id))}
       {card.status === "HIDDEN" && item("Вернуть в продажу", () => actions.unhide(card.id))}
       {(card.status === "PUBLISHED" || card.status === "HIDDEN" || reserved) && item("Пометить как проданное", () => actions.markSold(card.id), { disabled: reserved })}
-      {card.status !== "SOLD" && item("Удалить", () => actions.remove(card.id), { danger: true, disabled: reserved })}
+      {card.status === "SOLD" && item("Опубликовать", () => actions.unhide(card.id))}
+      {item("Удалить", () => actions.remove(card.id), { danger: true, disabled: reserved })}
     </>
   );
   return (

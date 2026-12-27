@@ -191,6 +191,8 @@ export interface Card {
   stockSizes?: string[];
   multiSize?: boolean;
   /** «Новое»: с биркой (true) или без (false). */
+  multipleItems?: boolean;
+  stockQuantity?: number | null;
   hasTags?: boolean | null;
   previousPrice: number | null;
   originalPrice?: number | null;
@@ -345,6 +347,8 @@ export interface ListingDetail {
   size: string | null;
   condition: Condition | null;
   /** «Новое»: с биркой (true) или без (false). */
+  multipleItems?: boolean;
+  stockQuantity?: number | null;
   hasTags?: boolean | null;
   defectsPresent: boolean | null;
   defectsDescription: string | null;

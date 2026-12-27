@@ -1,5 +1,6 @@
 "use client";
 
+import { IconArrowUpRight } from "@/components/ui";
 import Link from "next/link";
 import Script from "next/script";
 import { useEffect, useRef, useState } from "react";
@@ -136,7 +137,7 @@ function Pocket({me}: {me: Me}) {
       <nav aria-label="Вещи для подбора" className={styles.market}>
         <button aria-pressed={market==="brands"} onClick={()=>setMarket("brands")}>Бренды</button>
         <button aria-pressed={market==="resale"} onClick={()=>setMarket("resale")}>Вторичка</button>
-        <Link href="/purchases" className="ml-auto">Заказы ↗</Link>
+        <Link href="/purchases" className="ml-auto">Заказы <IconArrowUpRight /></Link>
       </nav>
       <div className={styles.deck}><SwipeDeck key={market} context="swipe_mode" market={market} limit={30}/></div>
       <h2 className={styles.heading}>Последние активные покупки</h2>
@@ -164,7 +165,7 @@ function Pocket({me}: {me: Me}) {
       </>}
       <Link href={me.isBrand ? "/sales/stats" : "/wardrobe"} className={"aizome "+styles.report}>
         <SakuraBranch className={styles.branch}/>
-        <h2 className={styles.heading}>{me.isBrand ? "Бренд за 7 дней" : "Мои вещи"} <span aria-hidden>↗</span></h2>
+        <h2 className={styles.heading}>{me.isBrand ? "Бренд за 7 дней" : "Мои вещи"} <span aria-hidden><IconArrowUpRight /></span></h2>
         <dl className={styles.metrics}>{metrics.map(([n,label])=><div key={label}>
           <dt>{label}</dt><dd>{n ?? "—"}</dd>
         </div>)}</dl>
@@ -177,7 +178,7 @@ function Pocket({me}: {me: Me}) {
       </Link>}
       <div className="flex justify-around my-5 text-sm font-medium">
         <Link href="/sales">Все продажи</Link><Link href="/sales/stats">Статистика</Link>
-        <Link href={"/u/"+encodeURIComponent(me.username)}>Витрина ↗</Link>
+        <Link href={"/u/"+encodeURIComponent(me.username)}>Витрина <IconArrowUpRight /></Link>
       </div>
     </>}
 

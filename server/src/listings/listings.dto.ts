@@ -37,6 +37,9 @@ export const ListingInput = z
   condition: z.enum(['NEW_WITH_TAGS', 'LIKE_NEW', 'GOOD', 'VISIBLE_WEAR']).nullish(),
   /** «Новое»: the tags are still on (true) or not (false). Ignored for worn items. */
   hasTags: z.boolean().nullish(),
+  multipleItems: z.boolean().optional(),
+  stockQuantity: z.number().int().min(0).max(999999).nullish(),
+  expectedStock: z.number().int().nullish(),
   price: z.number().int('Целое число').min(1, 'Укажите цену').max(100_000).nullish(),
   defectsPresent: z.boolean().nullish(),
   defectsDescription: z.string().trim().max(1000).nullish(),

@@ -25,3 +25,19 @@ test('draft uses the order carrier, falling back to the shared sender for legacy
     assert.deepEqual(draft.origin, expected);
   }
 });
+
+test('disabled carriers are excluded before setup, after setup, and when all are off', async () => {
+  const { checkoutOptions } = await import('../../src/shipping/options.js');
+  const configured = { origin: {name:'Иван Иванов',phone:'+375291234567',city:'Минск',address:'Дом 1'}, carriers:['BELPOST','EUROPOST'], templates:[] };
+  const db = { shippingProfile: { findMany: async () => [
+    {userId:'manual',dispatch:null,disabledCarriers:['CDEK']},
+    {userId:'shop',dispatch:configured,disabledCarriers:['BELPOST']},
+    {userId:'off',dispatch:configured,disabledCarriers:['BELPOST','EUROPOST']},
+    {userId:'restored',dispatch:configured,disabledCarriers:[]},
+  ] } } as unknown as Parameters<typeof checkoutOptions>[0];
+  const result = await checkoutOptions(db, ['manual','shop','off','restored']);
+  assert.deepEqual(result.manual.carriers,['BELPOST','EUROPOST']);
+  assert.deepEqual(result.shop.carriers,['EUROPOST']);
+  assert.deepEqual(result.off.carriers,[]);
+  assert.deepEqual(result.restored.carriers,configured.carriers);
+});

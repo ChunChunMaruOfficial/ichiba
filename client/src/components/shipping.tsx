@@ -1,4 +1,5 @@
 "use client";
+import { IconArrowUpRight } from "@/components/ui";
 import { useId, useState } from "react";
 import useSWR from "swr";
 import Link from "next/link";
@@ -34,7 +35,7 @@ export type Dispatch = {
   carriers: Carrier[];
   templates: Parcel[];
 };
-export type Profile = { revision: number; addresses: Recipient[]; dispatch: Dispatch | null };
+export type Profile = { disabledCarriers?: Carrier[]; revision: number; addresses: Recipient[]; dispatch: Dispatch | null };
 export const blank = (phone = "", carrier: Carrier = "BELPOST"): Recipient => ({
   name: "",
   phone,
@@ -227,10 +228,18 @@ export function useCheckoutShipping(
   function selection(s: string) {
     const allowed = options.data?.[s]?.carriers ?? codes;
     const saved = profile.data?.addresses.filter((a) => allowed.includes(a.carrier)) ?? [];
-    const current = allowed.includes(edits[s]?.carrier) ? edits[s] : (saved[0] ?? blank(phone, allowed[0]));
+    const last = profile.data?.addresses[0];
+    const fallback = blank(phone || last?.phone || "", allowed[0]);
+    if (last) {
+      fallback.name = last.name;
+      if ((last.carrier === "CDEK") === (fallback.carrier === "CDEK")) fallback.city = last.city;
+    }
+    const current = allowed.includes(edits[s]?.carrier) ? edits[s] : (saved[0] ?? fallback);
     return { allowed, saved, current };
   }
   return {
+    available: (s: string) => selection(s).allowed.length > 0,
+    refreshAddresses: () => profile.mutate(),
     newPhone(s: string) {
       const number = selection(s).current.phone.trim();
       return profile.data?.addresses.some((a) => a.phone.replace(/\D/g, "") === number.replace(/\D/g, ""))
@@ -238,6 +247,7 @@ export function useCheckoutShipping(
         : number;
     },
     complete(s: string) {
+      if (!selection(s).allowed.length) return false;
       const a = selection(s).current;
       return (
         a.name.trim().length >= 2 &&
@@ -267,6 +277,7 @@ export function useCheckoutShipping(
         );
       if (!options.data || profile.isLoading) return <p>Загружаем адреса…</p>;
       const { allowed, saved, current } = selection(s);
+      if (!allowed.length) return <p role="status" className="rounded-xl bg-ink/5 p-4 text-sm">Продавец отключил доставку. Уточните способ получения в чате.</p>;
       const change = (v: Recipient) => set((prev) => ({ ...prev, [s]: v }));
       return (
         <div className="grid min-w-0 gap-3">
@@ -343,7 +354,7 @@ export function useCheckoutShipping(
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-indigo [&_a]:no-underline hover:[&_a]:underline">
             {payer(s) === "BUYER" && <Estimate a={current} sellerId={s} key={JSON.stringify(current)} />}
             <Link href="/settings#addresses" target="_blank">
-              Мои адреса ↗
+              Мои адреса <IconArrowUpRight />
             </Link>
           </div>
         </div>

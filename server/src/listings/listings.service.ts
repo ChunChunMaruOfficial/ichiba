@@ -1,3 +1,4 @@
+import { checkCapacity, lockStock } from '../requests/stock.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { background } from '../common/background.js';
 import { Cron, CronExpression } from '@nestjs/schedule';
@@ -42,8 +43,6 @@ const CANDIDATE_POOL = 1000;
 const TILE_RATIO = 4 / 5;
 /** Edits of these on a live listing are moderated again. */
 const MODERATED_FIELDS = ['title', 'description', 'brand', 'defectsDescription', 'category', 'subcategory'] as const;
-/** What a sold item can no longer change: its page stays up as the record of the sale and nothing moderates it again. */
-const FROZEN_WHEN_SOLD = [...MODERATED_FIELDS, 'price', 'labels'] as const;
 /** What only a confirmed brand may set on its items. */
 const BRAND_FIELDS = ['labels', 'madeToMeasure', 'madeToMeasureDays'] as const;
 /** Drops the brand-only fields from a non-brand's listing data. */
@@ -51,7 +50,7 @@ const brandOnly = (data: Partial<Record<(typeof BRAND_FIELDS)[number], unknown>>
   for (const f of BRAND_FIELDS) delete data[f];
 };
 /** Statuses whose content the public sees (HIDDEN comes back as it is), so edits to them are moderated. */
-const SHOWN_STATUSES: ListingStatus[] = ['PUBLISHED', 'RESERVED', 'HIDDEN'];
+const SHOWN_STATUSES: ListingStatus[] = ['PUBLISHED', 'RESERVED', 'HIDDEN', 'SOLD'];
 /** Statuses anyone may see the page (and the «Похожие» built from it) of; the rest only their owner. */
 const PUBLIC_STATUSES: ListingStatus[] = ['PUBLISHED', 'RESERVED', 'SOLD'];
 const DAY_MS = 24 * 3600_000;
@@ -144,7 +143,7 @@ export class ListingsService {
 
   async cards(listings: CardListing[], viewerId?: string) {
     const favs = await this.favoriteIds(viewerId, listings.map((l) => l.id));
-    return listings.map((l) => serializeCard(l, favs));
+    return listings.map((l) => ({ ...serializeCard(l, favs), ...(viewerId === l.sellerId ? { multipleItems: l.multipleItems, stockQuantity: l.stockQuantity } : {}) }));
   }
 
   /** Loads listings by id and returns cards in the same order. */
@@ -170,7 +169,7 @@ export class ListingsService {
     if (!me?.brandVerifiedAt) brandOnly(data);
     await this.assertListingMedia(userId, null, input.photos, input.videoId);
     const listing = await this.prisma.listing.create({
-      data: { sellerId: userId, city: me?.city ?? null, deliveryOptions: ['IN_PERSON'], ...data, market: marketFor(me, data.condition, data.hasTags) },
+      data: { sellerId: userId, city: me?.city ?? null, deliveryOptions: ['IN_PERSON'], ...data, market: marketFor(me) },
     });
     if (input.photos) await this.attachPhotos(userId, listing.id, input.photos);
     if (input.videoId !== undefined) await this.attachVideo(userId, listing.id, input.videoId);
@@ -188,13 +187,8 @@ export class ListingsService {
     // Seals and «Пошив по меркам» are a brand's tools; anyone else's choice is ignored.
     if (BRAND_FIELDS.some((f) => data[f] !== undefined) && !(await this.prisma.user.findUnique({ where: { id: userId }, select: { brandVerifiedAt: true } }))?.brandVerifiedAt) brandOnly(data);
 
-    // Arrays (labels) compare by value: a resent unchanged list isn't a change.
-    const changes = (f: keyof typeof data & keyof Listing) => f in data && data[f] !== undefined && JSON.stringify(data[f]) !== JSON.stringify(listing[f]);
-    if (listing.status === 'SOLD' && (FROZEN_WHEN_SOLD.some(changes) || input.photos || input.videoId !== undefined)) {
-      throw new ConflictException({ message: 'Проданную вещь нельзя менять' });
-    }
     const live = listing.status === 'PUBLISHED' || listing.status === 'RESERVED';
-    if (live && changes('saleType')) throw new ConflictException({ message: 'Способ продажи нельзя менять у вещи в продаже — снимите её и выставьте заново' });
+    if (live && data.saleType !== undefined && data.saleType !== listing.saleType) throw new ConflictException({ message: 'Способ продажи нельзя менять у вещи в продаже — снимите её и выставьте заново' });
 
     const runningAuction = await this.prisma.auction.findFirst({ where: { listingId: id, status: 'ACTIVE' } });
     if (runningAuction) {
@@ -215,6 +209,7 @@ export class ListingsService {
       const newCount = input.photos ? (await this.photoKeys(userId, id, input.photos)).length : photoCount;
       const before = this.publishErrors(listing, photoCount);
       const fields = Object.fromEntries(Object.entries(this.publishErrors(prospective, newCount)).filter(([k, v]) => before[k] !== v));
+      if (data.stockQuantity === 0 && listing.status === 'PUBLISHED') delete fields.stockQuantity;
       if (Object.keys(fields).length) throw new BadRequestException({ message: 'Заполните обязательные поля', fields });
     }
 
@@ -238,12 +233,22 @@ export class ListingsService {
       if (verdict.decision === 'reject') throw new BadRequestException({ message: 'Изменения не прошли проверку', code: 'MODERATION', fields: verdict.fields, retry: !!verdict.retry });
     }
 
-    // A new condition or tags can change the section (a worn item leaves the catalogue), unless an admin placed the item.
-    const condition = data.condition !== undefined ? data.condition : listing.condition;
-    const hasTags = data.hasTags !== undefined ? data.hasTags : condition === 'NEW_WITH_TAGS' ? listing.hasTags : null;
-    const changed = condition !== listing.condition || hasTags !== listing.hasTags;
-    const market = changed && !listing.marketByAdmin ? await this.autoMarket(userId, condition, hasTags) : undefined;
-    await this.prisma.listing.update({ where: { id }, data: { ...data, ...(market ? { market } : {}) } });
+    if (data.multipleItems !== undefined || data.stockQuantity !== undefined || data.sizes !== undefined) {
+      await this.prisma.$transaction(async tx => {
+        await lockStock(tx, [id]);
+        const now = await tx.listing.findUniqueOrThrow({ where: { id } });
+        if (input.expectedStock !== undefined && input.expectedStock !== now.stockQuantity)
+          throw new ConflictException({ message: 'Остаток изменился. Обновите страницу' });
+        const next = { multipleItems: data.multipleItems ?? now.multipleItems, stockQuantity: data.stockQuantity === undefined ? now.stockQuantity : data.stockQuantity, sizes: data.sizes ?? now.sizes };
+        if (next.multipleItems && (data.saleType ?? now.saleType) === 'AUCTION') throw new ConflictException({ message: 'На аукционе продаётся один экземпляр' });
+        if (next.multipleItems !== now.multipleItems || next.stockQuantity !== now.stockQuantity || next.sizes.length !== now.sizes.length) {
+          if (now.status === 'RESERVED') throw new ConflictException({message:'Сначала завершите сделку'});
+          await checkCapacity(tx, id, next, 0);
+        }
+        const empty = next.stockQuantity === 0 && now.status === 'PUBLISHED';
+        await tx.listing.update({ where:{id}, data:{ ...data, ...(empty ? {status:'SOLD' as const, soldAt:new Date()} : {}) } });
+      });
+    } else await this.prisma.listing.update({ where: { id }, data });
     if (input.photos) await this.attachPhotos(userId, id, input.photos);
     if (input.videoId !== undefined) await this.attachVideo(userId, id, input.videoId);
     if (verdict) await this.moderator.record(prospective, verdict);
@@ -274,15 +279,9 @@ export class ListingsService {
     return true;
   }
 
-  /** The automatic section of an item of this seller in this condition (see market.ts). */
-  private async autoMarket(sellerId: string, condition: ListingInputT['condition'], hasTags: boolean | null | undefined) {
-    const seller = await this.prisma.user.findUnique({ where: { id: sellerId }, select: { brandVerifiedAt: true, catalogApprovedAt: true } });
-    return marketFor(seller, condition, hasTags);
-  }
-
   /** Plain column values (no Prisma update operators), so they work for create, update and comparisons. */
   private toData(input: ListingInputT) {
-    const { photos: _photos, videoId: _videoId, measurements, aiAttributes, ...rest } = input;
+    const { expectedStock: _expectedStock, photos: _photos, videoId: _videoId, measurements, aiAttributes, ...rest } = input;
     const data: Omit<ListingInputT, 'photos' | 'videoId' | 'measurements' | 'aiAttributes'> & {
       measurements?: Prisma.InputJsonValue;
       aiAttributes?: Prisma.InputJsonValue;
@@ -290,6 +289,10 @@ export class ListingsService {
     } = { ...rest };
     if (measurements !== undefined) data.measurements = (measurements ?? undefined) as Prisma.InputJsonValue | undefined;
     if (aiAttributes !== undefined) data.aiAttributes = (aiAttributes ?? undefined) as Prisma.InputJsonValue | undefined;
+    if (data.multipleItems === false || data.saleType === 'AUCTION') {
+      data.multipleItems = false;
+      data.stockQuantity = null;
+    } else if (data.stockQuantity != null) data.multipleItems = true;
     if (input.defectsPresent === false) data.defectsDescription = null;
     // Tags only mean something on a new item.
     if (input.condition !== undefined && input.condition !== 'NEW_WITH_TAGS') data.hasTags = null;
@@ -391,6 +394,7 @@ export class ListingsService {
     if (listing.defectsPresent == null) fields.defects = 'Укажите, есть ли дефекты';
     if (listing.defectsPresent && !listing.defectsDescription?.trim()) fields.defectsDescription = 'Опишите дефекты';
     if (!listing.price && !listing.priceNegotiable) fields.price = 'Укажите цену';
+    if (listing.stockQuantity === 0) fields.stockQuantity = 'Укажите остаток больше нуля или очистите поле';
     if (listing.priceNegotiable && listing.saleType === 'AUCTION') fields.price = 'На аукционе нужна стартовая цена';
     if (!listing.deliveryOptions.length) fields.deliveryOptions = 'Выберите способ передачи';
     if (listing.originalPrice != null && listing.price != null && listing.originalPrice <= listing.price) fields.originalPrice = 'Цена в магазине должна быть выше вашей';
@@ -421,7 +425,7 @@ export class ListingsService {
   async publish(userId: string, id: string, opts: { trustedPhotos?: boolean; allowUnchecked?: boolean; trustedContent?: boolean } = {}) {
     const listing = await this.ownListing(userId, id);
     if (listing.status === 'PUBLISHED') return this.getForOwner(userId, id);
-    if (!['DRAFT', 'HIDDEN'].includes(listing.status)) throw new ConflictException({ message: 'Эту вещь нельзя опубликовать' });
+    if (!['DRAFT', 'HIDDEN', 'SOLD'].includes(listing.status)) throw new ConflictException({ message: 'Эту вещь нельзя опубликовать' });
     if (listing.hiddenByAdmin) throw new ConflictException({ message: 'Объявления этого аккаунта скрыты администрацией' });
 
     const verdict = await this.checkPublishable(userId, listing, opts.trustedPhotos, opts.allowUnchecked, opts.trustedContent);
@@ -434,13 +438,12 @@ export class ListingsService {
     try {
       won = await this.prisma.$transaction(async (tx) => {
         const { count } = await tx.listing.updateMany({
-          where: { id, status: { in: ['DRAFT', 'HIDDEN'] }, hiddenByAdmin: false },
+          where: { id, status: listing.status, hiddenByAdmin: false },
           data: {
             status: hidden ? 'HIDDEN' : 'PUBLISHED',
+            soldAt: null,
             hiddenByAdmin: hidden,
-            // A draft is classified when it first goes live, with everything known (it may predate a change of the seller's
-            // status). An item brought back from hidden keeps its section: it never moves just for being shown again.
-            ...(listing.status === 'DRAFT' && !listing.marketByAdmin ? { market: marketFor(seller, listing.condition, listing.hasTags) } : {}),
+            ...(!listing.marketByAdmin ? { market: marketFor(seller) } : {}),
             publishedAt: listing.publishedAt ?? new Date(),
             liftedAt: listing.liftedAt ?? new Date(),
             scheduledAt: null,
@@ -888,6 +891,7 @@ export class ListingsService {
       size: listing.sizeValue,
       condition: listing.condition,
       hasTags: listing.hasTags,
+      ...(isOwner ? { multipleItems: listing.multipleItems, stockQuantity: listing.stockQuantity } : {}),
       defectsPresent: listing.defectsPresent,
       defectsDescription: listing.defectsDescription,
       brand: listing.brand,

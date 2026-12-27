@@ -153,7 +153,7 @@ export function BrandApplicationPage({ me, initialKind }: { me: Me; initialKind:
     return (
       <Card tone="ok">
         <p className="text-lg font-semibold">Ваш магазин в основном каталоге</p>
-        <p className="mt-1 text-[15px] text-ink-2">Новые вещи с биркой показываются там с {date(data.catalog!.since)}, поношенные — на вторичке.</p>
+        <p className="mt-1 text-[15px] text-ink-2">Ваши вещи в каталоге с {date(data.catalog!.since)}.</p>
         <Button variant="secondary" className="mt-4" onClick={() => setAgain(true)}>
           Анкета на статус бренда
         </Button>
@@ -297,12 +297,12 @@ function DocumentPicker({ docs, setDocs, busy, saved = [] }: {
 
 
   return (
-      <div className="rounded-2xl bg-surface p-4 md:p-5">
-        <p className="font-semibold">Документы</p>
-        <p className="mt-1 text-sm text-ink-2">
-          Необязательно. Свидетельство на товарный знак, письмо-разрешение дистрибьютора и т.п. — до {MAX_DOCUMENTS} файлов, PDF, JPG или PNG, до 10 МБ каждый. Скачать их может только администратор. При отказе файлы удаляются.
+      <div className="min-w-0">
+        <p className="text-sm font-medium">Документы <span className="font-normal text-muted">· необязательно</span></p>
+        <p className="mt-1 text-xs text-ink-2">
+          До {MAX_DOCUMENTS} файлов PDF, JPG или PNG по 10 МБ.
         </p>
-        <div className="mt-3 flex flex-col gap-2">
+        <div className="mt-3 flex flex-col gap-2 empty:hidden">
           {docs.map((f, i) => (
             <div key={`${f.name}-${f.size}-${i}`} className="flex items-center justify-between gap-3 rounded-xl bg-paper px-3 py-2 text-sm">
               <span className="min-w-0 truncate">
@@ -316,7 +316,8 @@ function DocumentPicker({ docs, setDocs, busy, saved = [] }: {
         </div>
         {docError && <p className="mt-2 text-sm text-danger">{docError}</p>}
         {saved.length + docs.length < MAX_DOCUMENTS && (
-          <label className="mt-3 inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line-strong px-4 py-2 text-sm font-medium hover:border-ink">
+          <label className="mt-2 inline-flex min-h-10 cursor-pointer items-center gap-2 text-sm font-medium text-indigo hover:underline focus-within:underline">
+            <span aria-hidden>+</span>
             Добавить документ
             <input
               type="file"
@@ -538,14 +539,14 @@ function Form({
 
       <div>
         <p className="text-sm font-medium text-ink-2">Логотип бренда</p>
-        <div className="mt-2 flex flex-wrap items-center gap-4">
+        <div className="mt-2 grid grid-cols-[5rem_minmax(0,11rem)] items-center gap-4">
           {logo?.url ? (
             <img src={logo.url} alt="Логотип бренда" className="size-20 rounded-full object-cover shadow-[inset_0_0_0_1px_var(--line)]" />
           ) : (
             <span className="grid size-20 place-items-center rounded-full bg-surface text-xs text-muted shadow-[inset_0_0_0_1px_var(--line)]">нет</span>
           )}
           <div className="flex flex-col gap-1.5">
-            <label className="inline-flex cursor-pointer items-center gap-2 self-start rounded-xl border border-line-strong px-4 py-2 text-sm font-medium hover:border-ink">
+            <label className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-xl border border-indigo bg-indigo px-2 py-2 text-center text-sm font-medium text-white hover:brightness-110 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-indigo">
               {logo ? "Сменить логотип" : "Загрузить логотип"}
               <input
                 type="file"
@@ -560,13 +561,10 @@ function Form({
             </label>
             {logoBusy && <span className="text-sm text-muted">Загружаем…</span>}
             {logo && !logoBusy && !busy && (
-              <button type="button" onClick={() => setLogo(null)} className="self-start text-sm text-ink-2 underline underline-offset-4 hover:text-ink">
+              <button type="button" onClick={() => setLogo(null)} className="min-h-10 rounded-xl border border-line-strong px-2 py-2 text-sm font-medium text-danger hover:border-danger">
                 Убрать логотип
               </button>
             )}
-            <p className="text-xs text-ink-2">
-              JPG, PNG или WebP. {defaultLogoId && me.avatar && previous?.logoMediaId == null ? "По умолчанию — фото вашего профиля." : "Можно оставить пустым."}
-            </p>
           </div>
         </div>
         {logoError && <p className="mt-2 text-sm text-danger">{logoError}</p>}
@@ -631,11 +629,9 @@ function Form({
         <Textarea id="ba-about" rows={4} value={v.description} onChange={(e) => set({ description: e.target.value })} error={errors.description} maxLength={2000} />
       </Field>
 
-      <DocumentPicker docs={docs} setDocs={setDocs} busy={busy} />
-
       <div>
         <button type="button" aria-expanded={legal} onClick={() => setLegal((x) => !x)} className="text-sm font-medium text-ink-2 underline underline-offset-4 hover:text-ink">
-          {legal ? "Скрыть юридические данные" : "Юридические данные — если есть"}
+          {legal ? "Скрыть юридические данные" : "Юридические данные и документы"}
         </button>
         {legal && (
           <div className="mt-4 flex flex-col gap-5">
@@ -656,6 +652,7 @@ function Form({
                 </Field>
               </div>
             )}
+            <DocumentPicker docs={docs} setDocs={setDocs} busy={busy} />
           </div>
         )}
       </div>

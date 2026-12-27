@@ -1,3 +1,4 @@
+import { finishStock } from './stock.js';
 import { Body, ConflictException, Controller, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { AuthUser, CurrentUser } from '../auth/auth.guard.js';
@@ -75,12 +76,12 @@ export class DisputesService {
   async resolve(adminId: string, id: string, action: DisputeAction, reason: string) {
     const r = await this.prisma.buyRequest.findUnique({
       where: { id },
-      include: { seller: { select: { username: true } }, events: { select: { status: true } }, items: { include: { listing: { select: { id: true, title: true, sizes: true } } } } },
+      include: { seller: { select: { username: true } }, events: { select: { status: true } }, items: { include: { listing: { select: { id: true, title: true, sizes: true, multipleItems: true } } } } },
     });
     if (!r) throw new NotFoundException({ message: 'Сделка не найдена' });
     if (r.status !== 'DISPUTED') throw new ConflictException({ message: 'Спор уже решён — обновите страницу', status: r.status });
     // A sewn-to-measure line never reserved its listing (requests.service.ts), so there is nothing to release or sell.
-    const single = r.items.filter((i) => !multiSize(i.listing) && i.bodyMeasurements == null).map((i) => i.listingId);
+    const single = r.items.filter((i) => !i.listing.multipleItems && !multiSize(i.listing) && i.bodyMeasurements == null).map((i) => i.listingId);
     const title = r.items[0]?.listing.title ?? '';
     const note = `Решение по спору: ${reason}`;
     let released: string[] = [];
@@ -99,14 +100,14 @@ export class DisputesService {
       await tx.moderationAction.create({ data: { moderatorId: adminId, targetType: 'REQUEST', targetId: id, action: `dispute_${action}`, reason } });
 
       if (action === 'complete') {
-        await tx.listing.updateMany({ where: { id: { in: single }, status: 'RESERVED' }, data: { status: 'SOLD', soldAt: new Date() } });
-        await tx.cartItem.deleteMany({ where: { OR: [{ listingId: { in: single } }, { listingId: { in: r.items.map((i) => i.listingId) }, userId: r.buyerId }] } });
+        const sold = await finishStock(tx, r.items.filter(i => i.bodyMeasurements == null).map(i => i.listingId));
+        await tx.cartItem.deleteMany({ where: { OR: [{ listingId: { in: sold } }, { listingId: { in: r.items.map((i) => i.listingId) }, userId: r.buyerId }] } });
       }
       if (action === 'cancel') {
         // Back on sale only an item this deal still reserves and no other live deal holds (one-of-a-kind items only;
         // a «Несколько размеров» listing was never taken off sale). A blocked, sold or deleted item stays as it is.
         const busy = await tx.buyRequestItem.findMany({
-          where: { listingId: { in: single }, requestId: { not: id }, request: { status: { in: ACTIVE_REQUEST } } },
+          where: { listingId: { in: single }, requestId: { not: id }, request: { status: { in: ACTIVE_REQUEST.filter(s => s !== 'PENDING_SELLER') } } },
           select: { listingId: true },
         });
         const free = single.filter((l) => !busy.some((b) => b.listingId === l));
@@ -115,6 +116,7 @@ export class DisputesService {
         // it is hidden, and the seller shows it once it is back with them.
         const shipped = r.events.some((e) => e.status === 'HANDED_OVER' || e.status === 'IN_TRANSIT');
         await tx.listing.updateMany({ where: { id: { in: back.map((l) => l.id) }, status: 'RESERVED' }, data: { status: shipped ? 'HIDDEN' : 'PUBLISHED', saleType: 'FIXED' } });
+        if (shipped) await tx.listing.updateMany({ where: { id: { in: free }, status: 'PUBLISHED', multipleItems: false }, data: { status: 'HIDDEN' } });
         released = shipped ? [] : back.map((l) => l.id);
       }
     });

@@ -26,8 +26,7 @@ import { PrivateUploadsService } from './private-storage.js';
  * brand gets the «Бренд» seal on its items and profile; the answer also goes to the email given in the form.
  *
  * The same flow admits a seller who is not a brand (a reseller of original items) to the main catalogue
- * (kind CATALOG): the admin checks the seller and their stock; after approval their new items with tags are listed
- * in the catalogue, worn ones stay on «Вторичка».
+ * (kind CATALOG): the admin checks the seller and their stock; after approval their items are listed in the catalogue.
  */
 const KINDS = ['BRAND', 'CATALOG'] as const;
 type Kind = (typeof KINDS)[number];
@@ -218,11 +217,11 @@ export class BrandApplicationsService {
     const mail = approve
       ? render({
           subject: shop ? `«${name}» — в основном каталоге ichiba` : `«${name}» — лавка бренда на ichiba открыта`,
-          preheader: shop ? 'Новые вещи с биркой теперь в основном каталоге' : 'Печать «Бренд» уже на вашем профиле и вещах',
+          preheader: shop ? 'Ваши вещи теперь в основном каталоге' : 'Печать «Бренд» уже на вашем профиле и вещах',
           title: shop ? 'Магазин допущен в каталог' : 'Статус бренда подтверждён',
           lines: [
             shop
-              ? `Анкету «${name}» проверили: новые вещи с биркой теперь показываются в основном каталоге ichiba, поношенные — на вторичке.`
+              ? `Анкету «${name}» проверили: ваши вещи теперь показываются в основном каталоге ichiba.`
               : `Анкету «${name}» проверили: у профиля @${user.username} и всех его вещей теперь печать «Бренд».`,
             ...(note ? [`Комментарий: ${note}`] : []),
             'Выставьте первые вещи — или напишите нам, и мы перенесём ассортимент из Telegram-канала или с сайта.',

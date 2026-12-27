@@ -1,5 +1,6 @@
 "use client";
 
+import { IconArrowUpRight } from "@/components/ui";
 import clsx from "clsx";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -262,7 +263,7 @@ function Buttons({ rows, disabled, onPress }: { rows: AssistantButton[][]; disab
               )}
             >
               {b.label}
-              {b.kind === "link" && <span aria-hidden> ↗</span>}
+              {b.kind === "link" && <span aria-hidden> <IconArrowUpRight /></span>}
             </button>
           ))}
         </div>

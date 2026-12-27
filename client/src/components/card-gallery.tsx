@@ -107,11 +107,14 @@ export function CardGallery({photos,children}:{photos:string[];children:(active?
     article.addEventListener("pointerenter",enter,{signal});
     article.addEventListener("pointerleave",leave,{signal});
     document.addEventListener("visibilitychange",leave,{signal});
-    link?.addEventListener("click",click,{capture:true,signal});
-    el.addEventListener("touchstart",down,{passive:true,signal});
-    el.addEventListener("touchmove",move,{passive:false,signal});
-    el.addEventListener("touchend",end,{passive:false,signal});
-    el.addEventListener("touchcancel",cancel,{signal});
+    // A sideways gesture in a product rail belongs to the rail alone.
+    if (!el.closest("[data-embla-drag]")) {
+      link?.addEventListener("click",click,{capture:true,signal});
+      el.addEventListener("touchstart",down,{passive:true,signal});
+      el.addEventListener("touchmove",move,{passive:false,signal});
+      el.addEventListener("touchend",end,{passive:false,signal});
+      el.addEventListener("touchcancel",cancel,{signal});
+    }
     return ()=>{controller.abort();observer.disconnect();version++;window.clearTimeout(timer);};
   },[sources]);
   return <div ref={root} className="touch-pan-y">{children(active)}</div>;

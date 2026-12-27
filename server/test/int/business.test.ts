@@ -184,7 +184,9 @@ test('shipping snapshots stay private and manual drafts never mark orders in tra
   assert.equal((await requests.get(sale.id,buyer.id)).deliveryPayer,'SELLER');
   await requests.accept(buyer.id,sale.id);
   await shipping.draft(buyer.auth,sale.id,parcel);
-  await shipping.save(seller.auth, { revision: 0, addresses: [], dispatch });
+  const remembered = await shipping.get(seller.auth);
+  assert.deepEqual(remembered.addresses, [address]);
+  await shipping.save(seller.auth, { revision: remembered.revision, addresses: [address], dispatch });
   await shipping.save(buyer.auth, { revision: 1, addresses: [address], dispatch: null });
   assert.deepEqual(await shipping.options({ ids: [seller.id] }), { [seller.id]: ['BELPOST'] });
   const input = { listingIds: [item.id], source: 'BUY' as const, deliveryMethod: 'DELIVERY' as const };
@@ -413,33 +415,33 @@ test('resale wardrobes and related cards preserve visibility and per-viewer flag
 // ---------- classification ----------
 
 describe('catalogue and «Вторичка»', () => {
-  test('new listings are classified by seller status and condition, never by the seller alone', async () => {
+  test('new listings follow the account regardless of condition', async () => {
     const brand = await user({ brandVerifiedAt: new Date(), brandName: 'B' });
     const person = await user();
     const reseller = await user({ catalogApprovedAt: new Date() });
     const make = async (u: { id: string }, condition: Any) => (await prisma.listing.findUniqueOrThrow({ where: { id: (await listings.create(u.id, { title: 'x', condition }) as Any).id } })).market;
     assert.equal(await make(brand, 'NEW_WITH_TAGS'), 'CATALOG');
-    assert.equal(await make(brand, 'GOOD'), 'RESALE');
+    assert.equal(await make(brand, 'GOOD'), 'CATALOG');
     assert.equal(await make(reseller, 'NEW_WITH_TAGS'), 'CATALOG');
-    assert.equal(await make(reseller, 'LIKE_NEW'), 'RESALE');
+    assert.equal(await make(reseller, 'LIKE_NEW'), 'CATALOG');
     assert.equal(await make(person, 'NEW_WITH_TAGS'), 'RESALE');
   });
 
-  test("«Новое» needs the tags answered to be published; a reseller's untagged new item stays on «Вторичка»", async () => {
+  test("«Новое» needs the tags answered to be published; tags do not change the section", async () => {
     const reseller = await user({ catalogApprovedAt: new Date() });
     const draft = await listing(reseller.id, { status: 'DRAFT', publishedAt: null, hasTags: null, market: 'CATALOG' });
     await prisma.photo.create({ data: { ownerId: reseller.id, listingId: draft.id, key: 'k2', width: 800, height: 1000, isCover: true, dhash: '1' } });
     await assert.rejects(listings.publish(reseller.id, draft.id), (e: Any) => e?.getResponse?.().fields?.hasTags === 'Укажите, есть ли бирка');
     await listings.update(reseller.id, draft.id, { hasTags: false });
     await listings.publish(reseller.id, draft.id);
-    assert.equal(await marketOfRow(draft.id), 'RESALE');
+    assert.equal(await marketOfRow(draft.id), 'CATALOG');
     await listings.update(reseller.id, draft.id, { hasTags: true });
     assert.equal(await marketOfRow(draft.id), 'CATALOG');
     // Worn: the tags answer is dropped.
     await listings.update(reseller.id, draft.id, { condition: 'GOOD' });
     const row = await prisma.listing.findUniqueOrThrow({ where: { id: draft.id } });
     assert.equal(row.hasTags, null);
-    assert.equal(row.market, 'RESALE');
+    assert.equal(row.market, 'CATALOG');
   });
 
   test('a draft is classified again when published; a re-shown hidden item keeps its section', async () => {
@@ -447,20 +449,20 @@ describe('catalogue and «Вторичка»', () => {
     const draft = await listing(brand.id, { status: 'DRAFT', condition: 'GOOD', market: 'CATALOG', publishedAt: null });
     await prisma.photo.create({ data: { ownerId: brand.id, listingId: draft.id, key: 'k', width: 800, height: 1000, isCover: true, dhash: '0' } });
     await listings.publish(brand.id, draft.id);
-    assert.equal(await marketOfRow(draft.id), 'RESALE');
+    assert.equal(await marketOfRow(draft.id), 'CATALOG');
     await listings.hide(brand.id, draft.id);
     await prisma.listing.update({ where: { id: draft.id }, data: { market: 'CATALOG' } });
     await listings.publish(brand.id, draft.id);
     assert.equal(await marketOfRow(draft.id), 'CATALOG');
   });
 
-  test('a worn condition moves a live item out of the catalogue, unless an admin placed it', async () => {
+  test('editing condition keeps brand items in the catalogue', async () => {
     const brand = await user({ brandVerifiedAt: new Date() });
     const a = await listing(brand.id, { market: 'CATALOG' });
     const b = await listing(brand.id, { market: 'CATALOG', marketByAdmin: true });
     await listings.update(brand.id, a.id, { condition: 'GOOD' });
     await listings.update(brand.id, b.id, { condition: 'GOOD' });
-    assert.equal(await marketOfRow(a.id), 'RESALE');
+    assert.equal(await marketOfRow(a.id), 'CATALOG');
     assert.equal(await marketOfRow(b.id), 'CATALOG');
   });
 
@@ -520,7 +522,7 @@ describe('admin placement and seller status', () => {
     const app = await brands.apply(seller.id, { kind: 'BRAND', brandName: 'S', legalForm: 'PERSON', contactName: 'Имя', email: 'a@b.by', links: [], description: 'Шьём одежду в Минске с 2020 года' } as Any);
     await brands.review(adminUser.id, app.id, true, null);
     assert.equal(await marketOfRow(fresh.id), 'CATALOG');
-    assert.equal(await marketOfRow(worn.id), 'RESALE');
+    assert.equal(await marketOfRow(worn.id), 'CATALOG');
     assert.equal(await marketOfRow(pinned.id), 'RESALE');
     assert.equal(await marketOfRow(gone.id), 'RESALE');
     // Reviewing the same application twice is refused.
@@ -531,7 +533,7 @@ describe('admin placement and seller status', () => {
     assert.equal(await marketOfRow(pinned.id), 'CATALOG');
   });
 
-  test('a reseller asks for the catalogue; after approval only new items with tags go there', async () => {
+  test('a reseller asks for the catalogue; after approval all their items go there', async () => {
     const adminUser = await user({ role: 'ADMIN' });
     const reseller = await user();
     const fresh = await listing(reseller.id);
@@ -543,7 +545,7 @@ describe('admin placement and seller status', () => {
     assert.ok(u.catalogApprovedAt);
     assert.equal(u.brandVerifiedAt, null);
     assert.equal(await marketOfRow(fresh.id), 'CATALOG');
-    assert.equal(await marketOfRow(worn.id), 'RESALE');
+    assert.equal(await marketOfRow(worn.id), 'CATALOG');
     assert.equal(sent.at(-1)?.type, 'catalog_approved');
   });
 
@@ -731,14 +733,60 @@ describe('deals with a picked size', () => {
     assert.equal(deal.status, 'ACCEPTED');
   });
 
-  test('a one-of-a-kind item is reserved on accept; a negotiable or reserved one cannot be requested', async () => {
+  test('owner stock controls handle stale clicks, zero and unlimited items', async () => {
+    const seller = await user();
+    const item = await listing(seller.id, {multipleItems:true, stockQuantity:1});
+    await listings.update(seller.id, item.id, {stockQuantity:2, expectedStock:1});
+    await rejects(listings.update(seller.id, item.id, {stockQuantity:3, expectedStock:1}),409);
+    await listings.update(seller.id, item.id, {stockQuantity:0, expectedStock:2});
+    assert.equal(await statusOf(item.id), 'SOLD');
+    const unlimited = await listing(seller.id, {multipleItems:true});
+    const buyer = await user();
+    const r = await requests.create(buyer.id, {listingIds:[unlimited.id], source:'BUY', deliveryMethod:'IN_PERSON'});
+    await requests.accept(seller.id, r.id);
+    await requests.handedOver(seller.id, r.id);
+    await requests.received(buyer.id, r.id);
+    assert.equal(await statusOf(unlimited.id), 'PUBLISHED');
+  });
+
+  test('finite stock changes only on successful completion and never oversells', async () => {
+    const seller = await user();
+    const item = await listing(seller.id, { multipleItems: true, stockQuantity: 2 });
+    const order = async () => {
+      const buyer = await user();
+      const r = await requests.create(buyer.id, { listingIds: [item.id], source: 'BUY', deliveryMethod: 'IN_PERSON' });
+      return { buyer, id: r.id };
+    };
+    const left = async () => (await prisma.listing.findUniqueOrThrow({where:{id:item.id}})).stockQuantity;
+    const a = await order(), b = await order(), c = await order();
+    await requests.accept(seller.id, a.id);
+    await requests.accept(seller.id, b.id);
+    await rejects(requests.accept(seller.id, c.id), 409);
+    assert.equal(await left(), 2);
+    await requests.cancel(a.buyer.id, a.id);
+    assert.equal(await left(), 2);
+    await requests.accept(seller.id, c.id);
+    await requests.handedOver(seller.id, b.id);
+    await requests.received(b.buyer.id, b.id);
+    assert.equal(await left(), 1);
+    assert.equal(await statusOf(item.id), 'PUBLISHED');
+    await requests.handedOver(seller.id, c.id);
+    await requests.received(c.buyer.id, c.id);
+    assert.equal(await left(), 0);
+    assert.equal(await statusOf(item.id), 'SOLD');
+  });
+
+  test('one ready piece accepts competing requests but only one confirmed buyer', async () => {
     const buyer = await user();
     const seller = await user();
     const item = await listing(seller.id);
     const r = await requests.create(buyer.id, { listingIds: [item.id], source: 'BUY', deliveryMethod: 'IN_PERSON' });
     await requests.accept(seller.id, r.id);
-    assert.equal(await statusOf(item.id), 'RESERVED');
-    await rejects(requests.create((await user()).id, { listingIds: [item.id], source: 'BUY', deliveryMethod: 'IN_PERSON' }), 409);
+    assert.equal(await statusOf(item.id), 'PUBLISHED');
+    const other = await requests.create((await user()).id, { listingIds: [item.id], source: 'BUY', deliveryMethod: 'IN_PERSON' });
+    await rejects(requests.accept(seller.id, other.id), 409);
+    await requests.cancel(buyer.id, r.id);
+    await requests.accept(seller.id, other.id);
     const negotiable = await listing(seller.id, { price: null, priceNegotiable: true });
     await rejects(requests.create(buyer.id, { listingIds: [negotiable.id], source: 'BUY', deliveryMethod: 'IN_PERSON' }), 400);
   });
@@ -786,7 +834,7 @@ describe('made to measure', () => {
     const { seller, item } = await brandWith();
     const ready = await requests.create((await user()).id, { listingIds: [item.id], source: 'BUY', deliveryMethod: 'IN_PERSON' });
     await requests.accept(seller.id, ready.id);
-    assert.equal(await statusOf(item.id), 'RESERVED');
+    assert.equal(await statusOf(item.id), 'PUBLISHED');
     const buyer = await user({ bodyMeasurements: BODY });
     const order = (await sew(buyer.id, item.id)) as Any;
     await requests.accept(seller.id, order.id);
@@ -794,7 +842,7 @@ describe('made to measure', () => {
     await requests.received(buyer.id, order.id);
     assert.equal((await prisma.buyRequest.findUniqueOrThrow({ where: { id: order.id } })).status, 'COMPLETED');
     // Still the ready piece's reservation, not sold by the sewn order.
-    assert.equal(await statusOf(item.id), 'RESERVED');
+    assert.equal(await statusOf(item.id), 'PUBLISHED');
     // Cancelling the ready deal frees the piece; the sewn order had no say in it.
     await requests.cancel(seller.id, ready.id, 'передумали');
     assert.equal(await statusOf(item.id), 'PUBLISHED');
@@ -844,7 +892,7 @@ describe('dispute resolution', () => {
     const res = await disputes.resolve(a.id, r.id, 'cancel', 'Продавец не передал вещь');
     assert.equal((await prisma.buyRequest.findUniqueOrThrow({ where: { id: r.id } })).status, 'CANCELLED');
     assert.equal(await statusOf(item.id), 'PUBLISHED');
-    assert.deepEqual(res.released, [item.id]);
+    assert.deepEqual(res.released, []);
   });
 
   test('cancel after handover: the item is with the buyer, so it is hidden, not put on sale', async () => {
@@ -861,7 +909,7 @@ describe('dispute resolution', () => {
       data: { buyerId: (await user()).id, sellerId: seller.id, priceTotal: 100, deliveryMethod: 'IN_PERSON', status: 'WAITING_HANDOVER', items: { create: [{ listingId: item.id, price: 100 }] } },
     });
     await disputes.resolve(a.id, r.id, 'cancel', 'Отмена');
-    assert.equal(await statusOf(item.id), 'RESERVED');
+    assert.equal(await statusOf(item.id), 'PUBLISHED');
     assert.ok(other.id);
   });
 
@@ -870,7 +918,7 @@ describe('dispute resolution', () => {
     const { r, item } = await disputed();
     await disputes.resolve(a.id, r.id, 'keep', 'Ждём фото от покупателя');
     assert.equal((await prisma.buyRequest.findUniqueOrThrow({ where: { id: r.id } })).status, 'DISPUTED');
-    assert.equal(await statusOf(item.id), 'RESERVED');
+    assert.equal(await statusOf(item.id), 'PUBLISHED');
     assert.equal(await prisma.buyRequestEvent.count({ where: { requestId: r.id, reason: { contains: 'Ждём фото' } } }), 1);
     assert.equal(await prisma.moderationAction.count({ where: { targetId: r.id, action: 'dispute_keep' } }), 1);
     const list = await disputes.list('open');

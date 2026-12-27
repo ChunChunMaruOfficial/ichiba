@@ -275,11 +275,9 @@ export class OffersService {
       if (!moved.count) throw new ConflictException({ message: 'Предложение уже неактуально' });
       const r = await this.requests.createFromOffer(tx, { listingId: o.listingId, buyerId: o.buyerId, sellerId: o.sellerId, amount: o.amount, acceptedBy: actorId, size: o.size });
       await tx.offer.update({ where: { id }, data: { requestId: r.id } });
-      // Other buyers' open offers on this item are void (a listing with several sizes stays on sale).
-      if (o.listing.sizes.length <= 1) await tx.offer.updateMany({ where: { listingId: o.listingId, status: 'PENDING', id: { not: id } }, data: { status: 'CANCELLED' } });
       return r;
     });
-    await this.requests.afterOfferAccepted(request.id, o.listingId, o.buyerId, o.listing.title);
+    await this.requests.afterOfferAccepted(request.id, o.listingId, o.buyerId);
     const to = role === 'seller' ? o.buyerId : o.sellerId;
     await this.notifications.notify(to, 'offer_accepted', { offerId: id, requestId: request.id, listingId: o.listingId, title: o.listing.title, amount: o.amount });
     if (role === 'seller') recordActivity(this.prisma, actorId, 'offer_accepted', { listingId: o.listingId, detail: `${o.amount} BYN` });

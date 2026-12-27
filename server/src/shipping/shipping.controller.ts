@@ -4,13 +4,14 @@ import { AuthUser, CurrentUser } from '../auth/auth.guard.js';
 import { ZodPipe } from '../common/zod.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
-import { dispatch, parcel, recipient, providers } from './providers.js';
+import { carrier, dispatch, parcel, recipient, providers } from './providers.js';
 
 const draftInput = parcel.extend({ onlyNew: z.boolean().optional() });
 const profile = z.object({
   revision: z.number().int().nonnegative(),
   addresses: z.array(recipient).max(15),
   dispatch: dispatch.nullable(),
+  disabledCarriers: z.array(carrier).max(3).optional(),
 });
 const sellers = z.object({ ids: z.array(z.string().min(1).max(80)).max(100) });
 
@@ -24,7 +25,7 @@ export class ShippingController {
   @Get('profile')
   async get(@CurrentUser() user: AuthUser) {
     const row = await this.db.shippingProfile.findUnique({ where: { userId: user.id } });
-    return { revision: row?.revision ?? 0, addresses: row?.addresses ?? [], dispatch: row?.dispatch ?? null, providers };
+    return { disabledCarriers: row?.disabledCarriers ?? [], revision: row?.revision ?? 0, addresses: row?.addresses ?? [], dispatch: row?.dispatch ?? null, providers };
   }
 
   @Post('weight')
@@ -49,7 +50,7 @@ export class ShippingController {
 
   @Put('profile')
   async save(@CurrentUser() user: AuthUser, @Body(new ZodPipe(profile)) body: z.infer<typeof profile>) {
-    const data = { addresses: body.addresses, dispatch: body.dispatch ?? Prisma.DbNull };
+    const data = { disabledCarriers: body.disabledCarriers, addresses: body.addresses, dispatch: body.dispatch ?? Prisma.DbNull };
     try {
       if (body.revision === 0) await this.db.shippingProfile.create({ data: { userId: user.id, ...data } });
       else {

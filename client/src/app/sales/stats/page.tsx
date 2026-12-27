@@ -29,6 +29,7 @@ const dayLabel = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString
 
 function Stats({ brand }: { brand: boolean }) {
   const money = useMoney();
+  const [line, setLine] = useState(false);
   const [days, setDays] = useState<7 | 30>(7);
   const { data, error, mutate } = useSWR<StatsOverview>(`/stats/overview?days=${days}`);
 
@@ -89,8 +90,23 @@ function Stats({ brand }: { brand: boolean }) {
 
           <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <section className="rounded-3xl bg-surface p-5">
-              <h2 className="font-semibold">Просмотры по дням</h2>
-              <Bars values={data.series.map((d) => d.views)} labels={data.series.map((d) => dayLabel(d.day))} height={140} className="mt-4" title="Просмотры по дням" />
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-semibold">Просмотры по дням</h2>
+                <div role="group" aria-label="Вид графика" className="flex shrink-0 rounded-full bg-ink/5 p-0.5">
+                  {(["Столбцы", "Ломаная"] as const).map((label, i) => (
+                    <button key={label} type="button" title={label} aria-label={label}
+                      aria-pressed={line === (i === 1)} onClick={() => setLine(i === 1)}
+                      className="grid h-9 w-10 place-items-center rounded-full text-ink-2 transition-colors aria-pressed:bg-indigo aria-pressed:text-white">
+                      <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+                        <path strokeWidth={i ? 2 : 3} d={i ? "M3 18 9 9 14 13 21 5" : "M5 19V12 M12 19V5 M19 19V9"} />
+                      </svg>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {line ? <ViewsLine series={data.series} /> : (
+                <Bars values={data.series.map((d) => d.views)} labels={data.series.map((d) => dayLabel(d.day))} height={140} className="mt-4" title="Просмотры по дням" />
+              )}
               <div className="mt-2 flex justify-between text-xs text-muted">
                 <span>{dayLabel(data.series[0].day)}</span>
                 <span>{dayLabel(data.series.at(-1)!.day)}</span>
@@ -224,5 +240,28 @@ function Journey({ days }: { days: 7 | 30 }) {
         </dl>}
       </>}
     </section>
+  );
+}
+
+function ViewsLine({ series }: { series: { day: string; views: number }[] }) {
+  const max = Math.max(1, ...series.map(d => d.views));
+  const points = series.map(({ day, views }, i) => ({
+    x: (i + 0.5) * 100 / series.length,
+    y: 136 - 132 * views / max,
+    label: dayLabel(day) + " · " + views,
+  }));
+  return (
+    <svg role="img" aria-label={"Просмотры по дням: " + points.map(p => p.label).join(", ")} className="mt-4 h-[140px] w-full text-indigo">
+      <line x2="100%" y1="136" y2="136" stroke="currentColor" opacity=".15" />
+      <svg viewBox="0 0 100 140" preserveAspectRatio="none">
+        <polyline points={points.map(p => p.x + "," + p.y).join(" ")} fill="none" stroke="currentColor"
+          strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      </svg>
+      {points.map(p => (
+        <circle key={p.x} cx={p.x + "%"} cy={p.y} r="3" fill="currentColor" stroke="var(--surface)">
+          <title>{p.label}</title>
+        </circle>
+      ))}
+    </svg>
   );
 }

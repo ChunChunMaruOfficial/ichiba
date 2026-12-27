@@ -54,6 +54,11 @@ function Book({
   const [service, setService] = useState<{ code: Carrier; origin: Origin } | null>(null);
   const [parcel, setParcel] = useState<{ index: number; value: Parcel } | null>(null);
   const d = profile.dispatch;
+  const excluded = profile.disabledCarriers ?? [];
+  function toggleCarrier(code: Carrier) {
+    const disabledCarriers = excluded.includes(code) ? excluded.filter(k => k !== code) : [...excluded, code];
+    void save({ ...profile, disabledCarriers });
+  }
   const connected = service && d?.carriers.includes(service.code);
   function openService(code: Carrier) {
     const origin = d?.origins?.[code] ?? d?.origin ?? { name: "", phone: me.phone ?? "", city: me.city ?? "", address: "" };
@@ -188,22 +193,36 @@ function Book({
         <div className="divide-y divide-line overflow-hidden rounded-3xl border border-line bg-surface">
           {codes.map(code => {
             const on = d?.carriers.includes(code);
+            const disabled = excluded.includes(code);
             return (
-              <button key={code} type="button" disabled={busy || !!editing} onClick={() => openService(code)}
-                className="flex w-full items-center gap-2 px-4 py-4 text-left transition-colors hover:bg-indigo/5 disabled:opacity-50">
-                <span className="flex-1 font-semibold">{carriers[code]}
-                  <span className="block text-xs font-normal text-muted">{code === "CDEK" ? "Россия" : "Беларусь"}</span>
-                </span>
-                {on ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-indigo/10 px-2 py-1 text-xs font-medium text-indigo">
-                    <IconCheck className="size-4" /> Подключено
+              <div key={code} className="flex items-center gap-x-3 px-4 py-2">
+                <button type="button" disabled={busy || !!editing || disabled} onClick={() => openService(code)}
+                  className="flex min-h-14 flex-1 flex-col items-start justify-center gap-1 text-left enabled:hover:text-indigo disabled:text-muted sm:flex-row sm:items-center sm:gap-2">
+                  <span className="sm:flex-1 font-semibold">
+                    <span className={disabled ? "line-through" : ""}>{carriers[code]}</span>
+                    <span className="block text-xs font-normal text-muted">{code === "CDEK" ? "Россия" : "Беларусь"}</span>
                   </span>
-                ) : <span className="text-sm text-indigo">Подключить</span>}
-                <IconChevronRight className="size-4 text-muted" />
-              </button>
+                  {!disabled && (on ? (
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-indigo">
+                      <IconCheck className="size-4" /> Подключено
+                    </span>
+                  ) : <span className="text-sm text-indigo">Подключить</span>)}
+                  {!disabled && <IconChevronRight className="hidden size-4 text-muted sm:block" />}
+                </button>
+                {(me.isBrand || disabled) && (
+                  <button type="button" disabled={busy || !!editing} onClick={() => toggleCarrier(code)}
+                    aria-label={(disabled ? "Использовать " : "Не использовать ") + carriers[code]}
+                    className="min-h-11 text-sm text-indigo underline-offset-4 hover:underline disabled:opacity-50">
+                    {disabled ? "Использовать" : "Не использовать"}
+                  </button>
+                )}
+              </div>
             );
           })}
         </div>
+        {(d?.carriers ?? codes).every(code => excluded.includes(code)) && (
+          <p role="status" className="text-sm text-shu">Доставка недоступна покупателям. Включите хотя бы одну службу.</p>
+        )}
         {service && (
           <Modal open title={route(service.code)} onClose={() => { if (!busy) setService(null); }}>
             <form className="grid gap-4" onSubmit={e => { e.preventDefault(); connect(service.code, service.origin); }}>

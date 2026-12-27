@@ -19,7 +19,7 @@ export function DeliveryHistory({ deal: d, refresh }: { deal: Deal & { deliveryL
   const pickup = latest(["PICKUP", "CANCEL_PICKUP"]) === "PICKUP";
   if (seller && d.status === "WAITING_HANDOVER") {
     if (pickup) actions.CANCEL_PICKUP = "Подтвердить отмену вызова";
-    else actions.PICKUP = "Курьер вызван";
+    else actions.PICKUP = "Сообщить о вызове курьера";
   }
   if (seller && d.status === "IN_TRANSIT") {
     Object.assign(actions, { ARRIVED: "В отделении", COURIER: "У курьера", DELAY: "Задержка" });
@@ -60,7 +60,7 @@ export function DeliveryHistory({ deal: d, refresh }: { deal: Deal & { deliveryL
   if (!entries.length && !Object.keys(actions).length) return null;
   return (
     <section className={card + " grid gap-4 break-words"}>
-      <h2 className="text-xl font-bold">{returns ? "Доставка и возврат" : "История доставки"}</h2>
+      <h2 className="text-xl font-bold">{returns ? "Доставка и возврат" : seller && d.status === "WAITING_HANDOVER" ? "Вызов курьера" : "История доставки"}</h2>
       {entries.length > 0 && (
         <ol className="divide-y divide-line">
           {entries

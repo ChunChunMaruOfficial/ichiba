@@ -272,6 +272,8 @@ model Listing {
   sizeValue          String?
   condition          Condition?
   /// «Новое» (NEW_WITH_TAGS): whether the tags are still on — true с биркой, false без бирки; null for worn items.
+  multipleItems      Boolean @default(false)
+  stockQuantity      Int?
   hasTags            Boolean?
   price              Int?
   previousPrice      Int?
@@ -526,6 +528,7 @@ model FeedImpression {
 
 /// Private address book (first entry is the default) and optional brand dispatch settings.
 model ShippingProfile {
+  disabledCarriers String[] @default([])
   userId String @id
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   revision Int @default(1)

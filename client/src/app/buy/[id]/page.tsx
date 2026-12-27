@@ -144,7 +144,7 @@ function BuyRequest({ id, me }: { id: string; me: Me }) {
   }
 
   const submit = async () => {
-    if (!chosen) return;
+    if (!chosen || (chosen === "DELIVERY" && !shipping.available(l.seller.id))) return;
     setBusy(true);
     setFields({});
     setError(null);
@@ -153,6 +153,7 @@ function BuyRequest({ id, me }: { id: string; me: Me }) {
       const body = { erip: !!l.seller.eripAvailable && erip, rememberPhone, deliveryMethod: chosen, recipient: chosen === "DELIVERY" ? shipping.recipient(l.seller.id) : undefined, contactPhone: phone || null, buyerComment: comment || null };
       if (confirming) {
         const deal = await api<Deal>(`/requests/${agreed.id}/confirm-delivery`, { body });
+        if (chosen === "DELIVERY") void shipping.refreshAddresses();
         if (rememberPhone) void refresh();
         router.push(deal.threadId ? `/messages/${deal.threadId}` : `/deals/${deal.id}`);
         return;
@@ -161,6 +162,7 @@ function BuyRequest({ id, me }: { id: string; me: Me }) {
       // quietly charging the new one, and the page reloads the item to show it.
       const deal = await api<Deal>("/requests", { body: { listingId: l.id, ...(sewn ? { madeToMeasure: true } : size ? { size } : {}), ...(l.price != null ? { expectedTotal: l.price } : {}), ...body } });
       if (rememberPhone) void refresh();
+      if (chosen === "DELIVERY") void shipping.refreshAddresses();
       setSent(deal);
       track("buy_request", { price: l.price ?? 0 });
     } catch (e) {
@@ -182,7 +184,7 @@ function BuyRequest({ id, me }: { id: string; me: Me }) {
     <div className="mx-auto max-w-[1280px] px-4 pb-32 pt-4 md:px-6 md:pb-16 md:pt-8">
       <Breadcrumbs className="mb-4" items={[...itemCrumbs(l, undefined, l.market === "resale" ? "resale" : "brands"), { label: confirming ? "Получение" : "Покупка" }]} />
       <h1 className="rise text-3xl font-bold tracking-tight md:text-4xl">{confirming ? (agreed.source === "AUCTION" ? "Вы выиграли аукцион" : "Цена согласована") : sewn ? "Пошив по меркам" : "Запрос на покупку"}</h1>
-      {confirming && <p className="rise mt-2 text-ink-2">Вещь зарезервирована за вами. Выберите, как её получить — после этого откроются контакты продавца.</p>}
+      {confirming && <p className="rise mt-2 text-ink-2">Выберите, как её получить — после этого откроются контакты продавца.</p>}
 
       <form
         className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-8"
@@ -258,7 +260,9 @@ function BuyRequest({ id, me }: { id: string; me: Me }) {
                   ))}
                 </div>
               )}
-              {chosen === "DELIVERY" && shipping.render(l.seller.id)}
+              {chosen === "DELIVERY" && (
+                <div className="mt-5 min-w-0">{shipping.render(l.seller.id)}</div>
+              )}
             </fieldset>
 
             <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
@@ -314,7 +318,7 @@ function BuyRequest({ id, me }: { id: string; me: Me }) {
                 </div>
               )}
               <div data-chrome="action-bar" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:static lg:border-0 lg:bg-transparent lg:p-0">
-                <Button type="submit" size="lg" block loading={busy} disabled={!chosen || (chosen === "DELIVERY" && !shipping.ready) || (sewn && !measured)}>
+                <Button type="submit" size="lg" block loading={busy} disabled={!chosen || (chosen === "DELIVERY" && (!shipping.ready || !shipping.available(l.seller.id))) || (sewn && !measured)}>
                   {busy ? "Отправляем…" : confirming ? "Подтвердить способ получения" : sewn ? "Заказать пошив" : "Отправить запрос"}
                 </Button>
               </div>

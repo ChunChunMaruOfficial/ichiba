@@ -171,7 +171,7 @@ function Cart({ me }: { me: Me | null }) {
     if (busy || invalid || !me || guestItems.length) return;
     const targets = buyable;
     if (!targets.length) return;
-    if (anyDelivery && !shipping.ready) return;
+    if (anyDelivery && (!shipping.ready || delivery.some(({g}) => !shipping.available(g.seller.id)))) return;
     const numbers = targets.map(({ g }) => wayOf(g) === "DELIVERY" ? shipping.newPhone(g.seller.id) : phone.trim());
     const rememberPhone = !me.phone && new Set(numbers.filter(Boolean)).size === 1;
     setBusy(true);
@@ -215,6 +215,7 @@ function Cart({ me }: { me: Me | null }) {
     if (priceChanged) void mutate();
     if (deals.length) {
       setSent((s) => [...s, ...deals]);
+      if (anyDelivery) void shipping.refreshAddresses();
       void active.mutate();
       void refresh();
       await mutate().catch(() => undefined);
@@ -338,7 +339,7 @@ function Cart({ me }: { me: Me | null }) {
             <span className="text-lg font-semibold">Итого</span><Nefuda className="tabular text-xl font-bold">{grandLabel}</Nefuda>
           </div>
         </>}
-        <Button type="submit" block loading={busy} disabled={current ? (wayOf(current) === "DELIVERY" && !shipping.ready) : !missing.length && !canSend}>
+        <Button type="submit" block loading={busy} disabled={current ? (wayOf(current) === "DELIVERY" && (!shipping.ready || !shipping.available(sid))) : !missing.length && !canSend}>
           {current && multiple ? (next ? "Далее" : "К сводке") : !current && missing.length ? "Указать доставку" :
             multiple ? "Отправить запросы продавцам" : "Отправить запрос продавцу"}
         </Button>

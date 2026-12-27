@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useId, useRef, useState } from "react";
+import { IconArrowUpRight } from "@/components/ui";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import { api, ApiError } from "@/lib/api";
 import type { Recipient, Parcel } from "./shipping";
-import { Button, Field, Input } from "./ui";
+import { Button, Field, Input, Textarea } from "./ui";
 
 type Office = { city: string; address: string; code: string; lat?: number; lon?: number; postalCode?: string };
 type Connection = { live: boolean; orders: boolean };
@@ -47,6 +48,39 @@ export function Points({ a, change, sellerId }: { a: Recipient; change: (v: Reci
       document.removeEventListener("focusin", dismiss);
     };
   }, [searching]);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const prefix = a.pointCode && a.city ? a.city + ", " : "";
+  const displayed = prefix + a.address;
+  useLayoutEffect(() => {
+    const el = field.current;
+    if (!el) return;
+    function resize(node: HTMLTextAreaElement) {
+      node.style.height = "auto";
+      node.style.height = node.scrollHeight + node.offsetHeight - node.clientHeight + "px";
+    }
+    resize(el);
+    if (typeof ResizeObserver === "undefined") return;
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (width === el.clientWidth) return;
+      width = el.clientWidth;
+      resize(el);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [displayed]);
+  function selectOffice(p: Office) {
+    change({
+      ...a,
+      city: p.city || a.city,
+      address: p.address,
+      postalCode: p.postalCode ?? "",
+      pointCode: p.code,
+    });
+    set("");
+    search("");
+    show(undefined);
+  }
   const words = q.toLowerCase().trim().split(/\s+/);
   const rows = data
     ?.filter((p) => words.every((w) => (p.city + " " + p.address + " " + p.code).toLowerCase().includes(w)))
@@ -54,16 +88,27 @@ export function Points({ a, change, sellerId }: { a: Recipient; change: (v: Reci
   return (
     <div ref={container} className="grid gap-2 text-sm">
       <Field label={cdek ? "Адрес ПВЗ" : "Номер или адрес отделения"} htmlFor={id} required>
-        <Input
+        <Textarea
+          ref={field}
           id={id}
+          rows={1}
+          className="min-h-[3.25rem]! resize-none! overflow-hidden"
           required
           minLength={2}
-          maxLength={120}
+          maxLength={120 + prefix.length}
           autoComplete="off"
-          value={a.address}
-          onChange={(e) => {
-            const address = e.target.value;
+          value={displayed}
+          onKeyDown={e => {
+            if (e.key === "Enter") e.preventDefault();
+          }}
+          onChange={e => {
+            const el = e.currentTarget;
+            const raw = el.value.replace(/[\r\n]+/g, " ");
+            const skip = raw.startsWith(prefix) ? prefix.length : 0;
+            const address = raw.slice(skip, skip + 120);
+            const caret = Math.max(0, el.selectionStart - skip);
             change({ ...a, address, pointCode: undefined });
+            if (skip) requestAnimationFrame(() => el.setSelectionRange(caret, caret));
             if (!cdek) set(address);
             show(undefined);
           }}
@@ -110,20 +155,9 @@ export function Points({ a, change, sellerId }: { a: Recipient; change: (v: Reci
                       <button
                         type="button"
                         className="block w-full text-left hover:underline"
-                        onClick={() => {
-                          change({
-                            ...a,
-                            city: p.city || a.city,
-                            address: p.address,
-                            postalCode: p.postalCode ?? "",
-                            pointCode: p.code,
-                          });
-                          set("");
-                          search("");
-                          show(undefined);
-                        }}
+                        onClick={() => selectOffice(p)}
                       >
-                        <b>{p.city || "Уточните город"}</b> {p.address} →
+                        <b>{p.city ? p.city + "," : "Уточните город"}</b> {p.address} →
                       </button>
                       {p.lat && p.lon ? (
                         <button type="button" className="mt-1 text-indigo underline" onClick={() => show(p)}>
@@ -136,7 +170,7 @@ export function Points({ a, change, sellerId }: { a: Recipient; change: (v: Reci
                           rel="noreferrer"
                           className="text-indigo underline"
                         >
-                          На карте ↗
+                          На карте <IconArrowUpRight />
                         </a>
                       )}
                     </div>
@@ -161,20 +195,9 @@ export function Points({ a, change, sellerId }: { a: Recipient; change: (v: Reci
                   <button
                     type="button"
                     className="text-left text-indigo"
-                    onClick={() => {
-                      change({
-                        ...a,
-                        city: map.city || a.city,
-                        address: map.address,
-                        postalCode: map.postalCode ?? "",
-                        pointCode: map.code,
-                      });
-                      show(undefined);
-                      set("");
-                      search("");
-                    }}
+                    onClick={() => selectOffice(map)}
                   >
-                    Выбрать · {map.address}
+                    Выбрать · {[map.city, map.address].filter(Boolean).join(", ")}
                   </button>
                 </>
               )}
@@ -187,7 +210,7 @@ export function Points({ a, change, sellerId }: { a: Recipient; change: (v: Reci
               className="text-indigo underline"
               href="https://evropochta.by/about/offices/"
             >
-              Проверить на карте Европочты ↗
+              Проверить на карте Европочты <IconArrowUpRight />
             </a>
           ) : cdek ? (
             <a
@@ -196,7 +219,7 @@ export function Points({ a, change, sellerId }: { a: Recipient; change: (v: Reci
               className="text-indigo underline"
               href="https://www.cdek.ru/ru/offices/"
             >
-              Карта СДЭК ↗
+              Карта СДЭК <IconArrowUpRight />
             </a>
           ) : (
             <small>
@@ -231,7 +254,7 @@ export function Rate({ a, weight, business }: { a: Recipient; weight: number; bu
         target="_blank"
         rel="noreferrer"
       >
-        Калькулятор Белпочты ↗
+        Калькулятор Белпочты <IconArrowUpRight />
       </a>
     );
   if (a.carrier !== "EUROPOST") return null;
@@ -243,7 +266,7 @@ export function Rate({ a, weight, business }: { a: Recipient; weight: number; bu
         rel="noreferrer"
         className="text-sm text-indigo underline"
       >
-        Тарифы Европочты для физических лиц ↗
+        Тарифы Европочты для физических лиц <IconArrowUpRight />
       </a>
     );
   const price = euroRate(weight, a.kind === "DOOR");
@@ -263,7 +286,7 @@ export function Rate({ a, weight, business }: { a: Recipient; weight: number; bu
         target="_blank"
         rel="noreferrer"
       >
-        Тарифы для бизнеса от 01.10.2026 ↗
+        Тарифы для бизнеса от 01.10.2026 <IconArrowUpRight />
       </a>
     </div>
   );
@@ -369,7 +392,7 @@ export function Registration({
           </Button>
           {draft.invoiceId ? (
             <a href={"/api" + base + "invoice.pdf"} target="_blank" rel="noreferrer" className="text-indigo underline">
-              Скачать накладную PDF ↗
+              Скачать накладную PDF <IconArrowUpRight />
             </a>
           ) : (
             <Button disabled={busy} variant="secondary" onClick={() => run("invoice")}>
@@ -386,7 +409,7 @@ export function Registration({
           {buyerPays && (
             <p>Доставку оплачивает покупатель. Оформите отправку вручную и согласуйте способ оплаты с получателем.</p>
           )}
-          {quote && !buyerPays && connection.orders && (
+          {quote && !buyerPays && connection.live && connection.orders && (
             <>
               <label className="flex gap-3">
                 <input type="checkbox" checked={paid} onChange={(e) => confirmPaid(e.target.checked)} />
@@ -429,7 +452,7 @@ export function ConnectionInfo({ sellerId, service }: { sellerId: string; servic
                 target="_blank"
                 rel="noreferrer"
               >
-                {name} ↗
+                {name} <IconArrowUpRight />
               </a>
               <span className="text-ink-2">{status}</span>
             </div>

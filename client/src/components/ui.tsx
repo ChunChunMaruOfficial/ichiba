@@ -674,6 +674,11 @@ const icon = (path: React.ReactNode, viewBox = "0 0 24 24") =>
     );
   };
 
+const ArrowUpRight = icon(<path d="M5 19 19 5M6 5h13v13" />);
+export function IconArrowUpRight() {
+  return <ArrowUpRight className="inline-block size-[0.95em] shrink-0 align-[-0.1em]" />;
+}
+
 export const IconHeart = icon(<path d="M12 20s-7-4.35-7-10a4 4 0 0 1 7-2.65A4 4 0 0 1 19 10c0 5.65-7 10-7 10Z" />);
 export const IconBell = icon(<><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15Z" /><path d="M10 20a2 2 0 0 0 4 0" /></>);
 export const IconSearch = icon(<><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></>);

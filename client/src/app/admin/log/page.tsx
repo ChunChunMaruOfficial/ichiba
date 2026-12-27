@@ -1,5 +1,6 @@
 "use client";
 
+import { IconArrowUpRight } from "@/components/ui";
 import clsx from "clsx";
 import Link from "next/link";
 import { Fragment, useRef, useState } from "react";
@@ -255,7 +256,7 @@ export default function AdminLogPage() {
                               {r.seller.displayName ?? '@' + r.seller.username}
                             </button>
                             <Link href={`/u/${r.seller.username}`} target="_blank" className="ml-1.5 text-muted hover:text-ink" title="Профиль">
-                              ↗
+                              <IconArrowUpRight />
                             </Link>
                           </>
                         ) : (

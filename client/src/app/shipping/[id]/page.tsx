@@ -1,4 +1,5 @@
 "use client";
+import { IconArrowUpRight } from "@/components/ui";
 import { paymentLabel } from "@/components/shipping";
 import { Registration, Rate, type SavedDraft } from "@/components/shipping-services";
 import { DeliveryHistory, type DeliveryEvent } from "@/components/delivery-history";
@@ -87,14 +88,19 @@ function Shipment({ id, me }: { id: string; me: Me }) {
     try {
       if (handover) await api("/requests/" + id + "/tracking", { body: { trackingNumber: track } });
       else await api("/shipping/" + id + "/draft", { method: "PUT", body: parcel });
-      toast(handover ? "Трек-номер отправлен покупателю" : "Черновик сохранён");
+      toast(handover ? "Трек-номер отправлен покупателю" : "Упаковка сохранена");
       await mutate();
+      if (!handover) pick(undefined);
     } catch (e) {
       toast(e instanceof ApiError ? Object.values(e.fields)[0] || e.message : "Не удалось сохранить", { tone: "error" });
     } finally {
       wait(false);
     }
   }
+  const preparing = seller && d.status === "WAITING_HANDOVER";
+  const carrier = d.recipient?.carrier;
+  const manual = !d.shipment?.mode || d.shipment.mode === "MANUAL";
+  const sites = { BELPOST: "https://belpost.by/", EUROPOST: "https://evropochta.by/", CDEK: "https://cdek.by/" };
   const origin = d.shipment?.origin ?? (d.recipient && settings?.origins?.[d.recipient.carrier]) ?? settings?.origin;
   return (
     <div className="mx-auto max-w-2xl space-y-6 px-4 py-8">
@@ -102,10 +108,12 @@ function Shipment({ id, me }: { id: string; me: Me }) {
         ← К сделке № {d.number}
       </Link>
       <TitleWithKanji kanji="便">{d.recipient ? route(d.recipient.carrier) : "Доставка"}</TitleWithKanji>
-      <section className={card + " space-y-4 break-words"}>
-        <h2 className="text-xl font-bold">{stages[d.status]}</h2>
-        <p className="rounded-2xl bg-indigo/5 px-4 py-3 font-medium text-indigo">{paymentLabel(d.deliveryPayer)}</p>
-        <p>{d.items.map((i) => i.title).join(" · ")}</p>
+      <section className={card + " space-y-2 break-words"}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-bold">{stages[d.status]}</h2>
+          <span className="text-sm text-indigo">{paymentLabel(d.deliveryPayer)}</span>
+        </div>
+        <p className="text-ink-2">{d.items.map((i) => i.title).join(" · ")}</p>
         {d.trackingNumber && (
           <div className="border-y border-dashed border-line py-4">
             <p className="text-xs text-ink-2">Трек-номер</p>
@@ -117,36 +125,25 @@ function Shipment({ id, me }: { id: string; me: Me }) {
             </button>
           </div>
         )}
-        <ol className="ml-2 border-l border-line">
-          {d.events?.map((e, i) => (
-            <li key={i} className="relative flex flex-wrap justify-between gap-1 py-2 pl-5 text-sm">
-              <span
-                className={
-                  "absolute top-3 -left-1.5 size-3 rounded-full " + (i === d.events!.length - 1 ? "bg-shu" : "bg-indigo")
-                }
-              />
-              {stages[e.status]}
-              <time className="text-ink-2">{date(e.at)}</time>
-            </li>
-          ))}
-        </ol>
-        <p className="text-sm text-ink-2">
-          События сделки обновляются автоматически. Статусы перевозчика доступны для подключённых отправлений СДЭК.
-        </p>
       </section>
-      <DeliveryHistory deal={d} refresh={() => void mutate()} />
       {address && (!seller || !["PENDING_SELLER", "DECLINED", "CANCELLED", "ACCEPTED"].includes(d.status)) && (
         <section className={card + " space-y-3 break-words"}>
-          <h2 className="font-bold">Получатель</h2>
-          <p>{address}</p>
+          <h2 className="font-bold">{preparing ? "Проверьте получателя" : "Получатель"}</h2>
+          {d.recipient ? (
+            <div className="grid gap-1">
+              <p>{d.recipient.name} · {d.recipient.phone}</p>
+              <p className="text-sm text-ink-2">{d.recipient.kind === "POINT" ? "В отделение" : "До двери"}</p>
+              <p>{[d.recipient.postalCode, d.recipient.city, d.recipient.address].filter(Boolean).join(", ")}</p>
+            </div>
+          ) : <p>{address}</p>}
           <Button size="sm" variant="secondary" onClick={() => copy(address)}>
             Скопировать данные
           </Button>
         </section>
       )}
-      {seller && d.status === "WAITING_HANDOVER" && (!d.shipment?.mode || d.shipment.mode === "MANUAL") && (
+      {preparing && manual && (
         <section className={card + " space-y-4 break-words"}>
-          <h2 className="text-lg font-bold">Черновик отправления</h2>
+          <h2 className="text-lg font-bold">Подготовьте посылку</h2>
           {d.shipment && (
             <p className="text-sm text-indigo">
               Сохранено {date(d.shipment.preparedAt)} · {formatBox(d.shipment.parcel)}
@@ -160,7 +157,7 @@ function Shipment({ id, me }: { id: string; me: Me }) {
           <Link className="block text-sm text-indigo underline" href="/settings#shipping">
             {settings ? "Настроить отправку" : "Заполнить данные отправителя →"}
           </Link>
-          {settings && (!d.shipment?.mode || d.shipment.mode === "MANUAL") && (
+          {settings && manual && (
             <form
               className="grid gap-4"
               onSubmit={(e) => {
@@ -178,12 +175,12 @@ function Shipment({ id, me }: { id: string; me: Me }) {
               {d.recipient && <Rate business={!!me.isBrand} a={d.recipient} weight={parcel.weight} />}
               <ParcelFields value={parcel} onChange={pick} />
               <Button type="submit" loading={busy}>
-                Сохранить черновик
+                Сохранить упаковку
               </Button>
               <p className="text-sm text-ink-2">
-                Черновик останется в Ichiba. Перенесите данные в кабинет службы и оформите посылку вручную.
+                Сохранение в Ichiba не отправляет заявку перевозчику.
               </p>
-              {d.shipment && (
+              {d.shipment && !chosen && (
                 <Button
                   type="button"
                   variant="secondary"
@@ -201,7 +198,7 @@ function Shipment({ id, me }: { id: string; me: Me }) {
                     )
                   }
                 >
-                  Скопировать черновик
+                  Скопировать данные посылки
                 </Button>
               )}
             </form>
@@ -219,6 +216,15 @@ function Shipment({ id, me }: { id: string; me: Me }) {
           enter={enter}
         />
       )}
+      {preparing && carrier && manual && (
+        <section className={card + " space-y-3"}>
+          <h2 className="font-bold">{carrier === "CDEK" && d.shipment ? "Оформление вручную" : "Оформите отправление"}</h2>
+          <p className="text-sm text-ink-2">Передайте посылку в отделение или оформите её на сайте службы. Сохраните трек-номер.</p>
+          <a href={sites[carrier]} target="_blank" rel="noreferrer" className="inline-block text-indigo underline underline-offset-4">
+            Открыть сайт службы <IconArrowUpRight />
+          </a>
+        </section>
+      )}
       {seller && d.status === "WAITING_HANDOVER" && (
         <form
           className={card + " grid gap-4"}
@@ -227,10 +233,11 @@ function Shipment({ id, me }: { id: string; me: Me }) {
             void save(true);
           }}
         >
+          <h2 className="font-bold">После передачи посылки</h2>
           <Field
             label="Трек-номер"
             htmlFor="tracking"
-            hint="Подтвердите только после передачи посылки службе. Покупатель получит уведомление."
+            hint="Укажите номер из квитанции. Покупатель получит уведомление."
           >
             <Input
               id="tracking"
@@ -242,9 +249,28 @@ function Shipment({ id, me }: { id: string; me: Me }) {
             />
           </Field>
           <Button type="submit" loading={busy}>
-            Подтвердить отправку
+            Отправить трек покупателю
           </Button>
         </form>
+      )}
+      <DeliveryHistory deal={d} refresh={() => void mutate()} />
+      {!!d.events?.length && (
+        <details className={card}>
+          <summary className="cursor-pointer font-semibold">История сделки</summary>
+        <ol className="mt-3 ml-2 border-l border-line">
+          {d.events?.map((e, i) => (
+            <li key={i} className="relative flex flex-wrap justify-between gap-1 py-2 pl-5 text-sm">
+              <span
+                className={
+                  "absolute top-3 -left-1.5 size-3 rounded-full " + (i === d.events!.length - 1 ? "bg-shu" : "bg-indigo")
+                }
+              />
+              {stages[e.status]}
+              <time className="text-ink-2">{date(e.at)}</time>
+            </li>
+          ))}
+        </ol>
+        </details>
       )}
     </div>
   );

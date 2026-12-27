@@ -316,7 +316,7 @@ export function ListingStatsCard({ listingId, onBumped }: { listingId: string; o
   const t = data.last30;
   return (
     <div className="@container rounded-2xl bg-surface p-4 text-sm">
-      <div className={clsx("grid gap-4", data.tips.length > 0 && "@[26rem]:grid-cols-[minmax(13rem,1fr)_1.1fr]")}>
+      <div className={clsx("grid gap-4", data.tips.length > 0 && "@[44rem]:grid-cols-[minmax(13rem,1fr)_1.1fr]")}>
         <div className="min-w-0">
           <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
             <p className="font-medium">Статистика за 30 дней</p>
@@ -347,7 +347,7 @@ export function ListingStatsCard({ listingId, onBumped }: { listingId: string; o
           )}
         </div>
         {data.tips.length > 0 && (
-          <div className="border-t border-line pt-3 @[26rem]:border-t-0 @[26rem]:border-l @[26rem]:pt-0 @[26rem]:pl-4">
+          <div className="border-t border-line pt-3 @[44rem]:border-t-0 @[44rem]:border-l @[44rem]:pt-0 @[44rem]:pl-4">
             <p className="font-medium">Подсказки</p>
             <ul className="mt-2 flex list-disc flex-col gap-1.5 pl-4 text-[13px] leading-snug text-ink-2 marker:text-shu">
               {data.tips.map((tip) => (

@@ -36,7 +36,7 @@ for(const role of ['seller','brand','empty','admin']){
  await p.getByText('Раз в час',{exact:true}).click();
  await p.getByText('Сохранить',{exact:true}).first().click();
  await p.getByText('Настройки сохранены').waitFor();
- await p.getByText('Споры ↗').waitFor();
+ await p.getByRole('link', {name: 'Споры', exact: true}).waitFor();
  assert(saved);
  }else{
  await p.getByText(role==='brand'?'Новые подписчики':'В резерве',{exact:true}).waitFor();

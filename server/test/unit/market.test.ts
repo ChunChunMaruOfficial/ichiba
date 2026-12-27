@@ -14,34 +14,11 @@ test('seller status and catalogue admission are separate facts', () => {
   assert.equal(catalogSeller(null), false);
 });
 
-test('admitted sellers list new items with tags in the catalogue', () => {
-  assert.equal(marketFor(brand, 'NEW_WITH_TAGS'), 'CATALOG');
-  assert.equal(marketFor(reseller, 'NEW_WITH_TAGS'), 'CATALOG');
-});
-
-test('worn items go to «Вторичка» whoever sells them — a brand status does not make an item new', () => {
-  for (const c of ['LIKE_NEW', 'GOOD', 'VISIBLE_WEAR'] as const) {
-    assert.equal(marketFor(brand, c), 'RESALE', c);
-    assert.equal(marketFor(reseller, c), 'RESALE', c);
-  }
-});
-
-test('a reseller without admission, or a private seller, is on «Вторичка» even with new items', () => {
-  assert.equal(marketFor(person, 'NEW_WITH_TAGS'), 'RESALE');
-  assert.equal(marketFor(null, 'NEW_WITH_TAGS'), 'RESALE');
-});
-
-test("new without tags: a brand's own goods stay in the catalogue, a reseller's go to «Вторичка»", () => {
-  assert.equal(marketFor(brand, 'NEW_WITH_TAGS', false), 'CATALOG');
-  assert.equal(marketFor(brand, 'NEW_WITH_TAGS', true), 'CATALOG');
-  assert.equal(marketFor(reseller, 'NEW_WITH_TAGS', true), 'CATALOG');
-  assert.equal(marketFor(reseller, 'NEW_WITH_TAGS', false), 'RESALE');
-  assert.equal(marketFor(person, 'NEW_WITH_TAGS', true), 'RESALE');
-});
-
-test('a draft without a condition follows its seller until it is published', () => {
-  assert.equal(marketFor(brand, null), 'CATALOG');
-  assert.equal(marketFor(person, undefined), 'RESALE');
+test('account standing determines the automatic section', () => {
+  assert.equal(marketFor(brand), 'CATALOG');
+  assert.equal(marketFor(reseller), 'CATALOG');
+  assert.equal(marketFor(person), 'RESALE');
+  assert.equal(marketFor(null), 'RESALE');
 });
 
 test('lists default to the catalogue and never mix the two sections', () => {
@@ -61,11 +38,12 @@ test('reclassifying a seller never touches items an admin placed by hand, nor de
   const db = { listing: { updateMany: async (a: Prisma.ListingUpdateManyArgs) => (calls.push(a), { count: 0 }) } };
   await reclassifySeller(db, 's1', brand);
   await reclassifySeller(db, 's1', person);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 2);
   for (const c of calls) {
     assert.equal(c.where?.sellerId, 's1');
     assert.equal(c.where?.marketByAdmin, false);
     assert.deepEqual(c.where?.status, { not: 'DELETED' });
   }
-  assert.deepEqual(calls[2].data, { market: 'RESALE' });
+  assert.deepEqual(calls[0].data, { market: 'CATALOG' });
+  assert.deepEqual(calls[1].data, { market: 'RESALE' });
 });

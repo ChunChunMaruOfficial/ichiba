@@ -176,56 +176,58 @@ export function SizeConditionFields({ values, set, errors, meta, photos, setPhot
         </div>
       </Field>
 
-      {values.condition === "NEW_WITH_TAGS" && (
-        <Field label="Бирка" required error={errors.hasTags} hint={lockedHint(locked)}>
+      <div className="grid grid-cols-2 items-start gap-2">
+        {values.condition === "NEW_WITH_TAGS" && (
+          <Field label="Бирка" required error={errors.hasTags} hint={lockedHint(locked)}>
+            <div className="flex gap-2">
+              <Chip className="max-[360px]:px-2!" disabled={locked} active={values.hasTags === true} onClick={() => set({ hasTags: true })}>
+                Есть
+              </Chip>
+              <Chip className="max-[360px]:px-2!" disabled={locked} active={values.hasTags === false} onClick={() => set({ hasTags: false })}>
+                Нет
+              </Chip>
+            </div>
+          </Field>
+        )}
+
+        <Field label="Дефекты" required error={errors.defects || errors.defectsDescription} hint={lockedHint(locked)}>
           <div className="flex gap-2">
-            <Chip disabled={locked} active={values.hasTags === true} onClick={() => set({ hasTags: true })}>
-              Есть
-            </Chip>
-            <Chip disabled={locked} active={values.hasTags === false} onClick={() => set({ hasTags: false })}>
+            <Chip className="max-[360px]:px-2!" disabled={locked} active={values.defectsPresent === false} onClick={() => set({ defectsPresent: false })}>
               Нет
+            </Chip>
+            <Chip className="max-[360px]:px-2!" disabled={locked} active={values.defectsPresent === true} onClick={() => set({ defectsPresent: true })}>
+              Есть
             </Chip>
           </div>
         </Field>
-      )}
+      </div>
+      {values.defectsPresent && (
+        <div className="rise flex flex-col gap-3">
+          <Textarea aria-label="Опишите дефекты" placeholder="Например: небольшая затяжка на левом рукаве" disabled={locked} value={values.defectsDescription} onChange={(e) => set({ defectsDescription: e.target.value })} error={errors.defectsDescription} className="min-h-20" />
 
-      <Field label="Дефекты" required error={errors.defects || errors.defectsDescription} hint={lockedHint(locked)}>
-        <div className="flex gap-2">
-          <Chip disabled={locked} active={values.defectsPresent === false} onClick={() => set({ defectsPresent: false })}>
-            Нет
-          </Chip>
-          <Chip disabled={locked} active={values.defectsPresent === true} onClick={() => set({ defectsPresent: true })}>
-            Есть
-          </Chip>
-        </div>
-        {values.defectsPresent && (
-          <div className="rise mt-2 flex flex-col gap-3">
-            <Textarea aria-label="Опишите дефекты" placeholder="Например: небольшая затяжка на левом рукаве" disabled={locked} value={values.defectsDescription} onChange={(e) => set({ defectsDescription: e.target.value })} error={errors.defectsDescription} className="min-h-20" />
-
-            {photos.filter((p) => p.status === "done").length > 1 && (
-              <div>
-                <p className="mb-2 text-sm text-ink-2">На каком фото видно дефект?</p>
-                <div className="flex flex-wrap gap-2">
-                  {photos.map((p, i) =>
-                    p.status === "done" && i > 0 ? (
-                      <button
-                        key={p.key}
-                        type="button"
-                        aria-pressed={p.isDefect}
-                        onClick={() => setPhotos((prev) => prev.map((x) => (x.key === p.key ? { ...x, isDefect: !x.isDefect } : x)))}
-                        className={clsx("relative h-16 w-13 overflow-hidden rounded-lg border-2", p.isDefect ? "border-amber" : "border-transparent opacity-70")}
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={p.preview} alt={`Фото ${i + 1}`} className="size-full object-contain" />
-                      </button>
-                    ) : null,
-                  )}
-                </div>
+          {photos.filter((p) => p.status === "done").length > 1 && (
+            <div>
+              <p className="mb-2 text-sm text-ink-2">На каком фото видно дефект?</p>
+              <div className="flex flex-wrap gap-2">
+                {photos.map((p, i) =>
+                  p.status === "done" && i > 0 ? (
+                    <button
+                      key={p.key}
+                      type="button"
+                      aria-pressed={p.isDefect}
+                      onClick={() => setPhotos((prev) => prev.map((x) => (x.key === p.key ? { ...x, isDefect: !x.isDefect } : x)))}
+                      className={clsx("relative h-16 w-13 overflow-hidden rounded-lg border-2", p.isDefect ? "border-amber" : "border-transparent opacity-70")}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={p.preview} alt={`Фото ${i + 1}`} className="size-full object-contain" />
+                    </button>
+                  ) : null,
+                )}
               </div>
-            )}
-          </div>
-        )}
-      </Field>
+            </div>
+          )}
+        </div>
+      )}
     </>
   );
 }
@@ -446,6 +448,22 @@ export function PriceFields({
           <Input inputMode="numeric" value={values.originalPrice} onChange={e => set({ originalPrice: e.target.value.replace(/\D/g, "") })} error={errors.originalPrice} />
         </Field>
       )}
+      {!auction && (
+        <div className="grid items-center gap-4 sm:grid-cols-2">
+          <label className="flex items-center justify-between gap-3 py-2">
+            Несколько товаров
+            <input type="checkbox" role="switch" className="wa-switch" disabled={locked}
+              checked={!!values.multipleItems} onChange={e => set({ multipleItems: e.target.checked })} />
+          </label>
+          {errors.multipleItems && <p data-error="" className="text-sm text-danger">{errors.multipleItems}</p>}
+          {values.multipleItems && (
+            <Field label="Количество, шт." error={errors.stockQuantity} hint="Оставьте пустым, если нет лимита">
+              <Input disabled={locked} inputMode="numeric" maxLength={6} value={values.stockQuantity ?? ""}
+                onChange={e => set({ stockQuantity: e.target.value.replace(/\D/g, "") })} />
+            </Field>
+          )}
+        </div>
+      )}
       {auction ? (
         <div className="rise flex flex-col gap-6 rounded-2xl bg-surface p-4 md:p-5">
           <Field label="Длительность" error={errors.auctionHours}>
@@ -552,13 +570,12 @@ export function LabelFields({ values, set, error }: Pick<FieldsProps, "values" |
               aria-pressed={on}
               onClick={() => toggle(k)}
               className={clsx(
-                "flex flex-col items-center gap-3 rounded-[18px] border bg-surface px-3 pb-3 pt-4 text-center transition-[filter,border-color,box-shadow] duration-200 hover:brightness-95",
+                "seal-option flex min-w-0 flex-col items-center gap-3 rounded-[18px] border bg-surface px-3 pb-3 pt-4 text-center transition-[border-color,box-shadow] duration-200 hover:border-ink",
                 on ? "border-ink shadow-[0_6px_16px_-10px_rgb(0_0_0/0.5)]" : "border-line",
               )}
             >
-              <span className={clsx("grid h-16 place-items-center transition-[filter,opacity] duration-300", !on && "opacity-45 grayscale")}>
-                {/* Keyed on «on»: picking it presses the seal in again. */}
-                <Seal key={String(on)} kind={k} />
+              <span className="grid min-h-18 w-full shrink-0 place-items-center py-1">
+                <Seal kind={k} />
               </span>
               <span>
                 <span className="block text-[15px] font-semibold">{SEALS[k].label}</span>
