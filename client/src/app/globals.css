@@ -2203,3 +2203,31 @@ html[data-immersive] [data-chrome="main"] {
   .card-preview { animation: preview-arrive 330ms ease-out both; }
   @keyframes preview-arrive { from { opacity: 0; transform: translateX(var(--slide-in, 5%)); } }
 }
+.wardrobe-print {
+  container-type: size;
+  pointer-events: none;
+}
+.wardrobe-print::before,
+.wardrobe-print::after {
+  content: "";
+  position: absolute;
+  width: min(96cqw, 105cqh);
+  aspect-ratio: 2;
+  background-size: contain;
+}
+.wardrobe-print::before {
+  top: 0;
+  left: 0;
+  background-image: url("/brand/wardrobe-sun.svg");
+}
+.wardrobe-print::after {
+  bottom: 0;
+  right: 0;
+  background-image: url("/brand/wardrobe-wave.svg");
+}
+@container (aspect-ratio < 2/1) {
+  .wardrobe-print::before,
+  .wardrobe-print::after {
+    width: min(92cqw, calc(100cqh - 46px));
+  }
+}

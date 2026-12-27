@@ -56,6 +56,19 @@ export const DEAL_STATUS: Record<RequestStatus, { buyer: string; seller: string;
   DISPUTED: { buyer: "Открыт спор", seller: "Открыт спор", tone: "danger" },
 };
 
+export function chatOrderLabel(status: RequestStatus, role: "buyer" | "seller", payment?: string | null) {
+  if (status === "WAITING_HANDOVER" && payment && payment !== "paid") {
+    if (payment === "review") return role === "seller" ? "Проверьте чек" : "Чек на проверке";
+    if (payment === "rejected") return "Уточните оплату";
+    return "Ожидается оплата";
+  }
+  if (status === "COMPLETED") return "Сделка завершена";
+  if (status === "DECLINED") return "Запрос отклонён";
+  if (status === "CANCELLED") return "Сделка отменена";
+  if (status === "ACCEPTED") return role === "buyer" ? "Выберите получение" : "Ждём выбор покупателя";
+  return DEAL_STATUS[status][role];
+}
+
 export const formatPrice = (n: number | null | undefined) => (n == null ? "—" : `${n.toLocaleString("ru-RU")} BYN`);
 /**
  * A price the seller left open, as buyers see it everywhere: they ask for it (a chat with the question ready) or name

@@ -102,176 +102,192 @@ function Shipment({ id, me }: { id: string; me: Me }) {
   const manual = !d.shipment?.mode || d.shipment.mode === "MANUAL";
   const sites = { BELPOST: "https://belpost.by/", EUROPOST: "https://evropochta.by/", CDEK: "https://cdek.by/" };
   const origin = d.shipment?.origin ?? (d.recipient && settings?.origins?.[d.recipient.carrier]) ?? settings?.origin;
+  const showRecipient = !!address && (!seller || !["PENDING_SELLER", "DECLINED", "CANCELLED", "ACCEPTED"].includes(d.status));
+  const fields = d.recipient
+    ? [
+        ["Имя", d.recipient.name],
+        ["Телефон", d.recipient.phone],
+        ["Город", d.recipient.city],
+        [d.recipient.kind === "POINT" ? "Пункт выдачи" : "До двери", d.recipient.address],
+        ["Индекс", d.recipient.postalCode],
+      ]
+    : [["Адрес", d.deliveryPoint], ["Телефон", d.counterpart.phone]];
   return (
-    <div className="mx-auto max-w-2xl space-y-6 px-4 py-8">
-      <Link className="text-sm text-ink-2 hover:underline" href={"/deals/" + id}>
-        ← К сделке № {d.number}
-      </Link>
-      <TitleWithKanji kanji="便">{d.recipient ? route(d.recipient.carrier) : "Доставка"}</TitleWithKanji>
-      <section className={card + " space-y-2 break-words"}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-bold">{stages[d.status]}</h2>
-          <span className="text-sm text-indigo">{paymentLabel(d.deliveryPayer)}</span>
-        </div>
-        <p className="text-ink-2">{d.items.map((i) => i.title).join(" · ")}</p>
-        {d.trackingNumber && (
-          <div className="border-y border-dashed border-line py-4">
-            <p className="text-xs text-ink-2">Трек-номер</p>
-            <button
-              className="text-left font-bold text-indigo underline underline-offset-4"
-              onClick={() => copy(d.trackingNumber!)}
-            >
-              {d.trackingNumber} ⧉
-            </button>
+    <div className={"mx-auto space-y-6 px-4 py-8 " + (showRecipient ? "max-w-6xl" : "max-w-2xl")}>
+      <header className="flex items-center justify-between gap-3 text-sm">
+        <Link className="text-ink-2 hover:underline" href={"/deals/" + id}>
+          ← К сделке №{d.number}
+        </Link>
+        <TitleWithKanji className="text-right sm:text-base" kanji="便">
+          {carrier ? route(carrier) : "Доставка"}
+        </TitleWithKanji>
+      </header>
+      <div className={showRecipient ? "grid items-start gap-6 lg:grid-cols-[3fr_2fr] lg:gap-12" : ""}>
+        <section className={card + " min-w-0 space-y-3 [overflow-wrap:anywhere]"}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-bold">{stages[d.status]}</h2>
+            <span className="ml-auto text-right text-sm text-ink-2">{paymentLabel(d.deliveryPayer)}</span>
           </div>
-        )}
-      </section>
-      {address && (!seller || !["PENDING_SELLER", "DECLINED", "CANCELLED", "ACCEPTED"].includes(d.status)) && (
-        <section className={card + " space-y-3 break-words"}>
-          <h2 className="font-bold">{preparing ? "Проверьте получателя" : "Получатель"}</h2>
-          {d.recipient ? (
-            <div className="grid gap-1">
-              <p>{d.recipient.name} · {d.recipient.phone}</p>
-              <p className="text-sm text-ink-2">{d.recipient.kind === "POINT" ? "В отделение" : "До двери"}</p>
-              <p>{[d.recipient.postalCode, d.recipient.city, d.recipient.address].filter(Boolean).join(", ")}</p>
+          <p className="text-ink-2">{d.items.map((i) => i.title).join(" · ")}</p>
+          {d.trackingNumber && (
+            <div className="border-y border-dashed border-line py-4">
+              <p className="text-xs text-ink-2">Трек-номер</p>
+              <button
+                className="text-left font-bold text-indigo underline underline-offset-4"
+                onClick={() => copy(d.trackingNumber!)}
+              >
+                {d.trackingNumber} ⧉
+              </button>
             </div>
-          ) : <p>{address}</p>}
-          <Button size="sm" variant="secondary" onClick={() => copy(address)}>
-            Скопировать данные
-          </Button>
+          )}
+          {!!d.events?.length && (
+            <ol aria-label="История сделки" className="ml-2 border-l border-line">
+              {d.events?.map((e, i) => (
+                <li key={i} className="relative flex flex-wrap justify-between gap-1 py-2 pl-5 text-sm">
+                  <span
+                    className={
+                      "absolute top-3 -left-1.5 size-3 rounded-full " + (i === d.events!.length - 1 ? "bg-shu" : "bg-indigo")
+                    }
+                  />
+                  {stages[e.status]}
+                  <time className="text-ink-2">{date(e.at)}</time>
+                </li>
+              ))}
+            </ol>
+          )}
         </section>
-      )}
-      {preparing && manual && (
-        <section className={card + " space-y-4 break-words"}>
-          <h2 className="text-lg font-bold">Подготовьте посылку</h2>
-          {d.shipment && (
-            <p className="text-sm text-indigo">
-              Сохранено {date(d.shipment.preparedAt)} · {formatBox(d.shipment.parcel)}
-            </p>
-          )}
-          {origin && (
-            <p>
-              Отправитель · {origin.name}, {origin.phone}, {origin.city}, {origin.address}
-            </p>
-          )}
-          <Link className="block text-sm text-indigo underline" href="/settings#shipping">
-            {settings ? "Настроить отправку" : "Заполнить данные отправителя →"}
-          </Link>
-          {settings && manual && (
-            <form
-              className="grid gap-4"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void save(false);
-              }}
-            >
-              <div className="flex flex-wrap gap-2">
-                {settings.templates.map((p, i) => (
-                  <button type="button" className={chip(p === parcel)} key={i} onClick={() => pick(p)}>
-                    {p.name}
-                  </button>
-                ))}
-              </div>
-              {d.recipient && <Rate business={!!me.isBrand} a={d.recipient} weight={parcel.weight} />}
-              <ParcelFields value={parcel} onChange={pick} />
-              <Button type="submit" loading={busy}>
-                Сохранить упаковку
-              </Button>
-              <p className="text-sm text-ink-2">
-                Сохранение в Ichiba не отправляет заявку перевозчику.
+        {showRecipient && (
+          <section className="min-w-0 px-1 lg:pt-6">
+            <h2 className="text-lg font-bold">{preparing ? "Проверьте получателя" : "Получатель"}</h2>
+            <dl className="mt-2 mb-4 divide-y divide-line text-sm">
+              {fields.map(([label, value]) => value && (
+                <div key={label} className="grid grid-cols-[6.5rem_1fr] items-baseline gap-3 py-2.5">
+                  <dt className="text-ink-2">{label}</dt>
+                  <dd className="min-w-0 font-medium [overflow-wrap:anywhere]">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <Button size="sm" variant="secondary" onClick={() => copy(address)}>
+              Скопировать данные
+            </Button>
+          </section>
+        )}
+      </div>
+      <div className="max-w-2xl space-y-6">
+        {preparing && manual && (
+          <section className={card + " space-y-4 break-words"}>
+            <h2 className="text-lg font-bold">Подготовьте посылку</h2>
+            {d.shipment && (
+              <p className="text-sm text-indigo">
+                Сохранено {date(d.shipment.preparedAt)} · {formatBox(d.shipment.parcel)}
               </p>
-              {d.shipment && !chosen && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() =>
-                    copy(
-                      [
-                        address,
-                        paymentLabel(d.deliveryPayer),
-                        origin?.name,
-                        origin?.phone,
-                        origin?.city,
-                        origin?.address,
-                        formatBox(d.shipment!.parcel),
-                      ].join("\n"),
-                    )
-                  }
-                >
-                  Скопировать данные посылки
+            )}
+            {origin && (
+              <p>
+                Отправитель · {origin.name}, {origin.phone}, {origin.city}, {origin.address}
+              </p>
+            )}
+            <Link className="block text-sm text-indigo underline" href="/settings#shipping">
+              {settings ? "Настроить отправку" : "Заполнить данные отправителя →"}
+            </Link>
+            {settings && manual && (
+              <form
+                className="grid gap-4"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void save(false);
+                }}
+              >
+                <div className="flex flex-wrap gap-2">
+                  {settings.templates.map((p, i) => (
+                    <button type="button" className={chip(p === parcel)} key={i} onClick={() => pick(p)}>
+                      {p.name}
+                    </button>
+                  ))}
+                </div>
+                {d.recipient && <Rate business={!!me.isBrand} a={d.recipient} weight={parcel.weight} />}
+                <ParcelFields value={parcel} onChange={pick} />
+                <Button type="submit" loading={busy}>
+                  Сохранить упаковку
                 </Button>
-              )}
-            </form>
-          )}
-        </section>
-      )}
-      {seller && d.recipient?.carrier === "CDEK" && d.shipment && ["WAITING_HANDOVER", "IN_TRANSIT"].includes(d.status) && (
-        <Registration
-          key={d.shipment.preparedAt}
-          id={id}
-          sellerId={me.id}
-          buyerPays={d.deliveryPayer === "BUYER"}
-          draft={d.shipment}
-          refresh={() => void mutate()}
-          enter={enter}
-        />
-      )}
-      {preparing && carrier && manual && (
-        <section className={card + " space-y-3"}>
-          <h2 className="font-bold">{carrier === "CDEK" && d.shipment ? "Оформление вручную" : "Оформите отправление"}</h2>
-          <p className="text-sm text-ink-2">Передайте посылку в отделение или оформите её на сайте службы. Сохраните трек-номер.</p>
-          <a href={sites[carrier]} target="_blank" rel="noreferrer" className="inline-block text-indigo underline underline-offset-4">
-            Открыть сайт службы <IconArrowUpRight />
-          </a>
-        </section>
-      )}
-      {seller && d.status === "WAITING_HANDOVER" && (
-        <form
-          className={card + " grid gap-4"}
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save(true);
-          }}
-        >
-          <h2 className="font-bold">После передачи посылки</h2>
-          <Field
-            label="Трек-номер"
-            htmlFor="tracking"
-            hint="Укажите номер из квитанции. Покупатель получит уведомление."
+                <p className="text-sm text-ink-2">
+                  Сохранение в Ichiba не отправляет заявку перевозчику.
+                </p>
+                {d.shipment && !chosen && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() =>
+                      copy(
+                        [
+                          address,
+                          paymentLabel(d.deliveryPayer),
+                          origin?.name,
+                          origin?.phone,
+                          origin?.city,
+                          origin?.address,
+                          formatBox(d.shipment!.parcel),
+                        ].join("\n"),
+                      )
+                    }
+                  >
+                    Скопировать данные посылки
+                  </Button>
+                )}
+              </form>
+            )}
+          </section>
+        )}
+        {seller && d.recipient?.carrier === "CDEK" && d.shipment && ["WAITING_HANDOVER", "IN_TRANSIT"].includes(d.status) && (
+          <Registration
+            key={d.shipment.preparedAt}
+            id={id}
+            sellerId={me.id}
+            buyerPays={d.deliveryPayer === "BUYER"}
+            draft={d.shipment}
+            refresh={() => void mutate()}
+            enter={enter}
+          />
+        )}
+        {preparing && carrier && manual && (
+          <section className={card + " space-y-3"}>
+            <h2 className="font-bold">{carrier === "CDEK" && d.shipment ? "Оформление вручную" : "Оформите отправление"}</h2>
+            <p className="text-sm text-ink-2">Передайте посылку в отделение или оформите её на сайте службы. Сохраните трек-номер.</p>
+            <a href={sites[carrier]} target="_blank" rel="noreferrer" className="inline-block text-indigo underline underline-offset-4">
+              Открыть сайт службы <IconArrowUpRight />
+            </a>
+          </section>
+        )}
+        {seller && d.status === "WAITING_HANDOVER" && (
+          <form
+            className={card + " grid gap-4"}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void save(true);
+            }}
           >
-            <Input
-              id="tracking"
-              required
-              minLength={4}
-              maxLength={40}
-              value={track}
-              onChange={(e) => enter(e.target.value)}
-            />
-          </Field>
-          <Button type="submit" loading={busy}>
-            Отправить трек покупателю
-          </Button>
-        </form>
-      )}
-      <DeliveryHistory deal={d} refresh={() => void mutate()} />
-      {!!d.events?.length && (
-        <details className={card}>
-          <summary className="cursor-pointer font-semibold">История сделки</summary>
-        <ol className="mt-3 ml-2 border-l border-line">
-          {d.events?.map((e, i) => (
-            <li key={i} className="relative flex flex-wrap justify-between gap-1 py-2 pl-5 text-sm">
-              <span
-                className={
-                  "absolute top-3 -left-1.5 size-3 rounded-full " + (i === d.events!.length - 1 ? "bg-shu" : "bg-indigo")
-                }
+            <h2 className="font-bold">После передачи посылки</h2>
+            <Field
+              label="Трек-номер"
+              htmlFor="tracking"
+              hint="Укажите номер из квитанции. Покупатель получит уведомление."
+            >
+              <Input
+                id="tracking"
+                required
+                minLength={4}
+                maxLength={40}
+                value={track}
+                onChange={(e) => enter(e.target.value)}
               />
-              {stages[e.status]}
-              <time className="text-ink-2">{date(e.at)}</time>
-            </li>
-          ))}
-        </ol>
-        </details>
-      )}
+            </Field>
+            <Button type="submit" loading={busy}>
+              Отправить трек покупателю
+            </Button>
+          </form>
+        )}
+        <DeliveryHistory deal={d} refresh={() => void mutate()} />
+      </div>
     </div>
   );
 }

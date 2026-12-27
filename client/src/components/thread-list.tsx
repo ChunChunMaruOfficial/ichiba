@@ -7,12 +7,31 @@ import { useState } from "react";
 import { api } from "@/lib/api";
 import { useToast } from "./toast";
 import { SwipeThread } from "./chat/swipe-thread";
-import { timeAgo } from "@/lib/labels";
+import { chatOrderLabel, timeAgo } from "@/lib/labels";
 import { usePrefs } from "@/lib/prefs";
 import type { AssistantSummary, ThreadSummary } from "@/lib/types";
 import { IconPushpin } from "./chat/icons";
 import { useSession } from "./session";
-import { Button, Modal, DealBadge, EmptyState, ErrorState, Skeleton } from "./ui";
+import { Button, Modal, EmptyState, ErrorState, Skeleton } from "./ui";
+
+function OrderLine({ thread: t }: { thread: ThreadSummary }) {
+  if (!t.request) return null;
+  const { status, number } = t.request;
+  const done = status === "COMPLETED";
+  const stopped = status === "CANCELLED" || status === "DECLINED";
+  const needsAnswer = status === "PENDING_SELLER" && t.role === "seller";
+  const label = chatOrderLabel(status, t.role, t.request.eripStatus);
+  return (
+    <p className={clsx("flex items-center gap-1.5 text-xs leading-5", needsAnswer ? "font-semibold text-ink" : "text-muted")}>
+      <svg aria-hidden viewBox="0 0 16 16" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="8" cy="8" r="6.4" />
+        <path d={done ? "m5 8 2 2 4-4" : stopped ? "m6 6 4 4m0-4-4 4" : needsAnswer ? "M8 4.5v4M8 11h.01" : "M8 4v4l2.5 1.5"} />
+      </svg>
+      <span className="truncate">{label}</span>
+      <span className="ml-auto shrink-0 tabular text-muted">№{number}</span>
+    </p>
+  );
+}
 
 /** Conversations (frame 15): one per item, newest first, unread in bold. `activeId` highlights the open one. */
 export function ThreadList({ activeId, compact }: { activeId?: string; compact?: boolean }) {
@@ -23,7 +42,7 @@ export function ThreadList({ activeId, compact }: { activeId?: string; compact?:
   const [target, setTarget] = useState<ThreadSummary | null>(null);
   const [busy, setBusy] = useState(false);
   // Without a live channel the list polls for new messages.
-  const { data, error, mutate } = useSWR<{ items: ThreadSummary[] }>("/threads", { refreshInterval: realtime === "live" ? 0 : 15_000 });
+  const { data, error, mutate } = useSWR<{ items: ThreadSummary[] }>("/threads", { refreshInterval: realtime === "live" ? 60_000 : 15_000 });
   const assistant = useSWR<AssistantSummary>("/assistant/summary", { refreshInterval: 0 });
   const { prefs } = usePrefs();
   if (error) return <ErrorState message="Не удалось загрузить сообщения" onRetry={() => mutate()} />;
@@ -77,7 +96,7 @@ export function ThreadList({ activeId, compact }: { activeId?: string; compact?:
             aria-current={t.id === activeId ? "page" : undefined}
             className={clsx("flex gap-3.5 rounded-2xl px-3 py-3.5 transition-colors", t.id === activeId ? "bg-surface" : "hover:bg-surface/70")}
           >
-            <div className="w-14 shrink-0 overflow-hidden rounded-xl bg-skeleton" style={{ aspectRatio: "4 / 5" }}>
+            <div className={clsx("h-[70px] w-14 shrink-0 self-center overflow-hidden rounded-xl bg-skeleton", t.request && ["CANCELLED", "DECLINED"].includes(t.request.status) && "grayscale opacity-65")} style={{ aspectRatio: "4 / 5" }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {t.listing.cover && <img src={t.listing.cover.urls.s} alt="" width={56} height={70} className="size-full object-contain" />}
             </div>
@@ -90,10 +109,12 @@ export function ThreadList({ activeId, compact }: { activeId?: string; compact?:
                 <span className="shrink-0 text-xs text-muted">{timeAgo(t.lastMessageAt)}</span>
               </div>
               <p className="truncate text-sm text-ink-2">{t.listing.title}</p>
-              <p className={clsx("truncate text-sm", t.unread ? "font-medium text-ink" : "text-muted")}>
-                {t.lastMessage?.mine && "Вы: "}
-                {t.lastMessage?.body}
-              </p>
+              {t.lastMessage && !t.lastMessage.orderEvent && (
+                <p className={clsx("truncate text-sm", t.unread ? "font-medium text-ink" : "text-muted")}>
+                  {t.lastMessage.mine && "Вы: "}{t.lastMessage.body}
+                </p>
+              )}
+              <OrderLine thread={t} />
             </div>
             {/* aria-label on a bare span is ignored by screen readers: the word goes in as visually hidden text. */}
             {t.unread && (
@@ -101,11 +122,7 @@ export function ThreadList({ activeId, compact }: { activeId?: string; compact?:
                 <span className="sr-only">Непрочитано</span>
               </span>
             )}
-            {!compact && t.request && !t.unread && (
-              <span className="hidden shrink-0 self-center sm:block">
-                <DealBadge status={t.request.status} role={t.role} />
-              </span>
-            )}
+
           </Link>
           </SwipeThread>
         </li>,

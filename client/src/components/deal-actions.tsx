@@ -16,7 +16,7 @@ import { Button, ButtonLink, DealBadge, Field, Input, Modal } from "./ui";
 const DECLINE_REASONS = ["Уже продано", "Передумал продавать", "Не подходит способ получения", "Другое"];
 
 /** Every deal action for the current role and status (frames 13–14). Calls `onChange` with the updated deal. */
-export function DealActions({ deal, onChange, compact }: { deal: Deal; onChange: (d: Deal) => void; compact?: boolean }) {
+export function DealActions({ deal, onChange, compact, hideShipping }: { deal: Deal; onChange: (d: Deal) => void; compact?: boolean; hideShipping?: boolean }) {
   const toast = useToast();
   const { refresh } = useSession();
   const [busy, setBusy] = useState<string | null>(null);
@@ -85,7 +85,7 @@ export function DealActions({ deal, onChange, compact }: { deal: Deal; onChange:
       </Button>,
     );
   }
-  if (deal.deliveryMethod === "DELIVERY" && deal.status !== "ACCEPTED") {
+  if (!hideShipping && deal.deliveryMethod === "DELIVERY" && deal.status !== "ACCEPTED") {
     buttons.unshift(
       <ButtonLink key="shipping" size={size} variant="secondary" href={`/shipping/${deal.id}`}>
         {seller && deal.status === "WAITING_HANDOVER" ? "Подготовить отправление" : "Доставка"}

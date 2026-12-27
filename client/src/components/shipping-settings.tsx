@@ -9,7 +9,6 @@ import {
   blank,
   box,
   card,
-  chip,
   codes, carriers, type Carrier, type Origin, type Parcel,
   route,
   formatBox,
@@ -18,7 +17,6 @@ import {
   ParcelFields,
   useShippingProfile,
   type Profile,
-  type Dispatch,
   type Recipient,
 } from "@/components/shipping";
 
@@ -85,7 +83,8 @@ function Book({
   }
   const list = profile.addresses;
   const threshold = me.isBrand ? me.freeShippingFrom : null;
-  const effectivePayer = threshold != null && d?.payer !== "SELLER" ? "BUYER" : (d?.payer ?? "CHOICE");
+  const policy = profile.payer ?? d?.payer ?? "CHOICE";
+  const effectivePayer = threshold != null && policy !== "SELLER" ? "BUYER" : policy;
   async function save(p: Profile) {
     wait(true);
     try {
@@ -186,6 +185,26 @@ function Book({
         )}
       </section>}
       {part !== "receiving" && <section className={part === "both" ? "space-y-4 border-t border-line pt-6" : "space-y-4"}>
+        <fieldset className="min-w-0 space-y-2">
+          <legend className="text-lg font-bold">Кто оплачивает доставку</legend>
+          <div className="grid auto-cols-fr grid-flow-col rounded-2xl bg-ink/5 p-1 sm:max-w-md">
+            {(["BUYER", "SELLER", "CHOICE"] as const)
+              .filter(value => threshold == null || value !== "CHOICE")
+              .map(payer => (
+                <button key={payer} type="button" aria-pressed={effectivePayer === payer}
+                  disabled={busy || !!editing}
+                  className="min-h-11 rounded-xl px-1 py-1 text-sm leading-tight transition-colors aria-pressed:bg-indigo aria-pressed:text-white"
+                  onClick={() => {
+                    if (payer !== effectivePayer) void save({ ...profile, payer });
+                  }}>
+                  {payer === "SELLER" ? "Я" : payer === "CHOICE" ? "На выбор" : threshold != null ? "По сумме" : "Покупатель"}
+                </button>
+              ))}
+          </div>
+          {threshold != null && effectivePayer !== "SELLER" && (
+            <p className="text-sm text-muted">До {threshold} BYN платит покупатель, от {threshold} BYN — вы.</p>
+          )}
+        </fieldset>
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-lg font-bold">Службы доставки</h3>
           <a className="text-sm text-indigo hover:underline" href="/sales/shipping">Отправления →</a>
@@ -238,36 +257,6 @@ function Book({
         )}
         {d && (
           <>
-          <fieldset className={card + " space-y-3"}>
-            <legend className="font-bold">Кто оплачивает доставку</legend>
-            <div className="flex flex-wrap gap-2">
-              {(["CHOICE", "SELLER", "BUYER"] as const)
-                .filter((payer) => threshold == null || payer !== "CHOICE")
-                .map((payer) => (
-                  <button
-                    key={payer}
-                    type="button"
-                    aria-pressed={effectivePayer === payer}
-                    className={chip(effectivePayer === payer)}
-                    disabled={busy || !!editing} onClick={() => void save({ ...profile, dispatch: { ...d, payer } })}
-                  >
-                    {threshold != null && payer === "BUYER"
-                      ? "По сумме заказа"
-                      : { CHOICE: "На выбор покупателя", SELLER: "Я, продавец", BUYER: "Покупатель" }[payer]}
-                  </button>
-                ))}
-            </div>
-            <p className="text-sm text-ink-2">
-              {d?.payer === "SELLER"
-                ? "Вы оплачиваете доставку. Покупатель увидит это при оформлении."
-                : threshold != null
-                  ? `От ${threshold} BYN доставку оплачивает бренд, до этой суммы — покупатель. Пока действует порог, покупатель не выбирает плательщика.`
-                  : d?.payer === "BUYER"
-                    ? "Доставку оплачивает покупатель отдельно от товара."
-                    : "Покупатель выбирает плательщика для каждого заказа. Вы увидите его выбор до принятия заказа."}{" "}
-              Условие действует для новых заказов.
-            </p>
-          </fieldset>
             <div className="space-y-3 pt-3">
               <h3 className="text-lg font-bold">Шаблоны упаковки</h3>
               {d.templates.map((v, i) => (

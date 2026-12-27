@@ -269,7 +269,9 @@ export function ReviewCard({ review: r, onChange, showListing = true, compact = 
         </p>
       )}
       <div className="flex flex-wrap gap-2 empty:hidden">
-        {r.photos?.map((p, i) => (
+        {r.photos?.map((p, i) => p.endsWith(".mp4") ? (
+          <video key={p} controls playsInline preload="metadata" className="w-full max-h-80 rounded-lg bg-black" src={"/api/review-photos/" + p} />
+        ) : (
           <button key={p} type="button" onClick={() => setZoom(p)} className="size-24 overflow-hidden rounded-lg transition hover:brightness-95" aria-label={"Открыть фото покупателя " + (i + 1)}>
             <Image unoptimized src={"/api/review-photos/" + p} width={96} height={96} className="size-24 rounded-lg object-cover" alt={"Фото покупателя " + (i + 1)} />
           </button>

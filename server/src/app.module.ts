@@ -79,6 +79,7 @@ import { SeoController, SeoService } from './seo/seo.service.js';
 import { SeoWriter } from './seo/seo-writer.js';
 import { LandingController, LandingService } from './seo/landing.service.js';
 import { AdminActivityController } from './activity/admin-activity.controller.js';
+import { SellerCatalogController } from './listings/seller-catalog.controller.js';
 import { AdminImportsController } from './listings/admin-imports.controller.js';
 import { AssistantController } from './assistant/assistant.controller.js';
 import { AssistantService } from './assistant/assistant.service.js';
@@ -142,6 +143,7 @@ const BEHIND_EDGE = !!(process.env.TRUST_PROXY || process.env.RAILWAY_ENVIRONMEN
     AdminController,
     AdminDataController,
     AdminActivityController,
+    SellerCatalogController,
     AdminImportsController,
     RatesController,
     LooksController,

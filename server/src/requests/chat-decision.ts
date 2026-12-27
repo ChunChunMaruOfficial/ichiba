@@ -35,7 +35,7 @@ export class ChatDecisionController {
     if (!order.seller.chatAutoDecision || order.threads.length !== 1) return empty;
     const messages = await this.db.message.findMany({
       where: { threadId: order.threads[0].id, createdAt: { gte: order.createdAt }, deletedAt: null,
-        hiddenFor: { isEmpty: true }, assistantReply: false, kind: 'TEXT', risk: { equals: Prisma.DbNull },
+        hiddenFor: { isEmpty: true }, assistantReply: false, orderEvent: false, kind: 'TEXT', risk: { equals: Prisma.DbNull },
         senderId: { in: [user.id, order.buyerId] } },
       select: { senderId: true, body: true, id: true, editedAt: true },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 30,

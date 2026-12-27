@@ -46,7 +46,7 @@ export class UsersService {
           bio: true,
           sizes: true,
           bodyMeasurements: true,
-          eripUrl: true, bundleDiscounts: true, freeShippingFrom: true, deliveryNote: true,
+          eripUrl: true, eripTree: true, bundleDiscounts: true, freeShippingFrom: true, deliveryNote: true,
           emailPrefs: true,
           uiPrefs: true,
           notifyEmail: true,
@@ -106,8 +106,8 @@ export class UsersService {
 
   /** A part of the profile and settings (PATCH /users/me; the assistant chat changes settings through it too). */
   async updateMe(userId: string, dto: UpdateMe) {
-    const { onboarded, foundVia, sizes, bodyMeasurements, bundleDiscounts, emailPrefs, avatarId, uiPrefs, sameAs, ...rest } = dto;
-    const brandOnly = rest.eripUrl !== undefined || rest.brandName !== undefined || bundleDiscounts !== undefined || rest.freeShippingFrom !== undefined || rest.deliveryNote !== undefined;
+    const { onboarded, foundVia, sizes, bodyMeasurements, bundleDiscounts, emailPrefs, avatarId, uiPrefs, sameAs, eripTree, ...rest } = dto;
+    const brandOnly = eripTree !== undefined || rest.eripUrl !== undefined || rest.brandName !== undefined || bundleDiscounts !== undefined || rest.freeShippingFrom !== undefined || rest.deliveryNote !== undefined;
     const storedPrefs = uiPrefs !== undefined ? ((await this.prisma.user.findUnique({ where: { id: userId }, select: { uiPrefs: true } }))?.uiPrefs as object | null) ?? {} : undefined;
     // A part of the mail settings (one switch) is merged into what is stored, as the look settings are.
     const storedMail = emailPrefs !== undefined ? emailPrefsOf((await this.prisma.user.findUnique({ where: { id: userId }, select: { emailPrefs: true } }))?.emailPrefs) : undefined;
@@ -123,6 +123,7 @@ export class UsersService {
         where: { id: userId, ...(brandOnly ? { brandVerifiedAt: { not: null } } : {}) },
         data: {
           ...rest,
+          eripTree: eripTree === null ? Prisma.DbNull : eripTree,
           ...phoneChange,
           ...(sizes !== undefined ? { sizes: json(sizes) } : {}),
           ...(bodyMeasurements !== undefined ? { bodyMeasurements: json(bodyMeasurements) } : {}),
@@ -169,6 +170,11 @@ export const UpdateMeDto = z.object({
   bodyMeasurements: BodyMeasurementsDto.nullish(),
   bundleDiscounts: BundleTiersDto.optional(),
   freeShippingFrom: z.number().int().min(1).max(1000000).nullable().optional(),
+  eripTree: z.object({
+    bank: z.string().trim().min(2).max(70).regex(/^[\p{L}\d .«»"()–-]+$/u, 'Проверьте название банка'),
+    service: z.string().trim().min(2).max(100).regex(/^[\p{L}\d .,«»"()№/–-]+$/u, 'Проверьте название услуги').refine(v => v.replaceAll('/', '').trim().length > 1, 'Укажите услугу ЕРИП'),
+    account: z.string().trim().min(1).max(64).regex(/^[\p{L}\d +()._№/–-]+$/u, 'Проверьте реквизиты'),
+  }).strict().nullable().optional(),
   eripUrl: z.string().trim().max(900).refine(v => {
     try {
       const u = new URL(v);

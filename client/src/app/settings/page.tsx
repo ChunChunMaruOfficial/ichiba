@@ -9,6 +9,7 @@ import { PreferredSizeFields } from "@/components/preferred-size-fields";
 import { Select } from "@/components/select";
 import { FloatingInput } from "@/components/floating-field";
 import { ShopAssistantSettings } from "@/components/shop-assistant-settings";
+import dynamic from "next/dynamic";
 import { ShippingSettings } from "@/components/shipping-settings";
 import { NotifyEmailSection } from "@/components/notify-email";
 import { TelegramSection, Switch } from "@/components/telegram-settings";
@@ -30,6 +31,8 @@ import { BYN_NAME, CURRENCIES } from "@/lib/money-catalog";
 import { usePrefs } from "@/lib/prefs";
 import { DARK_THEME_ENABLED, type ThemeChoice } from "@/lib/theme";
 import type { BodyMeasurements, BundleTier, CurrencyCode, Me, PreferredSizes, UiPrefs } from "@/lib/types";
+
+const CatalogSettings = dynamic(() => import("@/components/catalog-settings"));
 
 export default function SettingsPage() {
   const { me, loading } = useSession();
@@ -184,6 +187,7 @@ function Settings({ me }: { me: Me }) {
           ["privacy", "隠", "Приватность профиля"],
           ["appearance", "装", "Карточки вещей"],
           ["phone", "電", "Телефон"],
+          ["catalog", "冊", "Каталог"],
           ["shipping", "便", me.isBrand ? "Отправка заказов" : "Доставка"],
           ...(me.isBrand ? ([["shop-assistant", "話", "Помощник магазина"]] as const) : []),
           ...(!me.isBrand ? ([["sizes", "寸", "Мои размеры"]] as const) : []),
@@ -200,6 +204,7 @@ function Settings({ me }: { me: Me }) {
       <AppearanceSection me={me} />
       {!me.isBrand && <CurrencySection />}
       <PhoneSection me={me} />
+      <Section id="catalog" title="Каталог"><CatalogSettings key={me.id} /></Section>
       <Section id="shipping" title={me.isBrand ? "Отправка заказов" : "Доставка"}>
         <div id={me.isBrand ? undefined : "addresses"} className="scroll-mt-24">
           <ShippingSettings me={me} part={me.isBrand ? "sending" : "both"} />

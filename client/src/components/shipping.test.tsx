@@ -1,11 +1,11 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, render, renderHook } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { useCheckoutShipping } from "./shipping";
 
 vi.mock("swr", () => ({
-  default: ([path]: string[]) => ({
+  default: (key: string[] | null) => !key ? {} : ({
     data:
-      path === "/shipping/profile"
+      key[0] === "/shipping/profile"
         ? {
             addresses: [
               {
@@ -59,4 +59,15 @@ test("checkout defaults to the profile phone without replacing a saved recipient
   expect(result.current.newPhone("brand")).toBe("");
   act(() => result.current.copy("brand", ["privateSeller"]));
   expect(result.current.newPhone("privateSeller")).toBe("");
+});
+
+test("a fixed delivery payer replaces the checkout switch", () => {
+  const { result } = renderHook(() => useCheckoutShipping("buyer", sellers, ""));
+  const view = render(result.current.render("privateSeller"));
+  expect(view.queryByText("Доставку оплатит")).toBeNull();
+  expect(view.getByText("Доставку оплачивает продавец")).toBeTruthy();
+  view.rerender(result.current.render("brand"));
+  expect(view.queryByText("Доставку оплатит")).toBeNull();
+  expect(view.getByText("Доставку оплачиваете вы")).toBeTruthy();
+  view.unmount();
 });

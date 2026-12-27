@@ -35,7 +35,7 @@ export type Dispatch = {
   carriers: Carrier[];
   templates: Parcel[];
 };
-export type Profile = { disabledCarriers?: Carrier[]; revision: number; addresses: Recipient[]; dispatch: Dispatch | null };
+export type Profile = { payer?: Payer | "CHOICE"; disabledCarriers?: Carrier[]; revision: number; addresses: Recipient[]; dispatch: Dispatch | null };
 export const blank = (phone = "", carrier: Carrier = "BELPOST"): Recipient => ({
   name: "",
   phone,
@@ -345,7 +345,9 @@ export function useCheckoutShipping(
                 </div>
               </div>
             ) : (
-              <p className="text-sm">{paymentLabel(payer(s))}</p>
+              <p className="text-sm text-ink-2">
+                {payer(s) === "SELLER" ? "Доставку оплачивает продавец" : "Доставку оплачиваете вы"}
+              </p>
             )}
             {payer(s) === "BUYER" && remaining[s] > 0 && (
               <p className="text-sm text-ink-2">До бесплатной доставки ещё {remaining[s]} BYN</p>

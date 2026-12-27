@@ -30,18 +30,18 @@ const AUTO_COMPLETE_MS = 7 * 24 * 3600 * 1000;
 export const ACTIVE_REQUEST: RequestStatus[] = ['PENDING_SELLER', 'ACCEPTED', 'WAITING_PAYMENT', 'WAITING_HANDOVER', 'HANDED_OVER', 'IN_TRANSIT', 'RECEIVED', 'DISPUTED'];
 const AFTER_ACCEPT: RequestStatus[] = ['ACCEPTED', 'WAITING_HANDOVER', 'HANDED_OVER', 'IN_TRANSIT', 'RECEIVED', 'COMPLETED', 'DISPUTED'];
 
-function paymentFields(input: DeliveryInput, seller: { brandVerifiedAt: Date | null; eripUrl: string | null } | null, total: number) {
+function paymentFields(input: DeliveryInput, seller: { brandVerifiedAt: Date | null; eripUrl: string | null; eripTree: Prisma.JsonValue } | null, total: number) {
   if (!input.erip) return {};
-  if (!seller?.brandVerifiedAt || !seller.eripUrl || total <= 0)
+  if (!seller?.brandVerifiedAt || (!seller.eripUrl && !seller.eripTree) || total <= 0)
     throw new ConflictException('ЕРИП недоступен. Выберите оплату при получении.');
-  return { eripUrl: seller.eripUrl, eripStatus: 'pending' };
+  return { eripUrl: seller.eripUrl, eripTree: seller.eripTree ?? undefined, eripStatus: 'pending' };
 }
 
 const requestInclude = {
   items: { include: { listing: { include: cardInclude } } },
   buyer: { select: { id: true, username: true, phone: true } },
   seller: { select: { id: true, username: true, phone: true, city: true } },
-  threads: { select: { id: true }, take: 1 },
+  threads: { select: { id: true }, orderBy: { lastMessageAt: 'desc' }, take: 1 },
   reviews: { select: { id: true, listingId: true, orderItemId: true, replyModeration: true, rating: true, text: true, tags: true, reply: true, createdAt: true, repliedAt: true, hidden: true } },
 } satisfies Prisma.BuyRequestInclude;
 type DecisionGuard = (tx: Prisma.TransactionClient) => Promise<void>;
@@ -157,7 +157,8 @@ export class RequestsService {
       status: r.status,
       erip: r.eripStatus ? {
         status: r.eripStatus, receiptId: r.eripReceipt,
-        url: role === 'buyer' && r.status === 'WAITING_HANDOVER' && ['pending','rejected'].includes(r.eripStatus) ? r.eripUrl : null,
+        url: role === 'buyer' && r.status === 'WAITING_HANDOVER' && r.eripStatus === 'pending' ? r.eripUrl : null,
+        tree: role === 'buyer' && r.status === 'WAITING_HANDOVER' && r.eripStatus === 'pending' ? r.eripTree : null,
       } : null,
       priceTotal: r.priceTotal,
       subtotal: r.subtotal,
@@ -217,7 +218,7 @@ export class RequestsService {
       if (a) {
         if (free) a.payer = 'SELLER';
         const policy = free || options?.payer === 'SELLER' ? 'SELLER' : threshold != null ? 'BUYER' : options?.payer ?? 'CHOICE';
-        if (threshold != null) a.payer ??= policy === 'SELLER' ? 'SELLER' : 'BUYER';
+        if (policy !== 'CHOICE') a.payer ??= policy;
         if (policy !== 'CHOICE' && a.payer !== policy) throw new BadRequestException({ message: 'Условия оплаты доставки изменились. Обновите заказ.' });
         a.payer ??= 'BUYER';
         input.deliveryPoint = [a.city, a.address, a.postalCode].filter(Boolean).join(', ');
@@ -279,7 +280,7 @@ export class RequestsService {
 
     const sellerId = listings[0].sellerId;
     // Several items of one seller: the seller's bundle discount applies (feature 10).
-    const seller = await this.prisma.user.findUniqueOrThrow({ where: { id: sellerId }, select: { bundleDiscounts: true, brandVerifiedAt: true, freeShippingFrom: true, eripUrl: true, shopAssistant: true } });
+    const seller = await this.prisma.user.findUniqueOrThrow({ where: { id: sellerId }, select: { bundleDiscounts: true, brandVerifiedAt: true, freeShippingFrom: true, eripUrl: true, eripTree: true, shopAssistant: true } });
     const percent = seller.brandVerifiedAt && lines.length > 1 ? discountFor(tiersOf(seller.bundleDiscounts), lines.length) : 0;
     const priced = applyDiscount(lines.map(({ listing }) => listing.price!), percent);
     await this.validateDelivery(input, allowed, sellerId, priced.total, seller.brandVerifiedAt ? seller.freeShippingFrom : null);
@@ -346,7 +347,7 @@ export class RequestsService {
                 items: { some: { listingId: live.id } } }, select: { id: true } }) ||
               await tx.offer.findFirst({ where: { listingId: live.id, status: 'PENDING' }, select: { id: true } }) ||
               await tx.thread.findFirst({ where: { requestId: request.id, OR: [{ assistantPaused: true },
-                { messages: { some: { createdAt: { gte: new Date(Date.now() - 86400000) } } } }] }, select: { id: true } })) {
+                { messages: { some: { orderEvent: false, createdAt: { gte: new Date(Date.now() - 86400000) } } } }] }, select: { id: true } })) {
             throw new ConflictException('Manual review');
           }
         });
@@ -355,8 +356,7 @@ export class RequestsService {
       }
       return this.get(request.id, buyerId);
     }
-    // Reloaded: posting the comment may have opened the conversation (threadId).
-    return input.buyerComment?.trim() ? this.get(request.id, buyerId) : this.serialize(request, buyerId);
+    return this.get(request.id, buyerId);
   }
 
   /**
@@ -459,7 +459,7 @@ export class RequestsService {
     const r0 = await this.load(id, buyerId);
     if (r0.buyerId !== buyerId) throw new ForbiddenException({ message: 'Это действие недоступно' });
     const allowed = r0.items.reduce<DeliveryMethod[]>((acc, i) => acc.filter((m) => i.listing.deliveryOptions.includes(m)), DELIVERY_METHODS);
-    const brand = await this.prisma.user.findUnique({ where: { id: r0.sellerId }, select: { brandVerifiedAt: true, freeShippingFrom: true, eripUrl: true } });
+    const brand = await this.prisma.user.findUnique({ where: { id: r0.sellerId }, select: { brandVerifiedAt: true, freeShippingFrom: true, eripUrl: true, eripTree: true } });
     await this.validateDelivery(input, allowed, r0.sellerId, r0.priceTotal, brand?.brandVerifiedAt ? brand.freeShippingFrom : null);
     const { r } = await this.transition(id, buyerId, {
       role: 'buyer',
@@ -488,7 +488,7 @@ export class RequestsService {
     const r = await this.load(id, userId);
     const sending = input.action === 'receipt';
     if (userId !== (sending ? r.buyerId : r.sellerId)) throw new ForbiddenException();
-    if (r.status !== 'WAITING_HANDOVER' || !r.eripUrl || !r.eripStatus ||
+    if (r.status !== 'WAITING_HANDOVER' || (!r.eripUrl && !r.eripTree) || !r.eripStatus ||
         (sending ? !['pending','rejected'].includes(r.eripStatus) : r.eripStatus !== 'review' || r.eripReceipt !== input.receiptId))
       throw new ConflictException('Обновите заказ и проверьте статус оплаты.');
     if (!await this.prisma.thread.findFirst({ where: { id: input.threadId, requestId: id }, select: { id: true } }))

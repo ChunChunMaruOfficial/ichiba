@@ -750,7 +750,8 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
             {/* The last tile takes the rest of its row (3 columns on phones, 6 wider up): a seller with two items
                 doesn't leave half the card empty. Alone on its row, it becomes a slim bar. */}
             <li className={clsx(TILE_SPAN_PHONE[3 - (Math.min(5, related.fromSeller.length) % 3)], TILE_SPAN_WIDE[6 - Math.min(5, related.fromSeller.length)])}>
-              <Link href={`/u/${seller.username}`} className="grid h-full min-h-14 place-items-center bg-paper p-3 text-center text-sm font-semibold text-ink-2 transition-colors hover:bg-ink/5 hover:text-ink">
+              <Link href={`/u/${seller.username}`} className="relative isolate grid h-full min-h-14 place-items-center overflow-hidden bg-paper px-1 py-3 text-center text-sm font-semibold text-ink-2 transition-colors hover:text-ink">
+                <span aria-hidden className="wardrobe-print absolute inset-0 -z-10" />
                 {(() => {
                   // In sale besides this item and the five shown.
                   const rest = seller.activeCount - Math.min(5, related.fromSeller.length) - 1;

@@ -73,7 +73,7 @@ export async function classifyQuestion(ai: AiEnsemble, body: string): Promise<To
 
 // Only published attributes and seller-approved copy may reach a customer.
 // The classifier never sees prices, internal offer floors, addresses or account IDs.
-export function composeReply(s: Settings, listing: Listing, questions: Topic[], first: boolean, delivery?: { dispatch?: Dispatch; freeFrom: number | null }) {
+export function composeReply(s: Settings, listing: Listing, questions: Topic[], first: boolean, delivery?: { payer?: string; dispatch?: Dispatch; freeFrom: number | null }) {
   if (!questions.length || listing.status !== 'PUBLISHED' || listing.saleType !== 'FIXED') return null;
   const lines: string[] = [];
   for (const q of questions) {
@@ -104,10 +104,11 @@ export function composeReply(s: Settings, listing: Listing, questions: Topic[], 
         const modes = listing.deliveryOptions.map(d => d === 'DELIVERY' ? 'доставка' : 'личная встреча');
         if (!modes.length) return null;
         lines.push('Получение — ' + modes.join(' или ') + '.');
-        if (delivery?.dispatch && listing.deliveryOptions.includes('DELIVERY')) {
+        if (delivery && (delivery.dispatch || delivery.payer || delivery.freeFrom) && listing.deliveryOptions.includes('DELIVERY')) {
           const names = { BELPOST: 'Белпочта', EUROPOST: 'Европочта', CDEK: 'СДЭК' };
-          const { carriers, payer } = delivery.dispatch;
-          lines.push('Службы доставки — ' + carriers.map(c => names[c]).join(', ') + '.');
+          const payer = delivery.payer ?? delivery.dispatch?.payer;
+          const carriers = delivery.dispatch?.carriers;
+          if (carriers) lines.push('Службы доставки — ' + carriers.map(c => names[c]).join(', ') + '.');
           if (payer === 'SELLER') lines.push('Доставку оплачиваем мы.');
           else if (delivery.freeFrom) lines.push('Бесплатная доставка от ' + delivery.freeFrom + ' BYN.');
           else if (payer === 'BUYER') lines.push('Доставку оплачивает покупатель.');

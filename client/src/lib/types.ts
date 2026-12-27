@@ -81,6 +81,7 @@ export interface AssistantSummary {
 export type NotifyGroup = "requests" | "offers" | "auctions" | "reviews" | "disputes" | "moderation";
 
 export interface Me {
+  eripTree?: EripTree | null;
   eripUrl?: string | null;
   id: string;
   username: string;
@@ -408,7 +409,7 @@ export interface ListingDetail {
 export type ListingResponse = ListingDetail | { unavailable: "hidden" | "blocked"; id: string; seller: { username: string } };
 
 export interface Deal {
-  erip?: { status: "pending" | "review" | "rejected" | "paid"; url: string | null; receiptId: string | null } | null;
+  erip?: { tree?: EripTree | null; status: "pending" | "review" | "rejected" | "paid"; url: string | null; receiptId: string | null } | null;
   sellerRating?: number | null;
   id: string;
   number: number;
@@ -569,8 +570,8 @@ export interface ThreadSummary {
   role: "buyer" | "seller";
   listing: Card;
   counterpart: { id: string; username: string };
-  request: { id: string; number: number; status: RequestStatus } | null;
-  lastMessage: { body: string; mine: boolean; createdAt: string } | null;
+  request: { id: string; number: number; status: RequestStatus; eripStatus?: string | null } | null;
+  lastMessage: { orderEvent?: boolean; body: string; mine: boolean; createdAt: string } | null;
   lastMessageAt: string;
   unread: boolean;
   /** When the other side last read the thread ("Прочитано" under my messages). */
@@ -605,6 +606,7 @@ export interface ChatPin {
 }
 
 export interface ChatMessage {
+  orderEvent?: boolean;
   assistantReply?: boolean;
   id: string;
   kind?: ChatMessageKind;
@@ -704,3 +706,5 @@ export interface MessageRisk {
   text: string;
   source: "rules" | "ai";
 }
+
+export type EripTree = { bank: string; service: string; account: string };

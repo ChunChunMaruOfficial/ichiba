@@ -10,10 +10,10 @@ import { dispatch } from '../shipping/providers.js';
 import { Prisma } from '../generated/prisma/client.js';
 
 const include = {
-  seller: { select: { brandVerifiedAt: true, blockedAt: true, deletedAt: true, shopAssistant: true, freeShippingFrom: true, shippingProfile: { select: { dispatch: true } } } },
+  seller: { select: { brandVerifiedAt: true, blockedAt: true, deletedAt: true, shopAssistant: true, freeShippingFrom: true, shippingProfile: { select: { dispatch: true, payer: true } } } },
   buyer: { select: { blockedAt: true, deletedAt: true } },
   listing: true, request: { select: { status: true } },
-  messages: { take: 12, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+  messages: { where: { orderEvent: false }, take: 12, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     select: { id: true, senderId: true, body: true, assistantReply: true, kind: true, risk: true,
       hiddenContacts: true, hiddenFor: true, editedAt: true, deletedAt: true, replyToId: true, createdAt: true } },
 } satisfies Prisma.ThreadInclude;
@@ -53,6 +53,7 @@ export class ShopAssistant {
     const manual = sensitive || (!!t.request && !['CANCELLED','DECLINED','COMPLETED'].includes(t.request.status));
     const topics = manual ? [] : await classifyQuestion(this.ai, body).catch(() => []);
     const reply = composeReply(cfg, t.listing, topics, count === 0, {
+      payer: t.seller.shippingProfile?.payer,
       dispatch: dispatch.safeParse(t.seller.shippingProfile?.dispatch).data,
       freeFrom: t.seller.freeShippingFrom,
     });

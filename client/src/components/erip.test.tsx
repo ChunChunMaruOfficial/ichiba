@@ -28,3 +28,18 @@ test("link and QR only appear after acceptance, never while reviewing or after p
     expect(view.queryByRole("link")).toBeNull();
   }
 });
+
+test("buyer can pay by tree alone or alongside the QR, without duplicate payment after rejection", () => {
+  const tree = { bank: "Приорбанк", service: "Пополнение карточки", account: "001234" };
+  const card = (url: string | null, status = "pending") => <EripCard deal={{ status: "WAITING_HANDOVER", role: "buyer",
+    erip: { tree, url, status } } as Deal} threadId="test" update={() => {}} />;
+  const view = render(card(null));
+  expect(view.getByText(tree.account)).toBeTruthy();
+  expect(view.queryByRole("link")).toBeNull();
+  view.rerender(card("https://pay.raschet.by/?service=123"));
+  expect(view.getByRole("link")).toBeTruthy();
+  expect(view.getByText(tree.bank)).toBeTruthy();
+  view.rerender(card(null, "rejected"));
+  expect(view.queryByText(tree.account)).toBeNull();
+  expect(view.getByText(/Прикрепить фото чека/)).toBeTruthy();
+});

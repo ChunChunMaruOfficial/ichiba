@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120">
+  <circle cx="53" cy="30" r="48" fill="#c72c37"/>
+  <path fill="#f6eddc" d="M0 32h61q5 2 0 3H33a3 3 0 0 0 0 6h87q6 2 0 4H0zm0 15h85v2H0z"/>
+  <path fill="#93a9b3" d="M0 48Q24 65 45 61T86 66Q102 73 136 72Q112 81 0 77Z"/>
+  <path fill="#466584" d="M0 54Q22 57 37 71T106 86Q73 91 0 86Z"/>
+  <path fill="#203957" d="M0 70C19 67 29 84 47 89L80 98Q40 96 0 110Z"/>
+  <g fill="none" stroke="#fbefd6" stroke-linecap="round" stroke-width="1.6">
+    <path d="M0 61q15 0 34 14t48 10M0 77q12-2 27 7m-27-2q12-2 32 7M0 96l45-3M0 100l22-2"/>
+  </g>
+  <g fill="#213957">
+    <defs><path id="bird" d="M0 0Q16-1 25 9Q31 1 51 2Q32 4 25 15Q18 5 0 0"/></defs>
+    <use href="#bird" transform="translate(118 25) rotate(-14)"/>
+    <use href="#bird" transform="translate(163 46) rotate(-8) scale(.68)"/>
+    <use href="#bird" transform="translate(198 22) rotate(8) scale(.44)"/>
+  </g>
+</svg>

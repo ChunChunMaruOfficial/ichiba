@@ -11,6 +11,7 @@ const profile = z.object({
   revision: z.number().int().nonnegative(),
   addresses: z.array(recipient).max(15),
   dispatch: dispatch.nullable(),
+  payer: z.enum(['BUYER', 'SELLER', 'CHOICE']).optional(),
   disabledCarriers: z.array(carrier).max(3).optional(),
 });
 const sellers = z.object({ ids: z.array(z.string().min(1).max(80)).max(100) });
@@ -25,7 +26,7 @@ export class ShippingController {
   @Get('profile')
   async get(@CurrentUser() user: AuthUser) {
     const row = await this.db.shippingProfile.findUnique({ where: { userId: user.id } });
-    return { disabledCarriers: row?.disabledCarriers ?? [], revision: row?.revision ?? 0, addresses: row?.addresses ?? [], dispatch: row?.dispatch ?? null, providers };
+    return { payer: row?.payer ?? 'CHOICE', disabledCarriers: row?.disabledCarriers ?? [], revision: row?.revision ?? 0, addresses: row?.addresses ?? [], dispatch: row?.dispatch ?? null, providers };
   }
 
   @Post('weight')
@@ -50,7 +51,8 @@ export class ShippingController {
 
   @Put('profile')
   async save(@CurrentUser() user: AuthUser, @Body(new ZodPipe(profile)) body: z.infer<typeof profile>) {
-    const data = { disabledCarriers: body.disabledCarriers, addresses: body.addresses, dispatch: body.dispatch ?? Prisma.DbNull };
+    const payer = body.payer ?? body.dispatch?.payer;
+    const data = { payer, disabledCarriers: body.disabledCarriers, addresses: body.addresses, dispatch: body.dispatch ? { ...body.dispatch, payer } : Prisma.DbNull };
     try {
       if (body.revision === 0) await this.db.shippingProfile.create({ data: { userId: user.id, ...data } });
       else {
@@ -65,10 +67,10 @@ export class ShippingController {
         throw new ConflictException({ message: 'Обновите страницу и повторите' });
       throw e;
     }
-    return { ...body, revision: body.revision + 1, providers };
+    return this.get(user);
   }
 
-  // Only the enabled carrier codes are public to other shoppers.
+  // Only enabled carriers and the payment rule are shared at checkout.
   @Post('checkout')
   checkout(@Body(new ZodPipe(sellers)) body: z.infer<typeof sellers>) {
     return checkoutOptions(this.db, body.ids);

@@ -7,11 +7,10 @@ import { ChatStage } from "./chat/chat-stage";
 import { DealActions } from "@/components/deal-actions";
 import { DealReview } from "@/components/reviews";
 import { useToast } from "@/components/toast";
-import { paymentLabel } from "./shipping";
 import { DeliveryLabel } from "@/components/delivery-label";
-import { Button, ButtonLink, DealBadge, Field, IconCheck, IconReceipt, Modal, Textarea } from "@/components/ui";
+import { Button, ButtonLink, IconTruck, Field, IconCheck, IconReceipt, Modal, Textarea } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { formatDateTime, tailorLines } from "@/lib/labels";
+import { chatOrderLabel, formatDateTime, tailorLines } from "@/lib/labels";
 import { useMoney } from "@/lib/money";
 import type { Deal, RequestStatus } from "@/lib/types";
 
@@ -116,7 +115,7 @@ function whatNext(deal: Deal): string | null {
 }
 
 
-export function DealPanel({ deal, onChange }: { deal: Deal; onChange: (d?: Deal) => void }) {
+export function DealPanel({ deal, onChange, strip }: { strip?: boolean; deal: Deal; onChange: (d?: Deal) => void }) {
   const money = useMoney();
   const [open, setOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -124,46 +123,54 @@ export function DealPanel({ deal, onChange }: { deal: Deal; onChange: (d?: Deal)
   const [dispute, setDispute] = useState(false);
   const next = deal.status === "COMPLETED" ? null : whatNext(deal);
   const item = deal.items[0];
+  const intent = deal.status === "PENDING_SELLER" && deal.role === "seller" ? "Ответить"
+    : deal.status === "ACCEPTED" && deal.role === "buyer" ? "Оформить"
+    : deal.status === "WAITING_HANDOVER" && deal.role === "seller" && deal.deliveryMethod === "DELIVERY" &&
+      (!deal.erip || deal.erip.status === "paid") ? "Указать трек"
+    : deal.role === "buyer" && ["IN_TRANSIT", "HANDED_OVER"].includes(deal.status) ? "Получение"
+    : "Детали";
   const negotiated = deal.priceTotal < deal.listPriceTotal;
 
 
   return (
     <>
       <button type="button" aria-label="Детали заказа" title="Детали заказа" aria-haspopup="dialog" aria-expanded={open} onClick={() => { setHistoryOpen(false); setOpen(true); }}
-        className="relative grid size-11 shrink-0 place-items-center rounded-full text-indigo hover:bg-indigo/10">
-        <IconReceipt className="size-6" aria-hidden />
-        {next && <span className="absolute right-2 top-2 size-2 rounded-full bg-shu ring-2 ring-paper" aria-hidden />}
+        className={strip ? "flex min-h-11 w-full shrink-0 items-center gap-2 border-t border-line px-4 py-2 text-left text-sm hover:bg-ink/5" : "relative grid size-11 shrink-0 place-items-center rounded-full text-indigo hover:bg-indigo/10"}>
+        <IconReceipt className={strip ? "size-5 shrink-0 text-ink-2" : "size-6"} aria-hidden />
+        {strip && <>
+          <span className="truncate">{chatOrderLabel(deal.status, deal.role, deal.erip?.status)}</span>
+          <span className="ml-auto shrink-0 font-semibold text-indigo">{intent} →</span>
+        </>}
+        {!strip && next && <span className="absolute right-2 top-2 size-2 rounded-full bg-shu ring-2 ring-paper" aria-hidden />}
       </button>
       <Modal
         open={open}
         onClose={() => setOpen(false)}
-        title={historyOpen ? "История заказа" : `${deal.role === "seller" ? "Продажа" : "Покупка"} №${deal.number}`}
+        title={historyOpen ? `История заказа №${deal.number}` : chatOrderLabel(deal.status, deal.role, deal.erip?.status)}
         onBack={historyOpen ? () => setHistoryOpen(false) : undefined}
         backLabel="К деталям заказа"
         headerAction={!historyOpen && (
-          <button type="button" onClick={() => setHistoryOpen(true)} aria-label="История заказа"
-            className="-my-2 flex min-h-11 items-center gap-1 text-sm font-medium text-indigo hover:underline">
-            История <span aria-hidden>→</span>
-          </button>
+          <div className="-my-2 flex shrink-0 items-center text-indigo">
+            {deal.deliveryMethod === "DELIVERY" && deal.status !== "ACCEPTED" && (
+              <Link href={`/shipping/${deal.id}`} aria-label="Доставка"
+                className="grid size-11 place-items-center rounded-full transition-colors hover:bg-ink/5 active:bg-ink/10">
+                <IconTruck aria-hidden className="size-6" />
+              </Link>
+            )}
+            <button type="button" onClick={() => setHistoryOpen(true)} aria-label="История заказа"
+              className="grid size-11 place-items-center rounded-full transition-colors hover:bg-ink/5 active:bg-ink/10">
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 11a9 9 0 1 1 2.3 7M3 5v6h6M12 7v5l3 2" />
+              </svg>
+            </button>
+          </div>
         )}
         width="max-w-lg"
       >
         {historyOpen && <div className="rise"><Tracker deal={deal} /></div>}
         <div className={historyOpen ? "hidden" : "flex flex-col gap-5"}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <DealBadge status={deal.status} role={deal.role} />
-            <Link href={`/u/${deal.counterpart.username}`} className="truncate text-sm text-indigo hover:underline">
-              {deal.role === "seller" ? "Покупатель" : "Продавец"} · @{deal.counterpart.username}
-            </Link>
-          </div>
           {open && deal.role === "seller" && !["COMPLETED", "DECLINED", "CANCELLED", "DISPUTED"].includes(deal.status) && <ChatStage requestId={deal.id} />}
-          {next && <div className="grid gap-3 rounded-2xl bg-paper p-4">
-            <p className="text-sm [overflow-wrap:anywhere]">{next}</p>
-            <DealActions deal={deal} onChange={(d) => {
-              if (d?.status === "COMPLETED") setOpen(false);
-              onChange(d);
-            }} />
-          </div>}
+
           <div className="flex flex-col gap-1 text-sm">
             {deal.items.length > 0 ? (
               <ul className="flex flex-col divide-y divide-line border-y border-line">
@@ -194,12 +201,18 @@ export function DealPanel({ deal, onChange }: { deal: Deal; onChange: (d?: Deal)
             <p className="mt-1 text-[clamp(11px,3.4vw,14px)] text-muted">
               <DeliveryLabel method={deal.deliveryMethod} /> · {deal.erip ? "ЕРИП" : "оплата при получении"}
             </p>
-            {deal.deliveryMethod === "DELIVERY" && (
-              <p className="empty:hidden text-muted">
-                {[deal.deliveryPayer && paymentLabel(deal.deliveryPayer), deal.deliveryPoint].filter(Boolean).join(" · ")}
-              </p>
-            )}
           </div>
+          {next && (
+            <>
+              {!(deal.role === "buyer" && deal.status === "PENDING_SELLER") && (
+                <p className="text-sm [overflow-wrap:anywhere]">{next}</p>
+              )}
+              <DealActions hideShipping deal={deal} onChange={(d) => {
+                if (d?.status === "COMPLETED") setOpen(false);
+                onChange(d);
+              }} />
+            </>
+          )}
 
           {deal.items.filter((it) => it.sewnTo).map((it) => (
             <div key={it.orderItemId} className="rounded-2xl bg-surface-sunk px-4 py-3 text-sm">

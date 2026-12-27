@@ -1,0 +1,2 @@
+ALTER TABLE "User" ADD COLUMN "eripTree" JSONB;
+ALTER TABLE "BuyRequest" ADD COLUMN "eripTree" JSONB;

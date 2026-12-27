@@ -21,6 +21,7 @@ import { TelegramNotifier } from '../telegram/notifier.js';
 const previewSelect = {
   id: true,
   body: true,
+  orderEvent: true,
   assistantReply: true,
   kind: true,
   senderId: true,
@@ -45,7 +46,7 @@ const threadInclude = {
   listing: { include: cardInclude },
   buyer: { select: { id: true, username: true } },
   seller: { select: { id: true, username: true, brandVerifiedAt: true, shopAssistant: true } },
-  request: { select: { id: true, number: true, status: true } },
+  request: { select: { id: true, number: true, status: true, eripStatus: true } },
   // A few, so the preview can skip messages the viewer deleted for themselves.
   messages: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' }, take: 5, select: previewSelect },
 } satisfies Prisma.ThreadInclude;
@@ -113,6 +114,7 @@ export class ChatService {
     return {
       id: m.id,
       kind: m.kind,
+      orderEvent: m.orderEvent,
       assistantReply: m.assistantReply,
       body: m.body,
       mine,
@@ -140,7 +142,7 @@ export class ChatService {
       listing: serializeCard(t.listing),
       counterpart: role === 'buyer' ? { id: t.seller.id, username: t.seller.username } : t.buyer,
       request: t.request,
-      lastMessage: last ? { body: (last.assistantReply ? "Ассистент · " : "") + previewText(last), mine: last.senderId === viewerId, createdAt: last.createdAt } : null,
+      lastMessage: last ? { orderEvent: last.orderEvent, body: (last.assistantReply ? "Ассистент · " : "") + previewText(last), mine: last.senderId === viewerId, createdAt: last.createdAt } : null,
       lastMessageAt: t.lastMessageAt,
       unread: !!newest && newest.senderId !== viewerId && (!readAt || readAt < newest.createdAt),
       counterpartReadAt: role === 'buyer' ? t.sellerReadAt : t.buyerReadAt,
@@ -175,9 +177,9 @@ export class ChatService {
     let sellerId: string;
     let requestId: string | null;
     if (input.requestId) {
-      const r = await this.prisma.buyRequest.findUnique({ where: { id: input.requestId }, include: { items: { take: 1 } } });
+      const r = await this.prisma.buyRequest.findUnique({ where: { id: input.requestId }, include: { items: { take: 1 }, threads: { orderBy: { lastMessageAt: 'desc' }, take: 1 } } });
       if (!r || (r.buyerId !== userId && r.sellerId !== userId)) throw new NotFoundException({ message: 'Сделка не найдена' });
-      listingId = r.items[0].listingId;
+      listingId = r.threads[0]?.listingId ?? r.items[0].listingId;
       buyerId = r.buyerId;
       sellerId = r.sellerId;
       requestId = r.id;
@@ -406,6 +408,7 @@ export class ChatService {
     const { other, role, requestStatus } = await this.members(id, userId);
     const m = await this.target(id, messageId, userId);
     if (m.senderId !== userId) throw new ForbiddenException({ message: 'Можно изменить только своё сообщение' });
+    if (m.orderEvent) throw new ForbiddenException('Событие заказа нельзя изменить');
     if (m.assistantReply) throw new BadRequestException({ message: "Ответ помощника нельзя изменить" });
     if (m.kind === 'LOCATION') throw new BadRequestException({ message: 'Местоположение нельзя изменить' });
     if (Date.now() - m.createdAt.getTime() > EDIT_WINDOW_MS) throw new BadRequestException({ message: 'Сообщение можно изменить в течение 48 часов' });
@@ -435,12 +438,12 @@ export class ChatService {
    */
   async remove(userId: string, id: string, ids: string[], forAll: boolean) {
     const { other } = await this.members(id, userId);
-    const rows = await this.prisma.message.findMany({ where: { id: { in: ids }, threadId: id }, select: { id: true, senderId: true, risk: true, deletedAt: true, hiddenFor: true } });
+    const rows = await this.prisma.message.findMany({ where: { id: { in: ids }, threadId: id }, select: { id: true, orderEvent: true, senderId: true, risk: true, deletedAt: true, hiddenFor: true } });
     const live = rows.filter((m) => visible(m, userId));
     if (!live.length) return { ok: true, ids: [] };
     const liveIds = live.map((m) => m.id);
     if (forAll) {
-      if (live.some((m) => m.senderId !== userId)) throw new ForbiddenException({ message: 'У собеседника можно удалить только свои сообщения' });
+      if (live.some((m) => m.orderEvent || m.senderId !== userId)) throw new ForbiddenException({ message: 'У собеседника можно удалить только свои сообщения' });
       const clean = live.filter((m) => !m.risk).map((m) => m.id);
       await this.prisma.$transaction([
         this.prisma.message.updateMany({ where: { id: { in: liveIds } }, data: { deletedAt: new Date() } }),

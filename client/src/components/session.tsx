@@ -175,7 +175,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           void mutate();
           const n = data as NotificationRow;
           if (n.type) toast(notificationText(n), { action: { label: "Открыть", onClick: () => router.push(notificationHref(n)) } });
-          // Deals, offers and lists may have changed.
+          // An order can start a thread without either participant sending a message.
+          if (n.payload?.requestId || /^(request_|deal_|auction_|offer_)/.test(n.type)) {
+            void globalMutate(key => typeof key === "string" && /^\/threads(?:\/[^/]+)?$/.test(key));
+          }
           void globalMutate((key) => typeof key === "string" && /^\/(sales|purchases|offers|requests|notifications|listings|cart|auctions)/.test(key));
         } else if (type === "message") {
           void mutate();

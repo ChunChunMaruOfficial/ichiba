@@ -121,27 +121,39 @@ export class ReviewsService {
     };
   }
 
-  async rateSeller(buyerId: string, requestId: string, dto: z.infer<typeof SellerRatingDto>) {
+  async rateSeller(buyerId: string, requestId: string, dto: z.infer<typeof SellerRatingDto>, files: Express.Multer.File[] = []) {
     const text = dto.text || null;
     const moderation = verdict(text ?? '');
-    const saved = await this.prisma.$transaction(async (tx) => {
-      const [order] = await tx.$queryRaw<{ sellerId: string; status: string }[]>`
-        SELECT "sellerId", status FROM "BuyRequest" WHERE id=${requestId} AND "buyerId"=${buyerId} FOR UPDATE`;
-      if (!order) throw new ForbiddenException('Оценку оставляет покупатель');
-      if (order.status !== 'COMPLETED') throw new ConflictException('Сначала завершите сделку');
-      if (await tx.review.findFirst({ where: { requestId, orderItemId: null, listingId: null } })) {
-        throw new ConflictException('Вы уже оценили продавца');
+    const photos: string[] = [];
+    try {
+      if (files.length) {
+        const order = await this.prisma.buyRequest.findFirst({ where: { id: requestId, buyerId }, select: { status: true } });
+        if (!order) throw new ForbiddenException('Оценку оставляет покупатель');
+        if (order.status !== 'COMPLETED') throw new ConflictException('Сначала завершите сделку');
+        for (const file of files) photos.push(await this.storage.save(file.buffer, file.mimetype));
       }
-      const row = await tx.review.create({
-        data: { requestId, sellerId: order.sellerId, authorId: buyerId, rating: dto.rating, text, tags: [], moderation, hidden: moderation === 'flagged' },
-        include: reviewInclude,
+      const saved = await this.prisma.$transaction(async (tx) => {
+        const [order] = await tx.$queryRaw<{ sellerId: string; status: string }[]>`
+          SELECT "sellerId", status FROM "BuyRequest" WHERE id=${requestId} AND "buyerId"=${buyerId} FOR UPDATE`;
+        if (!order) throw new ForbiddenException('Оценку оставляет покупатель');
+        if (order.status !== 'COMPLETED') throw new ConflictException('Сначала завершите сделку');
+        if (await tx.review.findFirst({ where: { requestId, orderItemId: null, listingId: null } })) {
+          throw new ConflictException('Вы уже оценили продавца');
+        }
+        const row = await tx.review.create({
+          data: { requestId, sellerId: order.sellerId, authorId: buyerId, rating: dto.rating, text, photos, hasPhotos: !!photos.length, tags: [], moderation, hidden: moderation === 'flagged' },
+          include: reviewInclude,
+        });
+        await audit(tx, buyerId, row.id, 'create');
+        if (row.hidden) await alertFlag(tx, row.id);
+        else await enqueue(tx, 'review:' + row.id, 'Новая оценка продавца · ' + row.rating + '/5', [row.sellerId]);
+        return row;
       });
-      await audit(tx, buyerId, row.id, 'create');
-      if (row.hidden) await alertFlag(tx, row.id);
-      else await enqueue(tx, 'review:' + row.id, 'Новая оценка продавца · ' + row.rating + '/5', [row.sellerId]);
-      return row;
-    });
-    return { rating: saved.rating };
+      return { rating: saved.rating };
+    } catch (error) {
+      await Promise.allSettled(photos.map(key => this.storage.remove(key)));
+      throw error;
+    }
   }
 
   async create(buyerId: string, requestId: string, dto: z.infer<typeof CreateReviewDto>, files: Express.Multer.File[] = []) {
@@ -363,9 +375,10 @@ export class ReviewsController {
   }
 
   @Post('requests/:id/seller-rating')
+  @UseInterceptors(FilesInterceptor('photos', 5, { limits: { fileSize: 5 * 1024 * 1024, fields: 2, fieldSize: 2048, parts: 8 } }))
   @Throttle({ default: { limit: 30, ttl: 3600_000 } })
-  rateSeller(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(SellerRatingDto)) dto: z.infer<typeof SellerRatingDto>) {
-    return this.reviews.rateSeller(user.id, id, dto);
+  rateSeller(@UploadedFiles() files: Express.Multer.File[] | undefined, @CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(SellerRatingDto)) dto: z.infer<typeof SellerRatingDto>) {
+    return this.reviews.rateSeller(user.id, id, dto, files);
   }
 
   @Post('requests/:id/review')

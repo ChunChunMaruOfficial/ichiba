@@ -37,6 +37,19 @@ test("the receipt icon opens order details without review fields", () => {
   expect(modal.queryByRole("radiogroup")).toBeNull();
 });
 
+test("chat strip opens a seller decision and respects payment review", () => {
+  const pending = { ...order, role: "seller", status: "PENDING_SELLER" } as Deal;
+  const view = render(<DealPanel strip deal={pending} onChange={vi.fn()} />);
+  expect(screen.getByText("Ждёт вашего ответа")).toBeTruthy();
+  fireEvent.click(screen.getByText("Ответить →"));
+  expect(screen.getByRole("button", { name: "Принять" })).toBeTruthy();
+  view.unmount();
+  render(<DealPanel strip deal={{ ...pending, status: "WAITING_HANDOVER", deliveryMethod: "DELIVERY",
+    erip: { status: "review", url: null, receiptId: "id" } }} onChange={vi.fn()} />);
+  expect(screen.getByText("Проверьте чек")).toBeTruthy();
+  expect(screen.queryByText("Указать трек →")).toBeNull();
+});
+
 test("a seller can respond to a pending order", () => {
   render(<DealPanel deal={{ ...order, role: "seller", status: "PENDING_SELLER" }} onChange={vi.fn()} />);
   fireEvent.click(screen.getByRole("button", { name: "Детали заказа" }));

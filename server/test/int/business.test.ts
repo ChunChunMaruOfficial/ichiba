@@ -103,13 +103,45 @@ beforeEach(() => {
   sent.length = 0;
 });
 
+test('order chat without messages follows acceptance, tracking and receipt; deletion stays local', async () => {
+  const { ChatService } = await import('../../src/chat/chat.js');
+  const chats = new ChatService(prisma, { emit: async () => {} } as Any, {} as Any, stats, {} as Any, recs);
+  const buyer = await user();
+  const seller = await user();
+  const item = await listing(seller.id, { deliveryOptions: ['DELIVERY'] });
+  const order = await requests.create(buyer.id, { listingIds: [item.id], source: 'BUY', deliveryMethod: 'DELIVERY',
+    recipient: { carrier: 'BELPOST', kind: 'POINT', name: 'Тест', city: 'Минск', phone: '+375291234567', address: 'Отделение 4', postalCode: '220004' } });
+  const id = order.threadId!;
+  assert.ok(id);
+  assert.equal((await chats.list(seller.id)).items[0].unread, true);
+  assert.equal((await chats.list(buyer.id)).items[0].unread, false);
+  assert.equal((await chats.open(buyer.id, { requestId: order.id })).id, id);
+  await requests.accept(seller.id, order.id);
+  const accepted = await chats.get(buyer.id, id);
+  assert.equal(accepted.messages.length, 2);
+  assert.ok(accepted.messages.every(m => m.orderEvent));
+  await rejects(chats.edit(seller.id, id, accepted.messages[1].id, 'Оплачено'), 403);
+  await rejects(chats.remove(seller.id, id, [accepted.messages[1].id], true), 403);
+  await chats.removeThread(buyer.id, id);
+  assert.equal((await chats.list(buyer.id)).items.length, 0);
+  await requests.setTracking(seller.id, order.id, 'AB123456BY');
+  const tracked = await chats.get(buyer.id, id);
+  assert.equal(tracked.messages.length, 1);
+  assert.match(tracked.messages[0].body, /AB123456BY/);
+  await requests.received(buyer.id, order.id);
+  const finished = await chats.get(seller.id, id);
+  assert.equal(finished.messages.length, 4);
+  assert.equal(finished.thread.request?.status, 'COMPLETED');
+  assert.match(finished.messages[3].body, /подтвердил получение/);
+});
+
 test('chat decision only changes a seller note, never the reservation or order', async () => {
   const { ChatDecisionController } = await import('../../src/requests/chat-decision.js');
   const seller = await user();
   const buyer = await user();
   const item = await listing(seller.id);
   const order = await requests.create(buyer.id, { listingIds: [item.id], deliveryMethod: 'IN_PERSON', source: 'BUY' });
-  const thread = await prisma.thread.create({ data: { buyerId: buyer.id, sellerId: seller.id, listingId: item.id, requestId: order.id } });
+  const thread = await prisma.thread.findUniqueOrThrow({ where: { id: order.threadId! } });
   let calls = 0;
   const ai = { available: true, first: async () => { calls++; return { value: { stage: 'AGREED', certain: true, turn: 2 } }; } };
   const service = new ChatDecisionController(prisma, ai as Any);
@@ -176,23 +208,28 @@ test('shipping snapshots stay private and manual drafts never mark orders in tra
   const address = { ...origin, name: 'Получатель', address: 'Отделение 4', carrier: 'BELPOST' as const, kind: 'POINT' as const, postalCode: '220004' };
   const parcel = { name: 'Худи', weight: 800, length: 30, width: 20, height: 10 };
   const dispatch = { origin, carriers: ['BELPOST' as const], templates: [parcel] };
-  await shipping.save(buyer.auth, {revision:0,addresses:[],dispatch:{...dispatch,payer:'SELLER'}});
+  const preset = await shipping.save(buyer.auth, {revision:0,addresses:[],dispatch:null,payer:'SELLER'});
+  assert.equal(preset.payer, 'SELLER');
+  assert.equal((await shipping.checkout({ids:[buyer.id]}))[buyer.id].payer, 'SELLER');
   const resale=await listing(buyer.id,{deliveryOptions:['DELIVERY']});
   const orderInput={listingIds:[resale.id],source:'BUY' as const,deliveryMethod:'DELIVERY' as const};
   await rejects(requests.create(seller.id,{...orderInput,recipient:{...address,payer:'BUYER'}}),400);
   const sale=await requests.create(seller.id,{...orderInput,recipient:{...address,payer:'SELLER'}});
   assert.equal((await requests.get(sale.id,buyer.id)).deliveryPayer,'SELLER');
   await requests.accept(buyer.id,sale.id);
+  await shipping.save(buyer.auth, {revision:1,addresses:[],dispatch});
+  assert.equal((await shipping.get(buyer.auth)).payer, 'SELLER');
   await shipping.draft(buyer.auth,sale.id,parcel);
   const remembered = await shipping.get(seller.auth);
   assert.deepEqual(remembered.addresses, [address]);
   await shipping.save(seller.auth, { revision: remembered.revision, addresses: [address], dispatch });
-  await shipping.save(buyer.auth, { revision: 1, addresses: [address], dispatch: null });
+  await shipping.save(buyer.auth, { revision: 2, addresses: [address], dispatch: null, payer: 'BUYER' });
   assert.deepEqual(await shipping.options({ ids: [seller.id] }), { [seller.id]: ['BELPOST'] });
   const input = { listingIds: [item.id], source: 'BUY' as const, deliveryMethod: 'DELIVERY' as const };
   await rejects(requests.create(buyer.id, { ...input, recipient: { ...address, carrier: 'CDEK' } }), 400);
   const order = await requests.create(buyer.id, { ...input, recipient: address });
-  await shipping.save(buyer.auth, { revision: 2, addresses: [], dispatch: null });
+  await shipping.save(buyer.auth, { revision: 3, addresses: [], dispatch: null, payer: 'CHOICE' });
+  assert.equal((await shipping.checkout({ids:[buyer.id]}))[buyer.id], undefined);
   assert.equal((await requests.get(order.id, seller.id)).recipient, null);
   await rejects(shipping.draft(seller.auth, order.id, parcel), 409);
   await requests.accept(seller.id, order.id);
@@ -281,6 +318,26 @@ test('one article across markets, legacy links, seasons and featured looks', asy
   assert.deepEqual(featured?.items[1].stockSizes, ['S', 'M']);
   await prisma.listing.update({ where: { id: second.id }, data: { status: 'SOLD' } });
   assert.ok(!(await looks.featured()).items.some(l => l.id === look.id));
+});
+
+test('ERIP tree alone supports delivery and keeps accepted order details private and stable', async () => {
+  const { UsersService, UpdateMeDto } = await import('../../src/users/users.service.js');
+  const users = new UsersService(prisma, { unreadCount: async () => 0 } as Any);
+  const brand = await user({ brandVerifiedAt: new Date() });
+  const buyer = await user();
+  const eripTree = { bank: 'Сбер Банк', service: 'Пополнение счета с картой', account: '+375 (29) 123-45-67' };
+  const settings = UpdateMeDto.parse({ eripTree });
+  await rejects(users.updateMe(buyer.id, settings), 403);
+  await users.updateMe(brand.id, settings);
+  const item = await listing(brand.id, { price: 90, deliveryOptions: ['DELIVERY'] });
+  const recipient = { carrier: 'BELPOST' as const, kind: 'POINT' as const, name: 'Тест', city: 'Минск', phone: '+375291234567', address: 'Отделение 4', postalCode: '220004' };
+  const order = await requests.create(buyer.id, { source: 'BUY', listingIds: [item.id], deliveryMethod: 'DELIVERY', erip: true, recipient });
+  assert.equal(order.erip?.status, 'pending');
+  assert.equal(order.erip?.tree, null);
+  await users.updateMe(brand.id, UpdateMeDto.parse({ eripTree: null }));
+  await requests.accept(brand.id, order.id);
+  assert.deepEqual((await requests.get(order.id, buyer.id)).erip?.tree, eripTree);
+  assert.equal((await requests.get(order.id, brand.id)).erip?.tree, null);
 });
 
 test('brand terms use discounted total, persist shipping payer and count one checkout per shop', async () => {
@@ -948,4 +1005,32 @@ describe('unavailable items are not offered as available', () => {
     await rejects(swipe.swipe(buyer.auth, { listingId: randomUUID(), direction: 'right', context: 'swipe_mode' }), 404);
     assert.equal(await prisma.favorite.count({ where: { userId: buyer.id, listingId: hidden.id } }), 0);
   });
+});
+
+test('seller catalog — preview, rollback, repeat and own draft updates', async () => {
+  const { SellerCatalogController } = await import('../../src/listings/seller-catalog.controller.js');
+  const c = new SellerCatalogController(prisma);
+  const a = await user(), b = await user({brandVerifiedAt:new Date()});
+  const rows = [{line:2,title:'Футболка из хлопка',sku:'007',category:'Футболки',price:'65',size:'S|M',condition:'Хорошее',color:'Чёрный',material:'Хлопок'}, {line:3,title:'Пальто'}, {line:4,title:'Сумка',price:'-5'}];
+  const run = (data:Any, who=a): Promise<Any> => c.run(who.auth,JSON.stringify(data));
+  const {token,preview}=await run({rows});
+  assert.equal(preview[0].action,'create',JSON.stringify(preview));
+  assert.ok(preview[2].problem);
+  assert.equal((await c.export(a.auth)).rows.length,0);
+  await rejects(run({rows,confirm:token,covers:{3:randomUUID()}}),409);
+  assert.equal((await c.export(a.auth)).rows.length,0);
+  const {saved}=await run({rows,confirm:token});
+  assert.equal(saved.length,2);
+  assert.match(saved[0].id,/^\d+$/);
+  await rejects(run({rows,confirm:token}),409);
+  const {status,cover,...item}=(await c.export(a.auth)).rows.find(x=>x.article===saved[0].id)!;
+  assert.equal(status,'DRAFT');
+  const changes=[{line:2,article:item.article,version:item.version,sku:item.sku,price:'78'}];
+  assert.ok((await run({rows:changes},b)).preview[0].problem);
+  const update=await run({rows:changes});
+  assert.equal(update.preview[0].action,'update');
+  await run({rows:changes,confirm:update.token});
+  assert.equal((await prisma.listing.findUniqueOrThrow({where:{id:item.article}})).price,78);
+  assert.ok((await run({rows:changes})).preview[0].problem);
+  assert.equal((await run({rows},b)).market,'CATALOG');
 });

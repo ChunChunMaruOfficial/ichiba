@@ -41,7 +41,7 @@ export function AuctionPanel({ auction: a, listingId, title, isOwner, onChange }
   const router = useRouter();
   const toast = useToast();
   const { confirm } = useDialog();
-  const { label, urgent, over } = useCountdown(a.endsAt);
+  const { label, urgent, over } = useCountdown(a.endsAt, true);
   const [value, setValue] = useState("");
   const [mode, setMode] = useState<"bid" | "auto">("bid");
   const [busy, setBusy] = useState(false);
@@ -108,45 +108,45 @@ export function AuctionPanel({ auction: a, listingId, title, isOwner, onChange }
 
   return (
     <div className="flex flex-col gap-4 rounded-2xl border border-line-strong bg-surface p-4">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
         <div>
           <p className="text-sm text-muted">{a.currentBid != null ? "Текущая ставка" : "Стартовая цена"}</p>
           <p className="tabular text-3xl font-semibold">{money.format(a.currentBid ?? a.startPrice)}</p>
-          <p className="text-sm text-ink-2">
-            {a.bidsCount ? `${a.bidsCount} ${plural(a.bidsCount, "ставка", "ставки", "ставок")} · ${a.bidders} ${plural(a.bidders, "участник", "участника", "участников")}` : "Ставок пока нет"}
-          </p>
         </div>
-        <div className="text-right">
+        <div className="ml-auto shrink-0 text-right">
           <p className="text-sm text-muted">{active ? "До конца" : "Аукцион"}</p>
           <p className={clsx("tabular text-xl font-semibold", urgent && active && "text-heart")}>{active ? label : "завершён"}</p>
           {a.extendedTimes > 0 && active && <p className="text-xs text-muted">продлён {a.extendedTimes}×</p>}
         </div>
+        <div className="w-full">
+          <p className="text-sm text-ink-2">
+            {a.bidsCount ? `${a.bidsCount} ${plural(a.bidsCount, "ставка", "ставки", "ставок")} · ${a.bidders} ${plural(a.bidders, "участник", "участника", "участников")}` : "Ставок пока нет"}
+          </p>
+          {isOwner && a.reserveSet && a.reservePrice != null && (
+            <p className="text-sm text-ink-2">Ваш резерв — {money.format(a.reservePrice)}</p>
+          )}
+        </div>
       </div>
 
-      {a.buyNowPrice != null && active && (
+      {!isOwner && a.buyNowPrice != null && active && (
         a.buyNowAvailable ? (
-          !isOwner ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-accent-soft px-4 py-3">
-              <div>
-                <p className="font-semibold">Купить сейчас — {money.format(a.buyNowPrice)}</p>
-                <p className="text-xs text-ink-2">Без торга: аукцион закончится, вещь сразу ваша</p>
-              </div>
-              <Button loading={buying} onClick={buyNow}>
-                Купить сейчас
-              </Button>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-accent-soft px-4 py-3">
+            <div>
+              <p className="font-semibold">Купить сейчас — {money.format(a.buyNowPrice)}</p>
+              <p className="text-xs text-ink-2">Без торга: аукцион закончится, вещь сразу ваша</p>
             </div>
-          ) : (
-            <p className="text-sm text-ink-2">«Купить сейчас» за {money.format(a.buyNowPrice)} доступна, пока ставка ниже {money.format(Math.ceil(a.buyNowPrice * 0.75))}</p>
-          )
+            <Button loading={buying} onClick={buyNow}>
+              Купить сейчас
+            </Button>
+          </div>
         ) : (
           <p className="text-sm text-muted">«Купить сейчас» больше недоступна — торги подошли к цене выкупа</p>
         )
       )}
 
-      {a.reserveSet && (
+      {!isOwner && a.reserveSet && (
         <p className="text-sm">
           {a.reserveMet ? <Badge tone="ok">Резерв достигнут</Badge> : <Badge tone="warn">Резервная цена не достигнута</Badge>}
-          {isOwner && a.reservePrice != null && <span className="ml-2 text-muted">ваш резерв — {money.format(a.reservePrice)}</span>}
         </p>
       )}
 

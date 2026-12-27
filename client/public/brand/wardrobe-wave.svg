@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120">
+  <defs>
+    <pattern id="scales" width="36" height="18" patternUnits="userSpaceOnUse">
+      <path id="fan" fill="#203957" stroke="#8fa8ba" stroke-width="1" d="M-18 18a18 18 0 0 1 36 0m-31 0a13 13 0 0 1 26 0m-21 0a8 8 0 0 1 16 0m-11 0a3 3 0 0 1 6 0"/>
+      <use href="#fan" x="36"/><use href="#fan" x="18" y="9"/>
+    </pattern>
+  </defs>
+  <path fill="#91abba" d="M8 120Q58 116 105 78T172 56Q126 60 139 90Q186 53 240 56V120Z"/>
+  <path fill="#365979" d="M38 120C140 96 164 1 219 22Q183 21 189 54Q213 41 240 42V120Z"/>
+  <path fill="#203957" d="M73 120C139 101 151 41 194 33C161 80 206 83 240 49V120Z"/>
+  <path fill="#f8f1e1" stroke="#365979" stroke-width="1.5" d="M139 67Q148 40 165 29Q166 19 180 17Q190 7 200 14Q219 7 227 24Q233 36 225 40Q226 28 217 31Q207 25 203 35Q198 29 191 38Q183 36 177 48Q179 36 168 43Q156 49 153 61Q151 54 139 67Z"/>
+  <g fill="none" stroke="#f9f0db" stroke-width="2" stroke-linecap="round">
+    <path d="M52 116C86 102 114 68 138 62M90 107Q121 79 137 74M118 108Q143 90 162 57M137 102Q159 83 169 59M183 47Q163 95 239 58M30 119L60 110"/>
+  </g>
+  <path fill="url(#scales)" d="M86 120Q132 110 162 90T206 80Q226 69 240 73V120Z"/>
+  <g fill="#537392">
+    <circle cx="141" cy="35" r="3"/><circle cx="151" cy="24" r="2"/><circle cx="132" cy="47" r="1.8"/><circle cx="114" cy="55" r="2.5"/><circle cx="231" cy="10" r="2"/>
+  </g>
+</svg>

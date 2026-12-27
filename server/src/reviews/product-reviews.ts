@@ -110,11 +110,29 @@ export class ProductReviewsController {
 
   @Public()
   @Get('review-photos/:key')
-  async photo(@Param('key', ParseUUIDPipe) key: string, @Res({ passthrough: true }) res: Response) {
-    if (!(await this.db.review.findFirst({ where: { ...visible, photos: { has: key } }, select: { id: true } })))
+  async photo(@Param('key', new ZodPipe(z.union([z.uuid(), z.string().regex(/^seller-[a-f0-9-]{36}(?:\.mp4)?$/)]))) key: string, @Res({ passthrough: true }) res: Response) {
+    const access: Prisma.ReviewWhereInput = key.startsWith('seller-') ? {
+      listingId: null, orderItemId: null, hidden: false, moderation: 'clean',
+      seller: { deletedAt: null, blockedAt: null, listingsHiddenAt: null },
+    } : visible;
+    if (!(await this.db.review.findFirst({ where: { ...access, photos: { has: key } }, select: { id: true } })))
       throw new NotFoundException();
     res.setHeader('Cache-Control', 'private, no-store');
-    return new StreamableFile(await this.storage.read(key), { type: 'image/webp' });
+    const bytes = await this.storage.read(key);
+    if (!key.endsWith('.mp4')) return new StreamableFile(bytes, { type: 'image/webp' });
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    const ranges = res.req.range(bytes.length);
+    if (ranges === -1) {
+      res.status(416).setHeader('Content-Range', 'bytes */' + bytes.length);
+      return new StreamableFile(Buffer.alloc(0));
+    }
+    if (Array.isArray(ranges) && ranges.type === 'bytes' && ranges.length === 1) {
+      const { start, end } = ranges[0];
+      res.status(206).setHeader('Content-Range', `bytes ${start}-${end}/${bytes.length}`);
+      return new StreamableFile(bytes.subarray(start, end + 1), { type: 'video/mp4' });
+    }
+    return new StreamableFile(bytes, { type: 'video/mp4' });
   }
 
   @Get('seller/reviews')

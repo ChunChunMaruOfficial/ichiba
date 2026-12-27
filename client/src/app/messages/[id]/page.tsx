@@ -172,6 +172,10 @@ function Thread({ id }: { id: string }) {
   // The deal tied to this conversation: its status, next step and buttons live in a panel under the header.
   // Deal changes arrive as notifications, which revalidate every /requests key (session.tsx).
   const deal = useSWR<Deal>(thread?.request ? `/requests/${thread.request.id}` : null, { refreshInterval: d => d?.erip && d.status === "WAITING_HANDOVER" ? 10000 : 0 });
+  const revalidateDeal = deal.mutate;
+  useEffect(() => {
+    if (thread?.request && deal.data?.status && thread.request.status !== deal.data.status) void revalidateDeal();
+  }, [thread?.request, deal.data?.status, revalidateDeal]);
   const counterpart = thread?.counterpart.username ?? "";
   const pins = useMemo(() => data?.pins ?? [], [data?.pins]);
   const pinned = useMemo(() => new Set(pins.map((p) => p.messageId)), [pins]);
@@ -730,13 +734,6 @@ function Thread({ id }: { id: string }) {
               )}
             </p>
           </div>
-          {deal.data && (
-            <DealPanel key={deal.data.id} deal={deal.data} onChange={(d) => {
-              if (d) void deal.mutate(d, { revalidate: true });
-              else void deal.mutate();
-              void mutate();
-            }} />
-          )}
           {/* No live deal: the buyer can start one from here. */}
           {t.role === "buyer" && t.listing.status === "PUBLISHED" && (!t.request || ["DECLINED", "CANCELLED"].includes(deal.data?.status ?? t.request.status)) && (
             <Link href={`/buy/${t.listing.id}`} className="shrink-0 btn-wa btn-wa-ink rounded-lg px-3 py-1.5 text-sm font-semibold">
@@ -779,7 +776,14 @@ function Thread({ id }: { id: string }) {
             return (
               <li key={m.id} className="flex flex-col">
                 {showDay && <span className="my-3 self-center rounded-full bg-ink/5 px-3 py-0.5 text-xs text-muted">{day}</span>}
-                <MessageBubble
+                {m.orderEvent ? (
+                  <p data-mid={m.id} className="mx-auto my-2 max-w-[92%] select-text text-center text-xs leading-5 text-ink-2 [overflow-wrap:anywhere]">
+                    <span className="sr-only">Событие заказа. </span>{m.body}
+                    <time dateTime={m.createdAt} className="ml-2 tabular text-muted">
+                      {new Date(m.createdAt).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}
+                    </time>
+                  </p>
+                ) : <MessageBubble
                   m={m}
                   read={m.mine && readAt >= new Date(m.createdAt).getTime()}
                   counterpart={counterpart}
@@ -795,7 +799,7 @@ function Thread({ id }: { id: string }) {
                   onOpenLocation={openLocation}
                   onRetry={retry}
                   onDiscard={discard}
-                />
+                />}
               </li>
             );
           })}
@@ -829,6 +833,14 @@ function Thread({ id }: { id: string }) {
 
       </div>
 
+      {deal.data && (
+        <DealPanel strip key={deal.data.id} deal={deal.data} onChange={(d) => {
+          if (d) void deal.mutate(d, { revalidate: true });
+          else void deal.mutate();
+          void mutate();
+          refreshList();
+        }} />
+      )}
       <Composer
         counterpart={counterpart}
         replyTo={replyTo}
