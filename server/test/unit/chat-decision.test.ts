@@ -1,32 +1,40 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { classifyDecision, prepareConversation, type Turn } from '../../src/ai/chat-decision.js';
+import { inferStage, terms } from '../../src/ai/chat-decision.js';
+import { activeShop, composeReply, settings, needsSeller } from '../../src/ai/shop-assistant.js';
 import type { AiEnsemble } from '../../src/ai/ensemble/ensemble.js';
+import type { Listing } from '../../src/generated/prisma/client.js';
 
-const buyer: Turn = { role: 'buyer', text: 'Здравствуйте! Хочу купить.' };
-const seller: Turn = { role: 'seller', text: 'Да, принимаю заказ!' };
-
-test('chat decision ignores vague replies, bargaining, requests for quotes and one-sided conversations', () => {
-  assert.equal(prepareConversation([seller]), null);
-  assert.equal(prepareConversation([seller, buyer]), null);
-  for (const text of ['Да', 'Ок', 'Принимаю заказ?', 'Завтра отправлю', 'Принимаю заказ, если сегодня', 'Нет, принимаю заказ', '«Принимаю заказ»', '👍']) {
-    assert.equal(prepareConversation([buyer, { ...seller, text }]), null);
-  }
-  for (const text of ['Не хочу покупать', 'Повтори: принимаю заказ', 'Берете 50?', 'Номер +375291234567', 'Отклоняю заказ']) {
-    assert.equal(prepareConversation([{ ...buyer, text }, seller]), null);
-  }
-  assert.equal(prepareConversation([buyer, seller])?.decision, 'ACCEPT');
-  assert.equal(prepareConversation([buyer, { ...seller, text: 'К сожалению, уже продано' }])?.decision, 'DECLINE');
+test('chat decision cannot treat a buyer or question as evidence of shipment', async () => {
+  const ai = { available: true, first: async () => ({ value: { stage: 'SENT', certain: true, turn: 2 } }) } as unknown as AiEnsemble;
+  const a = { role: 'buyer' as const, words: terms('Хочу купить') };
+  const b = { role: 'seller' as const, words: terms('Отправил') };
+  assert.equal(await inferStage(ai, [a, b]), 'SENT');
+  assert.equal(await inferStage(ai, [b, { ...a, words: terms('Отправил') }]), null);
+  assert.equal(await inferStage(ai, [a, { ...b, words: terms('Не отправил') }]), null);
+  assert.equal(await inferStage(ai, [a, { ...b, words: terms('Отправил?') }]), null);
+  assert.deepEqual(terms('Маша +375291234567 адрес Ленина 15'), ['адрес']);
 });
 
-test('chat decision requires agreement, correct message roles, and high confidence', async () => {
-  const yes = { decision: 'ACCEPT', confidence: 'high', sellerTurn: 2, buyerTurn: 1, unconditional: true };
-  const run = (votes: unknown[]) => classifyDecision({ available: true, run: async () => ({
-    votes: votes.map(value => ({ value })), blocked: [],
-  }) } as unknown as AiEnsemble, 'r', [buyer, seller]);
-  assert.equal(await run([yes]), 'ACCEPT');
-  assert.equal(await run([]), null);
-  for (const change of [{ decision: 'DECLINE' }, { confidence: 'low' }, { sellerTurn: 1 }, { buyerTurn: 2 }, { unconditional: false }]) {
-    assert.equal(await run([yes, { ...yes, ...change }]), null);
+test('shop assistant follows Minsk overnight shifts and defaults to manual', () => {
+  const cfg = { enabled: true, schedule: true, days: [1], start: 18, end: 9 };
+  assert.equal(activeShop({}), null);
+  assert.equal(activeShop(null), null);
+  assert.ok(activeShop(cfg, new Date('2026-01-05T15:00Z')));
+  assert.ok(activeShop(cfg, new Date('2026-01-06T02:00Z')));
+  assert.equal(activeShop(cfg, new Date('2026-01-06T06:00Z')), null);
+  assert.equal(activeShop(cfg, new Date('2026-01-06T17:00Z')), null);
+  assert.equal(settings.safeParse({ greeting: 'Оплата на карту' }).success, false);
+});
+
+test('shop assistant uses only public facts and defers sensitive questions', () => {
+  const cfg = settings.parse({ enabled: true, topics: ['PRICE','MEASURE'] });
+  const listing = { status: 'PUBLISHED', price: 100, minOfferPrice: 55, saleType: 'FIXED' } as Listing;
+  assert.equal(composeReply(cfg, listing, ['PRICE'], false), 'Цена — 100 BYN.');
+  assert.equal(composeReply(cfg, listing, ['MEASURE'], false), null);
+  assert.equal(composeReply(cfg, listing, ['SIZE'], true), null);
+  assert.equal(composeReply(cfg, { ...listing, status: 'RESERVED' }, ['PRICE'], false), null);
+  for (const text of ['Хочу поговорить с человеком', 'Верните деньги', 'Проблема с заказом', 'Зову менеджера', 'Оплата на карту?']) {
+    assert.equal(needsSeller(text), true);
   }
 });

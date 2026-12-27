@@ -95,7 +95,6 @@ export interface Me {
   /** `notifyOff`: groups of notifications not copied to the bound address (settings → «Уведомления на почту»). */
   emailPrefs: { deals: boolean; notifyOff?: NotifyGroup[] };
   uiPrefs: UiPrefs | null;
-  chatAutoDecision?: boolean;
   chatDecisionAvailable?: boolean;
   /** Confirmed address for notification emails (settings → «Уведомления на почту»); null = site only. */
   notifyEmail: string | null;
@@ -599,6 +598,7 @@ export interface ChatPin {
 }
 
 export interface ChatMessage {
+  assistantReply?: boolean;
   id: string;
   kind?: ChatMessageKind;
   /** Text, the caption of a media message, or the preview line of a location. */

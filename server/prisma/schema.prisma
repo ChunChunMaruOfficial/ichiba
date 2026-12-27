@@ -133,6 +133,7 @@ model User {
   /// Chosen on a device, kept here so it follows them to every device (client lib/prefs.ts).
   uiPrefs           Json?
   chatAutoDecision  Boolean @default(true)
+  shopAssistant     Json?
   /// Where a seller or brand gets notification emails (a buy request, an offer…); set only after its owner entered
   /// the code sent there, so it is always confirmed. Null = notifications stay on the site.
   notifyEmail       String?
@@ -532,7 +533,7 @@ model ShippingProfile {
 }
 
 model BuyRequest {
-  /// Short-lived server decision, never serialized to either participant.
+  /// Advisory conversation stage. Never used for order transitions.
   chatDecision Json?
   deliveryLog Json @default("[]")
   shippingSyncAt DateTime?
@@ -693,6 +694,7 @@ model CartItem {
 
 /// One conversation per (listing, buyer); linked to the deal when there is one (frame 15).
 model Thread {
+  assistantPaused Boolean @default(false)
   id            String      @id @default(uuid())
   listingId     String
   listing       Listing     @relation(fields: [listingId], references: [id], onDelete: Cascade)
@@ -724,6 +726,7 @@ enum MessageKind {
 }
 
 model Message {
+  assistantReply Boolean @default(false)
   id        String            @id @default(uuid())
   threadId  String
   thread    Thread            @relation(fields: [threadId], references: [id], onDelete: Cascade)

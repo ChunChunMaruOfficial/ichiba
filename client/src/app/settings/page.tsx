@@ -5,6 +5,7 @@ import { pocketHome } from "@/lib/telegram-shop";
 import { PreferredSizeFields } from "@/components/preferred-size-fields";
 import { Select } from "@/components/select";
 import { FloatingInput } from "@/components/floating-field";
+import { ShopAssistantSettings } from "@/components/shop-assistant-settings";
 import { ShippingSettings } from "@/components/shipping-settings";
 import { NotifyEmailSection } from "@/components/notify-email";
 import { TelegramSection, Switch } from "@/components/telegram-settings";
@@ -182,7 +183,7 @@ function Settings({ me }: { me: Me }) {
           ["appearance", "装", "Карточки вещей"],
           ["phone", "電", "Телефон"],
           ["shipping", "便", "Доставка"],
-          ["chat-decisions", "話", "Сделки в чате"],
+          ...(me.isBrand ? ([["shop-assistant", "話", "Помощник магазина"]] as const) : []),
           ["sizes", "寸", "Мои размеры"],
           ...(me.isBrand ? ([["bundle", "組", "Условия покупки"], ["journey", "道", "Путь покупателя"]] as const) : []),
           ...(me.isSeller || me.isBrand ? ([["notify", "便", "Уведомления на почту"]] as const) : []),
@@ -202,7 +203,7 @@ function Settings({ me }: { me: Me }) {
           Настройки отправки →
         </Link>
       </Section>
-      <ChatDecisions me={me} />
+      {me.isBrand && <Section id="shop-assistant" title="Помощник магазина"><ShopAssistantSettings key={me.id} me={me} /></Section>}
       <SizesSection me={me} />
       {me.isBrand && <><BundleSection me={me} /><Journey /></>}
       {(me.isSeller || me.isBrand) && <NotifyEmailSection me={me} Section={Section} />}
@@ -291,23 +292,6 @@ function CardPicture({ detailed }: { detailed: boolean }) {
  * How the site looks: the card style everywhere items are listed, and the theme («Васи» light / «Ёру» dark / as the
  * device) while it is on. Kept on this device and, with an account, in it (lib/prefs.ts).
  */
-function ChatDecisions({ me }: { me: Me }) {
-  const { saving, save } = useSave();
-  return (
-    <Section id="chat-decisions" title="Сделки в чате">
-      <Switch
-        checked={me.chatAutoDecision !== false}
-        disabled={saving}
-        label="Решения по сообщениям"
-        hint="После вашего «Принимаю заказ» или «Отклоняю запрос» ИИ может обновить сделку. На отмену есть 15 секунд. При принятии вещь бронируется, а данные для передачи становятся доступны."
-        onChange={(chatAutoDecision) => void save({ chatAutoDecision })}
-      />
-      {me.chatDecisionAvailable === false && <p className="mt-2 text-sm text-shu">Сейчас ИИ недоступен. Отвечайте на запросы вручную.</p>}
-      <p className="mt-2 text-sm text-ink-2">Для проверки внешним моделям передаются только роли и слова из ограниченного словаря. Личные данные и вложения исключены.</p>
-    </Section>
-  );
-}
-
 function AppearanceSection({ me }: { me: Me | null }) {
   const { prefs, set } = usePrefs();
   const cards: Array<["minimal" | "detailed", string, string, React.ReactNode]> = [

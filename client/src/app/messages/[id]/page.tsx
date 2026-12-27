@@ -13,7 +13,6 @@ import { allowMotion, collapseMessages, useTimeline } from "@/components/chat/ti
 import { MessageBubble } from "@/components/chat/message-bubble";
 import { PinnedBar } from "@/components/chat/pinned-bar";
 import { SellerRating } from "@/components/chat/seller-rating";
-import { DealDecision } from "@/components/chat/deal-decision";
 import { DealPanel } from "@/components/deal-panel";
 import { RequireAuth } from "@/components/require-auth";
 import {
@@ -137,8 +136,7 @@ interface Job {
 
 function Thread({ id }: { id: string }) {
   const money = useMoney();
-  const { refresh, realtime, me } = useSession();
-  const [decisionMessage, setDecisionMessage] = useState<string | null>(null);
+  const { refresh, realtime } = useSession();
   // Without a live channel (e.g. no Pusher keys on Vercel) the open thread polls every 5 s.
   const { data, error, mutate } = useSWR<ThreadData>(`/threads/${encodeURIComponent(id)}`, { refreshInterval: realtime === "live" ? 0 : 5000 });
   const toast = useToast();
@@ -423,7 +421,6 @@ function Thread({ id }: { id: string }) {
         setOutbox((o) => o.filter((x) => x.id !== tempId));
         refreshList();
         if (m.notice) toast(m.notice, { tone: "error" });
-        else if (job.body && !job.replyToId && !job.attachments.length) setDecisionMessage(m.id);
       } catch (e) {
         job.attempt++;
         setOutbox((o) => o.map((m) => (m.id === tempId ? { ...m, failed: true, pending: false } : m)));
@@ -514,7 +511,7 @@ function Thread({ id }: { id: string }) {
     }
   };
 
-  const canEdit = (m: ChatMessage, now: number) => m.mine && !m.location && !m.pending && !m.failed && now - new Date(m.createdAt).getTime() < EDIT_WINDOW_MS;
+  const canEdit = (m: ChatMessage, now: number) => m.mine && !m.assistantReply && !m.location && !m.pending && !m.failed && now - new Date(m.createdAt).getTime() < EDIT_WINDOW_MS;
 
   const startEdit = useCallback((m: ChatMessage) => {
     setReplyTo(null);
@@ -733,7 +730,7 @@ function Thread({ id }: { id: string }) {
             </p>
           </div>
           {deal.data && (
-            <DealPanel key={deal.data.id} chatDecisions={me?.chatDecisionAvailable && me.chatAutoDecision !== false} deal={deal.data} onChange={(d) => {
+            <DealPanel key={deal.data.id} deal={deal.data} onChange={(d) => {
               if (d) void deal.mutate(d, { revalidate: true });
               else void deal.mutate();
               void mutate();
@@ -824,25 +821,6 @@ function Thread({ id }: { id: string }) {
       )}
 
       </div>
-
-      {decisionMessage && me?.chatDecisionAvailable && me.chatAutoDecision !== false && deal.data?.role === "seller" &&
-        deal.data.status === "PENDING_SELLER" && messages.at(-1)?.id === decisionMessage && !messages.at(-1)?.editedAt &&
-        !selected && !menu && !editing && !replyTo && !attachments.items.length && (
-          <DealDecision
-            key={decisionMessage}
-            requestId={deal.data.id}
-            threadId={id}
-            messageId={decisionMessage}
-            onChange={(updated) => {
-              setDecisionMessage(null);
-              if (updated) void deal.mutate(updated, { revalidate: true });
-              else void deal.mutate();
-              void mutate();
-              void refresh();
-              refreshList();
-            }}
-          />
-        )}
 
       <Composer
         counterpart={counterpart}

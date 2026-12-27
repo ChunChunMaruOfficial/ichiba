@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { activeShop } from '../ai/shop-assistant.js';
 import { hideContacts } from '../ai/text-rules.js';
 import { withJobLock } from '../common/job-lock.js';
 import type { DeliveryMethod, ListingStatus, Prisma, RequestSource, RequestStatus } from '../generated/prisma/client.js';
@@ -260,7 +261,7 @@ export class RequestsService {
 
     const sellerId = listings[0].sellerId;
     // Several items of one seller: the seller's bundle discount applies (feature 10).
-    const seller = await this.prisma.user.findUniqueOrThrow({ where: { id: sellerId }, select: { bundleDiscounts: true, brandVerifiedAt: true, freeShippingFrom: true } });
+    const seller = await this.prisma.user.findUniqueOrThrow({ where: { id: sellerId }, select: { bundleDiscounts: true, brandVerifiedAt: true, freeShippingFrom: true, shopAssistant: true } });
     const percent = seller.brandVerifiedAt && lines.length > 1 ? discountFor(tiersOf(seller.bundleDiscounts), lines.length) : 0;
     const priced = applyDiscount(lines.map(({ listing }) => listing.price!), percent);
     await this.validateDelivery(input, allowed, sellerId, priced.total, seller.brandVerifiedAt ? seller.freeShippingFrom : null);
@@ -303,6 +304,35 @@ export class RequestsService {
     for (const l of listings) {
       await this.recs.record(buyerId, 'request', l.id);
       this.stats.track(l.id, 'requests');
+    }
+    // An explicit shop rule for simple orders, never a decision inferred from chat.
+    const shop = seller.brandVerifiedAt && activeShop(seller.shopAssistant);
+    if (shop?.autoAccept && request.priceTotal <= shop.ceiling && request.items.length === 1 &&
+        !request.buyerComment && !measurements && request.source === 'BUY' && request.priceTotal > 0) {
+      const item = request.items[0];
+      try {
+        await this.accept(sellerId, request.id, async tx => {
+          await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${sellerId} FOR UPDATE`;
+          const owner = await tx.user.findUniqueOrThrow({ where: { id: sellerId },
+            select: { brandVerifiedAt: true, shopAssistant: true, blockedAt: true, deletedAt: true } });
+          const rule = activeShop(owner.shopAssistant);
+          const live = await tx.listing.findUniqueOrThrow({ where: { id: item.listingId } });
+          if (!owner.brandVerifiedAt || owner.deletedAt || owner.blockedAt || !rule?.autoAccept ||
+              request.priceTotal > rule.ceiling || live.sellerId !== sellerId || live.price !== item.price ||
+              live.priceNegotiable || live.saleType !== 'FIXED' || live.status !== 'PUBLISHED' ||
+              !live.deliveryOptions.includes(request.deliveryMethod) ||
+              await tx.buyRequest.findFirst({ where: { id: { not: request.id }, status: 'PENDING_SELLER',
+                items: { some: { listingId: live.id } } }, select: { id: true } }) ||
+              await tx.offer.findFirst({ where: { listingId: live.id, status: 'PENDING' }, select: { id: true } }) ||
+              await tx.thread.findFirst({ where: { requestId: request.id, OR: [{ assistantPaused: true },
+                { messages: { some: { createdAt: { gte: new Date(Date.now() - 86400000) } } } }] }, select: { id: true } })) {
+            throw new ConflictException('Manual review');
+          }
+        });
+      } catch (err) {
+        if (!(err instanceof ConflictException)) this.logger.warn('Shop rule skipped for ' + request.id);
+      }
+      return this.get(request.id, buyerId);
     }
     // Reloaded: posting the comment may have opened the conversation (threadId).
     return input.buyerComment?.trim() ? this.get(request.id, buyerId) : this.serialize(request, buyerId);
@@ -398,7 +428,6 @@ export class RequestsService {
     id: string,
     actorId: string,
     opts: {
-      guard?: DecisionGuard;
       role: 'buyer' | 'seller' | 'any';
       from: RequestStatus[];
       to: RequestStatus;
@@ -412,13 +441,12 @@ export class RequestsService {
     if (opts.role !== 'any' && opts.role !== role) throw new ForbiddenException({ message: 'Это действие недоступно' });
     if (!opts.from.includes(r.status)) throw new ConflictException({ message: 'Статус сделки уже изменился — обновите страницу', status: r.status });
     await this.prisma.$transaction(async (tx) => {
-      await opts.guard?.(tx);
       // Optimistic guard: the status must still be the one we read.
       const { count } = await tx.buyRequest.updateMany({ where: { id, status: r.status }, data: { status: opts.to } });
       if (!count) throw new ConflictException({ message: 'Статус сделки уже изменился — обновите страницу' });
       await tx.buyRequest.update({
         where: { id },
-        data: { ...opts.data, reason: opts.reason ?? undefined, events: { create: { status: opts.to, byUserId: actorId, reason: opts.guard ? 'По ответу в чате · ИИ' : opts.reason } } },
+        data: { ...opts.data, reason: opts.reason ?? undefined, events: { create: { status: opts.to, byUserId: actorId, reason: opts.reason } } },
       });
       await opts.inTx?.(tx, r);
     });
@@ -456,7 +484,7 @@ export class RequestsService {
       if (!moved.count) throw new ConflictException({ message: 'Статус сделки уже изменился — обновите страницу' });
       await tx.buyRequestEvent.createMany({
         data: [
-          { requestId: id, status: 'ACCEPTED', byUserId: sellerId, reason: guard ? 'По ответу в чате · ИИ' : undefined },
+          { requestId: id, status: 'ACCEPTED', byUserId: sellerId, reason: guard ? 'По правилу магазина' : undefined },
           { requestId: id, status: 'WAITING_HANDOVER', byUserId: sellerId },
         ],
       });
@@ -474,8 +502,8 @@ export class RequestsService {
     return this.get(id, sellerId);
   }
 
-  async decline(sellerId: string, id: string, reason?: string | null, guard?: DecisionGuard) {
-    const { r } = await this.transition(id, sellerId, { guard, role: 'seller', from: ['PENDING_SELLER'], to: 'DECLINED', reason: reason || null, data: { expiresAt: null } });
+  async decline(sellerId: string, id: string, reason?: string | null) {
+    const { r } = await this.transition(id, sellerId, { role: 'seller', from: ['PENDING_SELLER'], to: 'DECLINED', reason: reason || null, data: { expiresAt: null } });
     await this.notifications.notify(r.buyerId, 'request_declined', { requestId: id, title: r.items[0]?.listing.title, reason });
     return this.get(id, sellerId);
   }

@@ -48,7 +48,6 @@ export class UsersService {
           bundleDiscounts: true, freeShippingFrom: true, deliveryNote: true,
           emailPrefs: true,
           uiPrefs: true,
-          chatAutoDecision: true,
           notifyEmail: true,
           tgChatId: true,
           tgUsername: true,
@@ -153,7 +152,6 @@ export class UsersService {
 }
 
 export const UpdateMeDto = z.object({
-  chatAutoDecision: z.boolean().optional(),
   brandName: z.string().trim().min(2, 'Название — минимум 2 символа').max(60).optional(),
   /** The nickname, changed on the wardrobe page itself; the old /u/… address stops working. */
   username: z.string().trim().toLowerCase().regex(USERNAME_RE, 'Латиница, цифры и _, от 3 до 24 символов').optional(),

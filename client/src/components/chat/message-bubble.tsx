@@ -100,6 +100,7 @@ export const MessageBubble = memo(function MessageBubble(p: BubbleProps) {
                 {hasMedia && <Album media={m.media!} mine={m.mine} progress={m.pending ? m.progress : undefined} onOpen={(i) => !p.selecting && !outbox && p.onOpenMedia(m, i)} meta={onlyMedia ? meta : null} />}
                 {!onlyMedia && (
                   <div className={clsx(hasMedia ? "px-2.5 pb-1 pt-1.5" : "px-3.5 py-2")}>
+                    {m.assistantReply && <p className="mb-1 text-xs opacity-75">Помощник магазина · ИИ</p>}
                     <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
                       {m.body}
                       {/* Room for the time on the last line, as in Telegram. */}

@@ -103,74 +103,67 @@ beforeEach(() => {
   sent.length = 0;
 });
 
-test('chat decision requires fresh two-sided context, consent, a matching vote and a single-use countdown', async () => {
+test('chat decision only changes a seller note, never the reservation or order', async () => {
   const { ChatDecisionController } = await import('../../src/requests/chat-decision.js');
   const seller = await user();
   const buyer = await user();
-  let verdict = 'ACCEPT';
-  const ai = { available: true, run: async () => ({ blocked: [], votes: [{ value: {
-    decision: verdict, unconditional: true, sellerTurn: 2, buyerTurn: 1, confidence: 'high',
-  } }] }) };
-  const service = new ChatDecisionController(prisma, ai as Any, requests);
-  const prepare = async (body: string) => {
-    const item = await listing(seller.id);
-    const order = await requests.create(buyer.id, { listingIds: [item.id], source: 'BUY', deliveryMethod: 'IN_PERSON' });
-    const thread = await prisma.thread.create({ data: { buyerId: buyer.id, sellerId: seller.id, listingId: item.id, requestId: order.id } });
-    const base = Date.now();
-    const send = (senderId: string, text: string, ms: number) => prisma.message.create({ data: {
-      threadId: thread.id, senderId, body: text, createdAt: new Date(base + ms),
-    } });
-    const message = await send(seller.id, body, 10);
-    const ref = { threadId: thread.id, messageId: message.id };
-    const suggest = (actor = seller) => service.suggest(actor.auth, order.id, ref);
-    assert.equal((await suggest()).decision, null);
-    await send(buyer.id, 'Хочу купить', 1);
-    assert.equal((await suggest(buyer)).decision, null);
-    const mature = async () => {
-      const { chatDecision } = await prisma.buyRequest.findUniqueOrThrow({ where: { id: order.id } });
-      await prisma.buyRequest.update({ where: { id: order.id }, data: { chatDecision: { ...chatDecision as object, due: Date.now() - 100 } } });
-    };
-    return { order, item, suggest, mature, send };
+  const item = await listing(seller.id);
+  const order = await requests.create(buyer.id, { listingIds: [item.id], deliveryMethod: 'IN_PERSON', source: 'BUY' });
+  const thread = await prisma.thread.create({ data: { buyerId: buyer.id, sellerId: seller.id, listingId: item.id, requestId: order.id } });
+  let calls = 0;
+  const ai = { available: true, first: async () => { calls++; return { value: { stage: 'AGREED', certain: true, turn: 2 } }; } };
+  const service = new ChatDecisionController(prisma, ai as Any);
+  await prisma.message.create({ data: { threadId: thread.id, senderId: buyer.id, body: 'Хочу купить' } });
+  assert.equal((await service.read(seller.auth, order.id)).stage, null);
+  await prisma.message.create({ data: { threadId: thread.id, senderId: seller.id, body: 'Принимаю заказ' } });
+  assert.equal((await service.read(seller.auth, order.id)).stage, 'AGREED');
+  assert.equal((await service.read(seller.auth, order.id)).source, 'ai');
+  assert.equal(calls, 1);
+  await rejects(service.set(buyer.auth, order.id, { stage: 'SENT' }), 404);
+  await service.set(seller.auth, order.id, { stage: 'REFUSED' });
+  assert.equal((await service.read(seller.auth, order.id)).stage, 'REFUSED');
+  assert.equal((await requests.get(order.id, seller.id)).status, 'PENDING_SELLER');
+  assert.equal(await statusOf(item.id), 'PUBLISHED');
+  await service.set(seller.auth, order.id, { stage: null });
+  assert.equal((await service.read(seller.auth, order.id)).stage, 'AGREED');
+});
+
+test('shop assistant protects settings, pauses on handoff and restricts automatic reservations', async () => {
+  const { ShopAssistant, ShopAssistantController } = await import('../../src/chat/shop-assistant.js');
+  const { settings } = await import('../../src/ai/shop-assistant.js');
+  const seller = await user({ brandVerifiedAt: new Date() });
+  const buyer = await user();
+  const cfg = settings.parse({ enabled: true, autoAccept: true, ceiling: 100 });
+  const controller = new ShopAssistantController(prisma);
+  await rejects(controller.save(buyer.auth, cfg), 403);
+  await controller.save(seller.auth, cfg);
+  const create = async (price: number) => {
+    const l = await listing(seller.id, { price });
+    return requests.create(buyer.id, { listingIds: [l.id], deliveryMethod: 'IN_PERSON', source: 'BUY' });
   };
-  const a = await prepare('Принимаю заказ!');
-  ai.available = false;
-  assert.equal((await a.suggest()).decision, null);
-  ai.available = true;
-  verdict = 'DECLINE';
-  assert.equal((await a.suggest()).decision, null);
-  verdict = 'ACCEPT';
-  const first = (await a.suggest()).decision!;
-  assert.equal(first.action, 'ACCEPT');
-  assert.equal((await a.suggest()).decision, null);
-  await rejects(service.apply(seller.auth, a.order.id, first), 409);
-  await a.mature();
-  await rejects(service.apply(buyer.auth, a.order.id, first), 409);
-  await prisma.user.update({ where: { id: seller.id }, data: { chatAutoDecision: false } });
-  await rejects(service.apply(seller.auth, a.order.id, first), 409);
-  await prisma.user.update({ where: { id: seller.id }, data: { chatAutoDecision: true } });
-  assert.equal((await service.apply(seller.auth, a.order.id, first)).status, 'WAITING_HANDOVER');
-  assert.equal(await statusOf(a.item.id), 'RESERVED');
-  await rejects(service.apply(seller.auth, a.order.id, first), 409);
-
-  const b = await prepare('Подтверждаю заказ');
-  const pending = (await b.suggest()).decision!;
-  await b.mature();
-  await b.send(buyer.id, 'Подождите', 50);
-  await rejects(service.apply(seller.auth, b.order.id, pending), 409);
-  assert.equal(await statusOf(b.item.id), 'PUBLISHED');
-
-  verdict = 'DECLINE';
-  const c = await prepare('Отклоняю запрос');
-  const cancelled = (await c.suggest()).decision!;
-  await c.mature();
-  await service.cancel(seller.auth, c.order.id, cancelled);
-  await rejects(service.apply(seller.auth, c.order.id, cancelled), 409);
-  assert.equal((await c.suggest()).decision, null);
-  const d = await prepare('Отклоняю заказ');
-  const decline = (await d.suggest()).decision!;
-  await d.mature();
-  assert.equal((await service.apply(seller.auth, d.order.id, decline)).status, 'DECLINED');
-  assert.equal(await statusOf(d.item.id), 'PUBLISHED');
+  assert.equal((await create(101)).status, 'PENDING_SELLER');
+  const order = await create(100);
+  assert.equal(order.status, 'WAITING_HANDOVER');
+  assert.equal(order.role, 'buyer');
+  const item = await listing(seller.id);
+  const t = await prisma.thread.create({ data: { listingId: item.id, buyerId: buyer.id, sellerId: seller.id } });
+  const ai = { available: true, first: async () => ({ value: { certain: true, topics: ['PRICE'] } }) };
+  const bot = new ShopAssistant(prisma, ai as Any, { prepare: (body: string) => ({ body, signals: { score: 0 } }) } as Any);
+  const send = (body: string) => prisma.message.create({ data: { senderId: buyer.id, threadId: t.id, body } });
+  const m = await send('Сколько стоит?');
+  const ids = await Promise.all([bot.answer(t.id, m.id), bot.answer(t.id, m.id)]);
+  assert.equal(ids.filter(Boolean).length, 1);
+  const auto = await prisma.message.findFirstOrThrow({ where: { threadId: t.id, assistantReply: true } });
+  assert.match(auto.body, /100 BYN/);
+  assert.equal(auto.senderId, seller.id);
+  const ask = await send('Позовите менеджера');
+  await bot.answer(t.id, ask.id);
+  assert.equal((await controller.get(seller.auth)).paused[0].id, t.id);
+  await controller.resume(seller.auth, t.id);
+  assert.equal((await controller.get(seller.auth)).paused.length, 0);
+  await prisma.user.update({ where: { id: seller.id }, data: { brandVerifiedAt: null } });
+  assert.equal((await create(90)).status, 'PENDING_SELLER');
+  await rejects(controller.get(seller.auth), 403);
 });
 
 test('shipping snapshots stay private and manual drafts never mark orders in transit', async () => {

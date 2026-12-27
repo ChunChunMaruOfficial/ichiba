@@ -25,6 +25,7 @@ import { StatsController, StatsService } from './stats/stats.js';
 import { AuctionsController, AuctionsService } from './auctions/auctions.js';
 import { AuthController } from './auth/auth.controller.js';
 import { CartController } from './cart/cart.js';
+import { ShopAssistant, ShopAssistantController } from './chat/shop-assistant.js';
 import { ChatController, ChatService } from './chat/chat.js';
 import { CollectionsController } from './collections/collections.js';
 import { EventsModule } from './events/events.js';
@@ -133,6 +134,7 @@ const BEHIND_EDGE = !!(process.env.TRUST_PROXY || process.env.RAILWAY_ENVIRONMEN
     AuctionsController,
     CartController,
     ChatController,
+    ShopAssistantController,
     SwipeController,
     CollectionsController,
     FollowingController,
@@ -197,6 +199,7 @@ const BEHIND_EDGE = !!(process.env.TRUST_PROXY || process.env.RAILWAY_ENVIRONMEN
     OffersService,
     AuctionsService,
     ChatService,
+    ShopAssistant,
     AdminGuard,
     MaintenanceService,
     RatesService,

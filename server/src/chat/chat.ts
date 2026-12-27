@@ -1,3 +1,4 @@
+import { ShopAssistant } from './shop-assistant.js';
 import { Article } from '../common/article.js';
 import { ActivityLogService } from '../activity/activity-log.service.js';
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
@@ -20,6 +21,7 @@ import { TelegramNotifier } from '../telegram/notifier.js';
 const previewSelect = {
   id: true,
   body: true,
+  assistantReply: true,
   kind: true,
   senderId: true,
   createdAt: true,
@@ -42,7 +44,7 @@ type MessageRow = Prisma.MessageGetPayload<{ include: typeof messageInclude }>;
 const threadInclude = {
   listing: { include: cardInclude },
   buyer: { select: { id: true, username: true } },
-  seller: { select: { id: true, username: true } },
+  seller: { select: { id: true, username: true, brandVerifiedAt: true, shopAssistant: true } },
   request: { select: { id: true, number: true, status: true } },
   // A few, so the preview can skip messages the viewer deleted for themselves.
   messages: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' }, take: 5, select: previewSelect },
@@ -87,6 +89,7 @@ export class ChatService {
     private readonly stats: StatsService,
     private readonly telegram: TelegramNotifier,
     private readonly recs: RecommendationsService,
+    private readonly assistant?: ShopAssistant,
   ) {}
 
   private quote(m: PreviewRow | null, viewerId: string) {
@@ -110,6 +113,7 @@ export class ChatService {
     return {
       id: m.id,
       kind: m.kind,
+      assistantReply: m.assistantReply,
       body: m.body,
       mine,
       createdAt: m.createdAt,
@@ -129,14 +133,14 @@ export class ChatService {
     const role = t.buyerId === viewerId ? 'buyer' : 'seller';
     const readAt = role === 'buyer' ? t.buyerReadAt : t.sellerReadAt;
     const last = t.messages.find((m) => visible(m, viewerId));
-    const newest = t.messages[0];
+    const newest = role === 'seller' ? t.messages.find(m => !m.assistantReply) : t.messages[0];
     return {
       id: t.id,
       role,
       listing: serializeCard(t.listing),
-      counterpart: role === 'buyer' ? t.seller : t.buyer,
+      counterpart: role === 'buyer' ? { id: t.seller.id, username: t.seller.username } : t.buyer,
       request: t.request,
-      lastMessage: last ? { body: previewText(last), mine: last.senderId === viewerId, createdAt: last.createdAt } : null,
+      lastMessage: last ? { body: (last.assistantReply ? "Ассистент · " : "") + previewText(last), mine: last.senderId === viewerId, createdAt: last.createdAt } : null,
       lastMessageAt: t.lastMessageAt,
       unread: !!newest && newest.senderId !== viewerId && (!readAt || readAt < newest.createdAt),
       counterpartReadAt: role === 'buyer' ? t.sellerReadAt : t.buyerReadAt,
@@ -278,11 +282,11 @@ export class ChatService {
 
   /** Delivers a new message to the other side (live) and returns it for the sender. */
   private async deliver(t: ThreadRow, userId: string, id: string, notice: string | null) {
-    if (userId === t.sellerId) ActivityLogService.log(this.prisma, { seller: userId, kind: 'BUYER_MESSAGE_REPLIED', entityType: 'thread', entityId: t.id });
     const m = await this.prisma.message.findUniqueOrThrow({ where: { id }, include: messageInclude });
+    if (userId === t.sellerId && !m.assistantReply) ActivityLogService.log(this.prisma, { seller: userId, kind: 'BUYER_MESSAGE_REPLIED', entityType: 'thread', entityId: t.id });
     const other = t.buyerId === userId ? t.sellerId : t.buyerId;
     const me = t.buyerId === userId ? t.buyer : t.seller;
-    const preview = previewText({ ...m, _count: { photos: m.photos.length, videos: m.videos.length } });
+    const preview = (m.assistantReply ? "Ассистент · " : "") + previewText({ ...m, _count: { photos: m.photos.length, videos: m.videos.length } });
     await this.events.emit(other, {
       type: 'message',
       data: { threadId: t.id, message: { ...this.message(m, other), preview, from: me.username, title: t.listing.title } },
@@ -344,7 +348,14 @@ export class ChatService {
       // The ensemble verdict arrives later as a "message_risk" event; sending is never blocked on it.
       background(this.guard.review({ messageId: m.id, threadId: id, senderId: userId, recipientId: other, signals: check.signals, masked: check.masked, immediate: check.immediate }));
     }
-    return this.deliver(t, userId, m.id, notices(check?.masked ? CARD_NOTICE : null, contacts?.notice));
+    const result = await this.deliver(t, userId, m.id, notices(check?.masked ? CARD_NOTICE : null, contacts?.notice));
+    if (this.assistant && userId === t.buyerId && t.seller.brandVerifiedAt && !t.assistantPaused &&
+        (t.seller.shopAssistant as { enabled?: boolean } | null)?.enabled) {
+      background(this.assistant.answer(id, m.id).then(async replyId => {
+        if (replyId) await this.deliver(t, t.sellerId, replyId, null);
+      }), 'shop assistant');
+    }
+    return result;
   }
 
   /** Shares a point on the map, like a location message in Telegram. The body is the preview line for lists. */
@@ -378,6 +389,7 @@ export class ChatService {
     const { other, role, requestStatus } = await this.members(id, userId);
     const m = await this.target(id, messageId, userId);
     if (m.senderId !== userId) throw new ForbiddenException({ message: 'Можно изменить только своё сообщение' });
+    if (m.assistantReply) throw new BadRequestException({ message: "Ответ помощника нельзя изменить" });
     if (m.kind === 'LOCATION') throw new BadRequestException({ message: 'Местоположение нельзя изменить' });
     if (Date.now() - m.createdAt.getTime() > EDIT_WINDOW_MS) throw new BadRequestException({ message: 'Сообщение можно изменить в течение 48 часов' });
     if (!raw && m.kind === 'TEXT') throw new BadRequestException({ message: 'Напишите сообщение' });
@@ -484,6 +496,7 @@ export class ChatService {
       CROSS JOIN LATERAL (
         SELECT m."senderId", m."createdAt" FROM "Message" m
         WHERE m."threadId" = t.id AND m."deletedAt" IS NULL
+          AND (t."sellerId" <> ${userId} OR NOT m."assistantReply")
         ORDER BY m."createdAt" DESC LIMIT 1
       ) last
       WHERE (t."buyerId" = ${userId} OR t."sellerId" = ${userId})

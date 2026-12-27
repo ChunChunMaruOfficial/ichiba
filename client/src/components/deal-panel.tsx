@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import Link from "next/link";
 import { useState } from "react";
+import { ChatStage } from "./chat/chat-stage";
 import { DealActions } from "@/components/deal-actions";
 import { DealReview } from "@/components/reviews";
 import { useToast } from "@/components/toast";
@@ -111,7 +112,7 @@ function whatNext(deal: Deal): string | null {
 }
 
 
-export function DealPanel({ deal, onChange, chatDecisions }: { chatDecisions?: boolean; deal: Deal; onChange: (d?: Deal) => void }) {
+export function DealPanel({ deal, onChange }: { deal: Deal; onChange: (d?: Deal) => void }) {
   const money = useMoney();
   const [open, setOpen] = useState(false);
   const [reviewLink, setReviewLink] = useState(() => typeof window !== "undefined" && window.location.hash === "#review");
@@ -136,14 +137,9 @@ export function DealPanel({ deal, onChange, chatDecisions }: { chatDecisions?: b
               {deal.role === "seller" ? "Покупатель" : "Продавец"} · @{deal.counterpart.username}
             </Link>
           </div>
+          {open && deal.role === "seller" && !["COMPLETED", "DECLINED", "CANCELLED", "DISPUTED"].includes(deal.status) && <ChatStage requestId={deal.id} />}
           {next && <div className="grid gap-3 rounded-2xl bg-paper p-4">
             <p className="text-sm [overflow-wrap:anywhere]">{next}</p>
-            {chatDecisions && deal.role === "seller" && deal.status === "PENDING_SELLER" && deal.items.length === 1 && (
-              <p className="text-xs text-ink-2">
-                ИИ может применить ваш ответ в чате через 15 секунд.{" "}
-                <Link className="underline" href="/settings#chat-decisions">Настроить</Link>
-              </p>
-            )}
             <DealActions deal={deal} onChange={(d) => {
               if (d?.status === "COMPLETED") setOpen(false);
               onChange(d);
