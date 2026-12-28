@@ -23,9 +23,9 @@ import { jsonLd, SITE_URL, truncate } from "@/lib/server";
 /**
  * /journal/<slug> is either a section's hub (slug in RUBRICS) or an article: a file in content/journal, or a reader's
  * article from the API. The files are built at deploy time; a reader's article published later is rendered on its
- * first visit (dynamicParams). Everything is refreshed every 10 minutes; an unknown slug is 404.
+ * first visit (dynamicParams). Everything is refreshed every 30 seconds; an unknown slug is 404.
  */
-export const revalidate = 600;
+export const revalidate = 30;
 export const dynamicParams = true;
 
 /**
@@ -198,7 +198,7 @@ async function ArticlePage({ a }: { a: Article }) {
           </nav>
           <header>
             {a.draft && <p className="mb-3 inline-flex rounded-full bg-warn-soft px-3 py-1 text-xs font-medium text-warn">Черновик — виден только в разработке</p>}
-            {a.community && (
+            {a.community && a.author.href && (
               <p className="mb-3 inline-flex rounded-full bg-surface px-3 py-1 text-xs font-medium text-ink">
                 Колонка читателя ·{" "}
                 <Link href="/journal/write" className="ml-1 underline underline-offset-2">

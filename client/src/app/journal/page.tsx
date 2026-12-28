@@ -13,7 +13,7 @@ import { JOURNAL_DESCRIPTION } from "@/lib/site-copy";
  * Everything is in the server HTML. Built once and refreshed every 10 minutes (the item strips inside articles
  * change; the list changes only with a deploy).
  */
-export const revalidate = 600;
+export const revalidate = 30;
 
 const TITLE = "Журнал о белорусских брендах, винтаже и уходе за одеждой";
 

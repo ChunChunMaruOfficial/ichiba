@@ -195,6 +195,9 @@ model User {
   offersMade      Offer[]        @relation("offerBuyer")
   offersGot       Offer[]        @relation("offerSeller")
   cartItems       CartItem[]
+  threadPreferences ThreadPreference[]
+  chatBlocks ChatBlock[] @relation("chatBlocker")
+  chatBlockedBy ChatBlock[] @relation("chatBlocked")
   threadsBuyer    Thread[]       @relation("threadBuyer")
   threadsSeller   Thread[]       @relation("threadSeller")
   messages        Message[]
@@ -705,8 +708,31 @@ model CartItem {
   @@index([listingId])
 }
 
+model ThreadPreference {
+  userId   String
+  user     User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  threadId String
+  thread   Thread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  pinnedAt DateTime?
+  title    String?
+
+  @@id([userId, threadId])
+  @@index([threadId])
+}
+
+model ChatBlock {
+  userId String
+  user User @relation("chatBlocker", fields: [userId], references: [id], onDelete: Cascade)
+  otherId String
+  other User @relation("chatBlocked", fields: [otherId], references: [id], onDelete: Cascade)
+
+  @@id([userId, otherId])
+  @@index([otherId])
+}
+
 /// One conversation per (listing, buyer); linked to the deal when there is one (frame 15).
 model Thread {
+  preferences ThreadPreference[]
   assistantPaused Boolean @default(false)
   id            String      @id @default(uuid())
   listingId     String
@@ -1364,6 +1390,7 @@ model JournalArticle {
   body          String
   coverId       String?              @unique
   cover         Photo?               @relation("JournalCover", fields: [coverId], references: [id], onDelete: SetNull)
+  editorial     Boolean              @default(false)
   status        JournalArticleStatus @default(DRAFT)
   /// What the AI topic check said: { fits, topic, reason, votes, providers } (null until submitted; checked=false when no model answered).
   aiVerdict     Json?

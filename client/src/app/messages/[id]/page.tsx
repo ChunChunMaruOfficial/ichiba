@@ -1,4 +1,7 @@
 "use client";
+import { ThreadCover, threadTitle } from "@/components/chat/thread-cover";
+import { BlockedNotice, ThreadMenu } from "@/components/chat/thread-menu";
+import { dealTimeline } from "@/components/chat/deal-timeline";
 import { EripCard } from "@/components/erip";
 
 import Link from "next/link";
@@ -171,7 +174,7 @@ function Thread({ id }: { id: string }) {
   const thread = data?.thread;
   // The deal tied to this conversation: its status, next step and buttons live in a panel under the header.
   // Deal changes arrive as notifications, which revalidate every /requests key (session.tsx).
-  const deal = useSWR<Deal>(thread?.request ? `/requests/${thread.request.id}` : null, { refreshInterval: d => d?.erip && d.status === "WAITING_HANDOVER" ? 10000 : 0 });
+  const deal = useSWR<Deal>(thread?.request ? `/requests/${thread.request.id}` : null, { refreshInterval: d => d?.erip && d.status === "WAITING_HANDOVER" ? 10000 : realtime === "live" ? 0 : 15000 });
   const revalidateDeal = deal.mutate;
   useEffect(() => {
     if (thread?.request && deal.data?.status && thread.request.status !== deal.data.status) void revalidateDeal();
@@ -203,6 +206,7 @@ function Thread({ id }: { id: string }) {
     setHeard({ id: lastIncoming.id, at: new Date(lastIncoming.createdAt).getTime(), text: `@${counterpart}: ${lastIncoming.body || "вложение"}` });
   }
   const hasMore = older.length ? !!olderMore : !!data?.hasMore;
+  const timeline = useMemo(() => dealTimeline(messages, deal.data, hasMore, money.format), [messages, deal.data, hasMore, money.format]);
 
   /** Applies a change to a message wherever it is loaded; returning null removes it. */
   const patch = useCallback(
@@ -530,15 +534,15 @@ function Thread({ id }: { id: string }) {
   };
 
   const reply = useCallback((m: ChatMessage) => {
-    if (m.pending || m.failed) return;
+    if (m.pending || m.failed || thread?.messagingDisabled) return;
     setEditing(null);
     setReplyTo(m);
-  }, []);
+  }, [thread?.messagingDisabled]);
 
   const reacting = useRef(new Set<string>());
   const react = useCallback(
     async (m: ChatMessage, emoji: string) => {
-      if (m.pending || m.failed || reacting.current.has(m.id)) return;
+      if (thread?.messagingDisabled || m.pending || m.failed || reacting.current.has(m.id)) return;
       reacting.current.add(m.id);
       patch((x) => (x.id === m.id ? { ...x, reactions: toggleReaction(x.reactions, emoji) } : x));
       try {
@@ -551,7 +555,7 @@ function Thread({ id }: { id: string }) {
         reacting.current.delete(m.id);
       }
     },
-    [id, patch, replaceMessage, mutate, toast],
+    [id, patch, replaceMessage, mutate, toast, thread?.messagingDisabled],
   );
 
   const pin = async (m: ChatMessage, forAll: boolean) => {
@@ -638,7 +642,7 @@ function Thread({ id }: { id: string }) {
       });
     a.push({ key: "select", label: "Выделить", icon: <IconSelect />, onSelect: () => setSelected(new Set([m.id])) });
     a.push({ key: "delete", label: "Удалить", icon: <IconTrash />, danger: true, onSelect: () => setDeleteAsk([m.id]) });
-    return a;
+    return thread?.messagingDisabled ? a.filter((item) => !["edit", "reply", "pin"].includes(item.key)) : a;
   };
 
   // Esc leaves selection mode.
@@ -710,26 +714,26 @@ function Thread({ id }: { id: string }) {
           </button>
         </div>
       ) : (
-        <div className="chat-header flex shrink-0 items-center gap-3 border-b border-line px-3 py-2 sm:px-4 sm:py-3">
+        <div className="chat-header flex shrink-0 items-center gap-1 sm:gap-3 border-b border-line px-3 py-2 sm:px-4 sm:py-3">
           <Link href="/messages" aria-label="Все сообщения" className="-ml-2 grid size-10 place-items-center rounded-full hover:bg-ink/5 lg:hidden">
             <IconChevronLeft />
           </Link>
-          <Link href={`/item/${t.listing.id}`} className="chat-cover w-10 shrink-0 overflow-hidden rounded-lg bg-skeleton" style={{ aspectRatio: "4 / 5" }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            {t.listing.cover && <img src={t.listing.cover.urls.s} alt="" width={44} height={55} className="size-full object-contain" />}
+          <Link href={`/item/${t.listing.id}`} aria-label={threadTitle(t)} className="chat-cover shrink-0 [&>span]:max-w-full">
+            <ThreadCover thread={t} small />
           </Link>
           <div className="min-w-0 flex-1">
             <p className="truncate font-semibold">
               <Link href={`/u/${t.counterpart.username}`} className="hover:underline">
-                @{t.counterpart.username}
+                {t.title ? t.title + " · @" + t.counterpart.username : "@" + t.counterpart.username}
               </Link>
             </p>
-            <p className="truncate text-sm text-ink-2">
+            <p className="flex flex-wrap items-baseline gap-x-1 text-sm text-ink-2">
               {typingUntil > 0 ? (
                 <span className="text-shu">печатает…</span>
               ) : (
                 <>
-                  {t.listing.title} · <span className="tabular">{money.format(t.listing.price)}</span>
+                  <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]" title={threadTitle(t)}>{threadTitle(t)}</span>
+                  <span className="shrink-0 whitespace-nowrap tabular">{(t.request?.items?.length ?? 0) > 1 ? "Итого " : "· "}{money.format(deal.data?.priceTotal ?? t.request?.priceTotal ?? t.listing.price)}</span>
                 </>
               )}
             </p>
@@ -740,6 +744,7 @@ function Thread({ id }: { id: string }) {
               Купить
             </Link>
           )}
+          <ThreadMenu thread={t} />
         </div>
       )}
 
@@ -770,15 +775,15 @@ function Thread({ id }: { id: string }) {
           </p>
         )}
         <ol className="flex flex-col">
-          {messages.map((m, i) => {
+          {timeline.map((m, i) => {
             const day = dayLabel(m.createdAt);
-            const showDay = i === 0 || day !== dayLabel(messages[i - 1].createdAt);
+            const showDay = i === 0 || day !== dayLabel(timeline[i - 1].createdAt);
             return (
               <li key={m.id} className="flex flex-col">
                 {showDay && <span className="my-3 self-center rounded-full bg-ink/5 px-3 py-0.5 text-xs text-muted">{day}</span>}
-                {m.orderEvent ? (
+                {"dealNotice" in m || m.orderEvent ? (
                   <p data-mid={m.id} className="mx-auto my-2 max-w-[92%] select-text text-center text-xs leading-5 text-ink-2 [overflow-wrap:anywhere]">
-                    <span className="sr-only">Событие заказа. </span>{m.body}
+                    <span className="sr-only">Событие заказа. </span>{"dealNotice" in m ? m.dealNotice : m.body}
                     <time dateTime={m.createdAt} className="ml-2 tabular text-muted">
                       {new Date(m.createdAt).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}
                     </time>
@@ -841,7 +846,7 @@ function Thread({ id }: { id: string }) {
           refreshList();
         }} />
       )}
-      <Composer
+      {t.messagingDisabled ? <BlockedNotice thread={t} /> : <Composer
         counterpart={counterpart}
         replyTo={replyTo}
         editing={editing}
@@ -856,7 +861,7 @@ function Thread({ id }: { id: string }) {
         onTyping={notifyTyping}
         onLocation={() => setPicking(true)}
         draftKey={id}
-      />
+      />}
 
       {dragging && (
         <div className="fade-in pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-[24px] border-2 border-dashed border-ink/40 bg-paper/90 text-center">
@@ -871,7 +876,7 @@ function Thread({ id }: { id: string }) {
         anchor={menu?.anchor ?? null}
         actions={menu ? menuActions(menu.m, menu.selection, menu.at) : []}
         reactions={menu?.m.reactions}
-        onReact={menu ? (emoji) => void react(menu.m, emoji) : undefined}
+        onReact={menu && !t.messagingDisabled ? (emoji) => void react(menu.m, emoji) : undefined}
         onClose={closeMenu}
       />
 

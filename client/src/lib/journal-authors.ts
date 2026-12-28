@@ -21,7 +21,16 @@ export interface Author {
 /** The page an author's name leads to. */
 export const authorHref = (a: Author) => a.href ?? `/journal/authors/${a.id}`;
 
+export const EDITORIAL_AUTHOR: Author = {
+  id: "adam-sherkaui",
+  name: "Адам Шеркауи",
+  role: "Редакция ichiba",
+  bio: "",
+  kind: "person",
+};
+
 export const AUTHORS: Author[] = [
+  EDITORIAL_AUTHOR,
   {
     id: "team",
     name: "Редакция ichiba",

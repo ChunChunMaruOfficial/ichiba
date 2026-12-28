@@ -1,5 +1,6 @@
 "use client";
 
+import { ThreadCover, threadTitle } from "@/components/chat/thread-cover";
 import clsx from "clsx";
 import Link from "next/link";
 import useSWR, { useSWRConfig } from "swr";
@@ -12,26 +13,7 @@ import { usePrefs } from "@/lib/prefs";
 import type { AssistantSummary, ThreadSummary } from "@/lib/types";
 import { IconPushpin } from "./chat/icons";
 import { useSession } from "./session";
-import { Button, Modal, EmptyState, ErrorState, Skeleton } from "./ui";
-
-function OrderLine({ thread: t }: { thread: ThreadSummary }) {
-  if (!t.request) return null;
-  const { status, number } = t.request;
-  const done = status === "COMPLETED";
-  const stopped = status === "CANCELLED" || status === "DECLINED";
-  const needsAnswer = status === "PENDING_SELLER" && t.role === "seller";
-  const label = chatOrderLabel(status, t.role, t.request.eripStatus);
-  return (
-    <p className={clsx("flex items-center gap-1.5 text-xs leading-5", needsAnswer ? "font-semibold text-ink" : "text-muted")}>
-      <svg aria-hidden viewBox="0 0 16 16" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="8" cy="8" r="6.4" />
-        <path d={done ? "m5 8 2 2 4-4" : stopped ? "m6 6 4 4m0-4-4 4" : needsAnswer ? "M8 4.5v4M8 11h.01" : "M8 4v4l2.5 1.5"} />
-      </svg>
-      <span className="truncate">{label}</span>
-      <span className="ml-auto shrink-0 tabular text-muted">№{number}</span>
-    </p>
-  );
-}
+import { Button, Modal, IconCheckCircle, IconTruck, IconWallet, IconX, EmptyState, ErrorState, Skeleton } from "./ui";
 
 /** Conversations (frame 15): one per item, newest first, unread in bold. `activeId` highlights the open one. */
 export function ThreadList({ activeId, compact }: { activeId?: string; compact?: boolean }) {
@@ -40,9 +22,10 @@ export function ThreadList({ activeId, compact }: { activeId?: string; compact?:
   const toast = useToast();
   const [open, setOpen] = useState<string | null>(null);
   const [target, setTarget] = useState<ThreadSummary | null>(null);
+  const [showBlocked, setShowBlocked] = useState(false);
   const [busy, setBusy] = useState(false);
   // Without a live channel the list polls for new messages.
-  const { data, error, mutate } = useSWR<{ items: ThreadSummary[] }>("/threads", { refreshInterval: realtime === "live" ? 60_000 : 15_000 });
+  const { data, error, mutate } = useSWR<{ items: ThreadSummary[]; blockedUsers?: { id: string; username: string }[] }>("/threads", { refreshInterval: realtime === "live" ? 60_000 : 15_000 });
   const assistant = useSWR<AssistantSummary>("/assistant/summary", { refreshInterval: 0 });
   const { prefs } = usePrefs();
   if (error) return <ErrorState message="Не удалось загрузить сообщения" onRetry={() => mutate()} />;
@@ -61,7 +44,7 @@ export function ThreadList({ activeId, compact }: { activeId?: string; compact?:
       await api(`/threads/${target.id}`, { method: "DELETE" });
       setTarget(null);
       void invalidate(`/threads/${target.id}`, undefined, { revalidate: false });
-      void mutate(prev => prev && { items: prev.items.filter(t => t.id !== target.id) });
+      void mutate(prev => prev && { ...prev, items: prev.items.filter(t => t.id !== target.id) });
       void refresh();
     } catch {
       toast("Не удалось удалить чат. Попробуйте ещё раз", { tone: "error" });
@@ -71,7 +54,7 @@ export function ThreadList({ activeId, compact }: { activeId?: string; compact?:
   }
   // The assistant's chat is one of the rows: on top while pinned, by the time of its last message otherwise.
   const at = assistant.data ? new Date(assistant.data.lastMessageAt).getTime() : 0;
-  const before = prefs.assistantPinned ? 0 : data.items.filter((t) => new Date(t.lastMessageAt).getTime() > at).length;
+  const before = prefs.assistantPinned ? 0 : data.items.filter((t) => t.pinned || new Date(t.lastMessageAt).getTime() > at).length;
   const row = (
     <li key="ichiba">
       <AssistantRow summary={assistant.data} active={activeId === ASSISTANT_ID} pinned={prefs.assistantPinned} />
@@ -96,25 +79,23 @@ export function ThreadList({ activeId, compact }: { activeId?: string; compact?:
             aria-current={t.id === activeId ? "page" : undefined}
             className={clsx("flex gap-3.5 rounded-2xl px-3 py-3.5 transition-colors", t.id === activeId ? "bg-surface" : "hover:bg-surface/70")}
           >
-            <div className={clsx("h-[70px] w-14 shrink-0 self-center overflow-hidden rounded-xl bg-skeleton", t.request && ["CANCELLED", "DECLINED"].includes(t.request.status) && "grayscale opacity-65")} style={{ aspectRatio: "4 / 5" }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {t.listing.cover && <img src={t.listing.cover.urls.s} alt="" width={56} height={70} className="size-full object-contain" />}
-            </div>
+            <ThreadCover thread={t} />
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline justify-between gap-2">
                 <p className={clsx("truncate", t.unread && "font-semibold")}>
-                  @{t.counterpart.username}
+                  {t.request && <DealStatus thread={t} />}
+                  {t.pinned && <IconPushpin className="mr-1 inline size-4 text-indigo" />}
+                  {t.title || "@" + t.counterpart.username}
                   {!compact && <span className="ml-2 text-sm font-normal text-muted">{t.role === "buyer" ? "продавец" : "покупатель"}</span>}
                 </p>
                 <span className="shrink-0 text-xs text-muted">{timeAgo(t.lastMessageAt)}</span>
               </div>
-              <p className="truncate text-sm text-ink-2">{t.listing.title}</p>
+              <p className="line-clamp-2 text-sm text-ink-2 [overflow-wrap:anywhere]" title={threadTitle(t)}>{threadTitle(t)}</p>
               {t.lastMessage && !t.lastMessage.orderEvent && (
                 <p className={clsx("truncate text-sm", t.unread ? "font-medium text-ink" : "text-muted")}>
                   {t.lastMessage.mine && "Вы: "}{t.lastMessage.body}
                 </p>
               )}
-              <OrderLine thread={t} />
             </div>
             {/* aria-label on a bare span is ignored by screen readers: the word goes in as visually hidden text. */}
             {t.unread && (
@@ -122,13 +103,34 @@ export function ThreadList({ activeId, compact }: { activeId?: string; compact?:
                 <span className="sr-only">Непрочитано</span>
               </span>
             )}
-
           </Link>
           </SwipeThread>
         </li>,
         before === i + 1 ? row : null,
       ])}
     </ul>
+    {!!data.blockedUsers?.length && <>
+      <button type="button" className="mt-4 px-3 py-2 text-sm text-muted hover:text-ink" onClick={() => setShowBlocked(true)}>
+        Заблокированные собеседники · {data.blockedUsers.length}
+      </button>
+      <Modal open={showBlocked} onClose={() => setShowBlocked(false)} title="Заблокированные">
+        {data.blockedUsers.map((u) => (
+          <div key={u.id} className="flex items-center justify-between gap-3 py-2">
+            <span className="truncate">@{u.username}</span>
+            <Button variant="secondary" size="sm" disabled={busy} onClick={async () => {
+              setBusy(true);
+              try {
+                await api("/threads/blocks/" + u.id, { method: "DELETE" });
+                if (data.blockedUsers?.length === 1) setShowBlocked(false);
+                void mutate();
+                void invalidate((key) => typeof key === "string" && key.startsWith("/threads/"));
+              } catch { toast("Не удалось разблокировать", { tone: "error" }); }
+              finally { setBusy(false); }
+            }}>Разблокировать</Button>
+          </div>
+        ))}
+      </Modal>
+    </>}
     <Modal open={!!target} onClose={() => { if (!busy) setTarget(null); }} title="Удалить чат?">
       <p className="break-words text-sm text-ink-2">Переписка с @{target?.counterpart.username} исчезнет только у вас. У собеседника она останется.</p>
       <div className="mt-5 flex justify-end gap-2">
@@ -178,5 +180,25 @@ function AssistantRow({ summary, active, pinned }: { summary?: AssistantSummary;
         </span>
       )}
     </Link>
+  );
+}
+
+function DealStatus({ thread }: { thread: ThreadSummary }) {
+  const status = thread.request!.status;
+  const label = chatOrderLabel(status, thread.role, thread.request?.eripStatus);
+  const done = ["COMPLETED", "RECEIVED", "ACCEPTED"].includes(status);
+  const cancelled = ["DECLINED", "CANCELLED"].includes(status);
+  return (
+    <span role="img" title={label} aria-label={label} className={clsx("mr-1.5 inline-flex size-4 items-center justify-center align-[-2px]",
+      done ? "text-ok" : status === "DISPUTED" ? "text-danger" : cancelled ? "text-muted" : "text-indigo")}>
+      {done ? <IconCheckCircle className="size-4" /> :
+        cancelled ? <span className="rounded-full border border-current"><IconX className="size-3.5" /></span> :
+        status === "IN_TRANSIT" || status === "HANDED_OVER" ? <IconTruck className="size-4" /> :
+        status === "WAITING_PAYMENT" ? <IconWallet className="size-4" /> :
+        <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+          <circle cx="12" cy="12" r="9" />
+          <path d={status === "DISPUTED" ? "M12 7v6m0 4h.01" : "M12 6v6l4 2"} />
+        </svg>}
+    </span>
   );
 }

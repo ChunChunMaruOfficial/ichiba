@@ -16,7 +16,7 @@ import { ReportModal } from "./report-modal";
 import { useSession } from "./session";
 import { useToast } from "./toast";
 import { StarInput, Stars } from "./trust";
-import { Button, Chip, EmptyState, Field, IconCamera, IconX, Input, IconFlag, Skeleton, Textarea } from "./ui";
+import { Button, Chip, EmptyState, Field, IconCamera, IconX, Input, IconFlag, Modal, Skeleton, Textarea } from "./ui";
 
 interface TagDef {
   key: string;
@@ -32,7 +32,7 @@ function ReviewPhoto({ file, remove }: { file: File; remove: () => void }) {
     return () => URL.revokeObjectURL(url);
   }, [file]);
   return (
-    <div className="relative size-16">
+    <div className="relative size-11 sm:size-12">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img ref={preview} alt={file.name} className="size-full rounded-xl object-cover" />
       <button type="button" aria-label={"Удалить " + file.name} onClick={remove}
@@ -48,26 +48,48 @@ function ReviewForm({
   deal,
   item,
   initial,
+  step,
   onDone,
 }: {
   item: Deal["items"][number];
   deal: Pick<Deal, "id" | "counterpart">;
+  step?: {
+    draft?: FormData;
+    last: boolean;
+    back?: (draft: FormData) => void;
+    advance: (draft: FormData) => Promise<void>;
+    error?: string;
+  };
   initial?: { id: string; rating: number; tags: string[]; text: string | null };
   onDone: () => void;
 }) {
   const toast = useToast();
   const { data: tags } = useSWR<TagDef[]>("/reviews/tags");
-  const [rating, setRating] = useState(initial?.rating ?? 0);
-  const [files, setFiles] = useState<File[]>([]);
-  const [fit, setFit] = useState("");
-  const [height, setHeight] = useState("");
-  const [weight, setWeight] = useState("");
-  const [picked, setPicked] = useState<string[]>(initial?.tags ?? []);
-  const [text, setText] = useState(initial?.text ?? "");
+  const draft = step?.draft;
+  const [rating, setRating] = useState(initial?.rating ?? Number(draft?.get("rating") ?? 0));
+  const [files, setFiles] = useState<File[]>(() => (draft?.getAll("photos") ?? []) as File[]);
+  const [fit, setFit] = useState(String(draft?.get("fit") ?? ""));
+  const [height, setHeight] = useState(String(draft?.get("height") ?? ""));
+  const [weight, setWeight] = useState(String(draft?.get("weight") ?? ""));
+  const [picked, setPicked] = useState<string[]>(initial?.tags ?? (draft?.getAll("tags[]") ?? []) as string[]);
+  const [text, setText] = useState(initial?.text ?? String(draft?.get("text") ?? ""));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Positive tags fit good ratings, negative ones low ratings; both are offered at 3★.
   const shown = (tags ?? []).filter((t) => (initial || ["as_described","bad_description","packaging"].includes(t.key)) && (!rating || rating === 3 || (rating > 3 ? t.positive : !t.positive)));
+
+  const formData = () => {
+    const form = new FormData();
+    form.set("orderItemId", item.orderItemId);
+    form.set("rating", String(rating));
+    form.set("text", text);
+    if (fit) form.set("fit", fit);
+    if (height) form.set("height", height);
+    if (weight) form.set("weight", weight);
+    for (const tag of picked) if (shown.some((t) => t.key === tag)) form.append("tags[]", tag);
+    for (const file of files) form.append("photos", file);
+    return form;
+  };
 
   const submit = async () => {
     if (!rating) return setError("Поставьте оценку");
@@ -78,16 +100,8 @@ function ReviewForm({
       const body = { rating, tags: picked.filter((p) => shown.some((t) => t.key === p)), text: text.trim() || null };
       if (initial) await api(`/reviews/${initial.id}`, { method: "PATCH", body });
       else {
-        const form = new FormData();
-        form.set("orderItemId", item.orderItemId);
-        form.set("rating", String(rating));
-        form.set("text", text.trim());
-        if (fit) form.set("fit", fit);
-        if (height) form.set("height", height);
-        if (weight) form.set("weight", weight);
-        for (const tag of body.tags) form.append("tags[]", tag);
-        if (files.length > 5 || files.some((f) => f.size > 5 * 1024 * 1024)) throw new ApiError(400, "До пяти фото по 5 МБ");
-        for (const file of files) form.append("photos", file);
+        const form = formData();
+        if (step) return await step.advance(form);
         const submitted=await api<{moderation:string}>(`/requests/${deal.id}/review`, { body: form });
         if(submitted.moderation==="flagged"){ toast("Отзыв отправлен на проверку"); onDone(); return; }
       }
@@ -102,17 +116,18 @@ function ReviewForm({
 
   return (
     <form
-      className="flex min-w-0 flex-col gap-5"
+      className={clsx("flex min-w-0 flex-col", initial ? "gap-5" : "review-step gap-3")}
+      aria-busy={busy}
       onSubmit={(e) => {
         e.preventDefault();
-        void submit();
+        if (!busy) void submit();
       }}
     >
-      <div className="flex items-center gap-3">
-        {item.cover && <Image unoptimized src={item.cover.urls.s} width={48} height={60} alt="" className="h-15 w-12 rounded-lg object-cover" />}
+      <div className="flex items-center gap-3" aria-live="polite">
+        {item.cover && <Image unoptimized src={item.cover.urls.s} width={48} height={60} alt="" className="h-12 w-10 rounded-lg object-cover" />}
         <div className="min-w-0">
           <h3 className="truncate font-semibold">{item.title}{item.size && " · " + item.size}</h3>
-          <p className="text-sm text-muted">{initial ? "Изменить отзыв" : "Отзыв появится на странице вещи"}</p>
+          <p className="truncate text-xs text-muted">{initial ? "Изменить отзыв" : "Отзыв появится на странице вещи"}</p>
         </div>
       </div>
       <StarInput value={rating} onChange={(v) => (setRating(v), setError(null))} />
@@ -133,9 +148,9 @@ function ReviewForm({
         <Textarea
           value={text}
           maxLength={1000}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => { setText(e.target.value); setError(null); }}
           placeholder="Что понравилось, что можно улучшить"
-          className="min-h-24"
+          className={initial ? "min-h-24" : undefined}
         />
       </Field>
       {!initial && (
@@ -152,7 +167,7 @@ function ReviewForm({
               ))}
             </div>
           </fieldset>
-          <details>
+          <details open={!!(draft?.has("height") || draft?.has("weight"))}>
             <summary className="cursor-pointer text-sm text-indigo">Рост и вес · необязательно</summary>
             <div className="mt-3 grid grid-cols-2 gap-3">
               <Field label="Рост, см"><Input type="number" inputMode="numeric" min={40} max={260} value={height} onChange={e => setHeight(e.target.value)} /></Field>
@@ -160,10 +175,10 @@ function ReviewForm({
             </div>
           </details>
           <div>
-            <div className="flex flex-wrap gap-3">
+            <div className="flex items-center gap-2">
               {files.map((file, i) => <ReviewPhoto key={file.name + file.lastModified + i} file={file}
                 remove={() => { setFiles(files.filter((_, n) => n !== i)); setError(null); }} />)}
-              {files.length < 5 && <label className="relative grid size-16 cursor-pointer place-items-center rounded-xl border border-dashed border-line-strong text-indigo hover:bg-indigo/5 focus-within:ring-2">
+              {files.length < 5 && <label className="relative grid size-11 shrink-0 cursor-pointer sm:size-12 place-items-center rounded-xl border border-dashed border-line-strong text-indigo hover:bg-indigo/5 focus-within:ring-2">
                 <IconCamera />
                 <input type="file" aria-label="Добавить фото" className="absolute inset-0 size-full cursor-pointer opacity-0"
                   accept="image/jpeg,image/png,image/webp" multiple onChange={e => {
@@ -176,15 +191,18 @@ function ReviewForm({
                     setFiles([...files, ...chosen]);
                   }} />
               </label>}
+              {!files.length && <p className="text-xs text-muted">До 5 фото по 5 МБ · необязательно</p>}
             </div>
-            <p className="mt-2 text-xs text-muted">До 5 фото по 5 МБ · необязательно</p>
           </div>
         </>
       )}
-      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-      <Button type="submit" loading={busy} block>
-        {initial ? "Сохранить" : "Отправить отзыв"}
-      </Button>
+      {(error || step?.error) && <p role="alert" className="text-sm text-danger">{error || step?.error}</p>}
+      <div className="flex gap-2">
+        {step?.back && <Button type="button" variant="secondary" disabled={busy} onClick={() => step.back?.(formData())}>Назад</Button>}
+        <Button type="submit" loading={busy} className="flex-1">
+          {initial ? "Сохранить" : step && !step.last ? "Далее" : "Оставить отзыв"}
+        </Button>
+      </div>
     </form>
   );
 }
@@ -456,18 +474,83 @@ export function ReviewsSection({ username }: { username: string }) {
   );
 }
 
-/** Review block on the deal page: form for the buyer, the posted review (+ edit / answer) for both sides. */
-export function DealReview({ deal, onChange }: { deal: Deal; onChange: () => void }) {
+/** Keep each line's files and fields in memory until the buyer confirms the last step. */
+export function DealReview({ deal, onChange, onClose }: { deal: Deal; onChange: () => void; onClose: () => void }) {
+  const toast = useToast();
+  const [items] = useState(() => deal.items.filter((item) => item.canReview));
+  const [index, setIndex] = useState(0);
+  const [sent, setSent] = useState(0);
+  const [sending, setSending] = useState(false);
+  const [failure, setFailure] = useState("");
+  const [drafts, setDrafts] = useState<FormData[]>([]);
+  const flagged = useRef(false);
+  const viewing = !items.length;
+  const lines = viewing ? deal.items.filter((item) => item.review) : items;
+  const item = lines[index];
+  if (!item) return null;
+  const last = index === lines.length - 1;
+  const close = () => {
+    if (sending) return;
+    if (sent) onChange();
+    onClose();
+  };
+
+  const advance = async (draft: FormData) => {
+    const updated = drafts.slice();
+    updated[index] = draft;
+    setDrafts(updated);
+    setFailure("");
+    if (!last) {
+      setIndex(index + 1);
+      return;
+    }
+    setSending(true);
+    // The API accepts one order line at a time. Never send a successful line twice on retry.
+    let current = sent;
+    try {
+      for (; current < items.length; current++) {
+        const result = await api<{ moderation: string }>(`/requests/${deal.id}/review`, { body: updated[current] });
+        if (result.moderation === "flagged") flagged.current = true;
+        setSent(current + 1);
+      }
+      toast(flagged.current ? "Отправлено на проверку" : items.length > 1 ? "Отзывы отправлены" : "Отзыв отправлен");
+      onClose();
+      onChange();
+    } catch (e) {
+      setIndex(current);
+      setFailure(e instanceof ApiError ? (e.fields?.text ?? e.message) : "Не удалось отправить отзыв. Попробуйте снова.");
+    } finally {
+      setSending(false);
+    }
+  };
+
   return (
-    <div className="grid gap-3">
-      {deal.items
-        .filter((i) => i.canReview || i.review)
-        .map((item) => (
+    <Modal open title={viewing ? "Отзывы о товарах" : "Отзыв о товаре"} onClose={close}
+      headerAction={lines.length > 1 && <span aria-live="polite" className="rounded-full bg-ink/5 px-3 py-1 text-sm text-ink-2 tabular">{index + 1} из {lines.length}</span>}>
+      {viewing ? (
+        <>
           <ItemReview key={item.orderItemId} item={item} deal={deal} onChange={onChange} />
-        ))}
-    </div>
+          {lines.length > 1 && <div className="mt-3 flex justify-between">
+            <Button variant="secondary" disabled={!index} onClick={() => setIndex(index - 1)}>Назад</Button>
+            <Button onClick={() => last ? close() : setIndex(index + 1)}>{last ? "Готово" : "Далее"}</Button>
+          </div>}
+        </>
+      ) : (
+        <ReviewForm key={item.orderItemId} item={item} deal={deal} onDone={onChange}
+          step={{ draft: drafts[index], last, advance, error: failure,
+            back: index > sent ? (draft) => {
+              const updated = drafts.slice();
+              updated[index] = draft;
+              setDrafts(updated);
+              setFailure("");
+              setIndex(index - 1);
+            } : undefined,
+          }} />
+      )}
+    </Modal>
   );
 }
+
 export function ItemReview({ deal, item, onChange }: { deal: Deal; item: Deal["items"][number]; onChange: () => void }) {
   const toast = useToast();
   const [editing, setEditing] = useState(false);

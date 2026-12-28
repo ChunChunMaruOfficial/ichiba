@@ -69,6 +69,9 @@ export class ShopAssistant {
           JSON.stringify([t.messages, t.listing, t.seller, t.request, t.requestId])) return;
       if (pause || !safe) await tx.thread.update({ where: { id }, data: { assistantPaused: true } });
       if (!safe) return;
+      if (await tx.chatBlock.findFirst({ where: { OR: [
+        { userId: t.buyerId, otherId: t.sellerId }, { userId: t.sellerId, otherId: t.buyerId },
+      ] } })) return;
       const now = new Date();
       const m = await tx.message.create({ data: { senderId: t.sellerId, threadId: id, body: check.body,
         assistantReply: true, createdAt: now } });

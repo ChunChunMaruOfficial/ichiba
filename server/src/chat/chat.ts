@@ -43,10 +43,18 @@ const messageInclude = {
 type MessageRow = Prisma.MessageGetPayload<{ include: typeof messageInclude }>;
 
 const threadInclude = {
+  preferences: true,
   listing: { include: cardInclude },
   buyer: { select: { id: true, username: true } },
   seller: { select: { id: true, username: true, brandVerifiedAt: true, shopAssistant: true } },
-  request: { select: { id: true, number: true, status: true, eripStatus: true } },
+  request: { select: {
+    id: true, number: true, status: true, eripStatus: true, priceTotal: true,
+    items: { orderBy: { id: 'asc' }, select: {
+      listing: { select: { title: true, photos: {
+        orderBy: [{ isCover: 'desc' }, { order: 'asc' }], take: 1, select: { key: true, provider: true },
+      } } },
+    } },
+  } },
   // A few, so the preview can skip messages the viewer deleted for themselves.
   messages: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' }, take: 5, select: previewSelect },
 } satisfies Prisma.ThreadInclude;
@@ -133,15 +141,23 @@ export class ChatService {
 
   private serialize(t: ThreadRow, viewerId: string) {
     const role = t.buyerId === viewerId ? 'buyer' : 'seller';
+    const preference = t.preferences.find((p) => p.userId === viewerId);
     const readAt = role === 'buyer' ? t.buyerReadAt : t.sellerReadAt;
     const last = t.messages.find((m) => visible(m, viewerId));
     const newest = t.messages.find(m => visible(m, viewerId) && (role !== 'seller' || !m.assistantReply));
     return {
       id: t.id,
+      pinned: !!preference?.pinnedAt,
+      title: preference?.title ?? null,
       role,
       listing: serializeCard(t.listing),
       counterpart: role === 'buyer' ? { id: t.seller.id, username: t.seller.username } : t.buyer,
-      request: t.request,
+      request: t.request && {
+        id: t.request.id, number: t.request.number, status: t.request.status, eripStatus: t.request.eripStatus, priceTotal: t.request.priceTotal,
+        items: t.request.items.map(({ listing }) => ({
+          title: listing.title, thumbnail: listing.photos[0] ? photoUrls(listing.photos[0]).s : null,
+        })),
+      },
       lastMessage: last ? { orderEvent: last.orderEvent, body: (last.assistantReply ? "Ассистент · " : "") + previewText(last), mine: last.senderId === viewerId, createdAt: last.createdAt } : null,
       lastMessageAt: t.lastMessageAt,
       unread: !!newest && newest.senderId !== viewerId && (!readAt || readAt < newest.createdAt),
@@ -206,6 +222,53 @@ export class ChatService {
     return this.serialize(t, userId);
   }
 
+  private async blocking(userId: string, otherId: string) {
+    const rows = await this.prisma.chatBlock.findMany({
+      where: { OR: [{ userId, otherId }, { userId: otherId, otherId: userId }] },
+      select: { userId: true },
+    });
+    return { blocked: rows.some((r) => r.userId === userId), messagingDisabled: rows.length > 0 };
+  }
+
+  private async requireMessaging(userId: string, otherId: string) {
+    if ((await this.blocking(userId, otherId)).messagingDisabled) {
+      throw new ForbiddenException({ message: 'Обмен сообщениями недоступен' });
+    }
+  }
+
+  async preferences(userId: string, threadId: string, dto: z.infer<typeof PreferencesDto>) {
+    const { other } = await this.members(threadId, userId);
+    if (dto.blocked !== undefined) {
+      await this.setBlock(userId, other, dto.blocked);
+    } else {
+      const data = {
+        ...(dto.title !== undefined ? { title: dto.title || null } : {}),
+        ...(dto.pinned !== undefined ? { pinnedAt: dto.pinned ? new Date() : null } : {}),
+      };
+      await this.prisma.threadPreference.upsert({
+        where: { userId_threadId: { userId, threadId } },
+        create: { userId, threadId, ...data },
+        update: data,
+      });
+    }
+    return { ok: true };
+  }
+
+  async setBlock(userId: string, otherId: string, blocked: boolean) {
+    if (blocked) {
+      await this.prisma.chatBlock.upsert({
+        where: { userId_otherId: { userId, otherId } }, create: { userId, otherId }, update: {},
+      });
+    } else {
+      const result = await this.prisma.chatBlock.deleteMany({ where: { userId, otherId } });
+      if (!result.count) return { ok: true };
+    }
+    for (const id of [userId, otherId]) {
+      background(this.events.emit(id, { type: 'chat_access', data: {} }), 'chat-access');
+    }
+    return { ok: true };
+  }
+
   async removeThread(userId: string, id: string) {
     await this.members(id, userId);
     // Keep the thread and deal intact. The next visible message restores the row.
@@ -215,18 +278,23 @@ export class ChatService {
         data: { hiddenFor: { push: userId } },
       }),
       this.prisma.messagePin.deleteMany({ where: { threadId: id, userId, forAll: false } }),
+      this.prisma.threadPreference.deleteMany({ where: { threadId: id, userId } }),
     ]);
     return { ok: true };
   }
 
   async list(userId: string) {
-    const rows = await this.prisma.thread.findMany({
-      where: { OR: [{ buyerId: userId }, { sellerId: userId }], messages: { some: { deletedAt: null, NOT: { hiddenFor: { has: userId } } } } },
-      include: threadInclude,
-      orderBy: { lastMessageAt: 'desc' },
-      take: 100,
-    });
-    return { items: rows.map((t) => this.serialize(t, userId)) };
+    const visible: Prisma.ThreadWhereInput = {
+      OR: [{ buyerId: userId }, { sellerId: userId }],
+      messages: { some: { deletedAt: null, NOT: { hiddenFor: { has: userId } } } },
+    };
+    const pin = { userId, pinnedAt: { not: null } };
+    const [pinned, recent, blocks] = await Promise.all([
+      this.prisma.thread.findMany({ where: { ...visible, preferences: { some: pin } }, include: threadInclude, orderBy: { lastMessageAt: 'desc' } }),
+      this.prisma.thread.findMany({ where: { ...visible, preferences: { none: pin } }, include: threadInclude, orderBy: { lastMessageAt: 'desc' }, take: 100 }),
+      this.prisma.chatBlock.findMany({ where: { userId }, select: { other: { select: { id: true, username: true } } } }),
+    ]);
+    return { items: [...pinned, ...recent].map((t) => this.serialize(t, userId)), blockedUsers: blocks.map((b) => b.other) };
   }
 
   /** Messages the viewer can see, newest page first; `before` pages back in time. */
@@ -240,9 +308,11 @@ export class ChatService {
       orderBy: { createdAt: 'desc' },
       take: PAGE + 1,
     });
-    if (this.serialize(t, userId).unread) await this.markRead(t, userId);
+    const thread = this.serialize(t, userId);
+    const access = await this.blocking(userId, thread.counterpart.id);
+    if (thread.unread) await this.markRead(t, userId);
     return {
-      thread: this.serialize(t, userId),
+      thread: { ...thread, ...access },
       messages: messages
         .slice(0, PAGE)
         .reverse()
@@ -283,6 +353,7 @@ export class ChatService {
   /** "печатает…" for the other side; nothing is stored. */
   async typing(userId: string, id: string) {
     const { other } = await this.members(id, userId);
+    await this.requireMessaging(userId, other);
     await this.events.emit(other, { type: 'typing', data: { threadId: id } });
     return { ok: true };
   }
@@ -312,6 +383,8 @@ export class ChatService {
 
   async send(userId: string, id: string, input: { body: string; replyToId?: string; photoIds: string[]; videoIds: string[] }, onCreate?: (tx: Prisma.TransactionClient, messageId: string) => Promise<void>) {
     const t = await this.load(id, userId);
+    // Only server-generated ERIP order actions supply a transactional callback.
+    if (!onCreate) await this.requireMessaging(userId, t.buyerId === userId ? t.sellerId : t.buyerId);
     const photoIds = [...new Set(input.photoIds)];
     const videoIds = [...new Set(input.videoIds)];
     const hasMedia = photoIds.length + videoIds.length > 0;
@@ -380,6 +453,7 @@ export class ChatService {
   /** Shares a point on the map, like a location message in Telegram. The body is the preview line for lists. */
   async sendLocation(userId: string, id: string, point: { lat: number; lng: number; accuracy?: number; replyToId?: string }) {
     const t = await this.load(id, userId);
+    await this.requireMessaging(userId, t.buyerId === userId ? t.sellerId : t.buyerId);
     const replyToId = await this.replyTarget(id, userId, point.replyToId);
     const now = new Date();
     // ~10 cm precision is plenty; the device's own noise is far larger.
@@ -406,6 +480,7 @@ export class ChatService {
   /** Edits my text or caption within 48 h. The new text goes through the same antifraud checks. */
   async edit(userId: string, id: string, messageId: string, raw: string) {
     const { other, role, requestStatus } = await this.members(id, userId);
+    await this.requireMessaging(userId, other);
     const m = await this.target(id, messageId, userId);
     if (m.senderId !== userId) throw new ForbiddenException({ message: 'Можно изменить только своё сообщение' });
     if (m.orderEvent) throw new ForbiddenException('Событие заказа нельзя изменить');
@@ -467,6 +542,7 @@ export class ChatService {
   /** Pins for me, or for both sides (then the other side sees it live). */
   async pin(userId: string, id: string, messageId: string, forAll: boolean) {
     const { other } = await this.members(id, userId);
+    if (forAll) await this.requireMessaging(userId, other);
     await this.target(id, messageId, userId);
     const count = await this.prisma.messagePin.count({ where: { threadId: id, OR: [{ forAll: true }, { userId }] } });
     if (count >= 50) throw new BadRequestException({ message: 'Слишком много закреплённых сообщений — открепите старые' });
@@ -491,6 +567,7 @@ export class ChatService {
   /** One reaction per person: the same emoji again removes it, another one replaces it. */
   async react(userId: string, id: string, messageId: string, emoji: string | null) {
     const { other } = await this.members(id, userId);
+    await this.requireMessaging(userId, other);
     const m = await this.target(id, messageId, userId);
     const current = m.reactions.find((r) => r.userId === userId);
     if (!emoji || current?.emoji === emoji) await this.prisma.messageReaction.deleteMany({ where: { messageId, userId } });
@@ -538,6 +615,11 @@ const LocationDto = z.object({
   replyToId: z.uuid().optional(),
 });
 
+const PreferencesDto = z.object({
+  title: z.string().trim().max(60, 'Название — до 60 символов').optional(),
+  pinned: z.boolean().optional(),
+  blocked: z.boolean().optional(),
+}).strict().refine((v) => Object.keys(v).length === 1);
 const OpenDto = z.object({ listingId: Article.optional(), requestId: z.uuid().optional() });
 const SendDto = z.object({
   body: z.string().trim().max(2000, 'Не больше 2000 символов').default(''),
@@ -562,6 +644,16 @@ export class ChatController {
   @Post()
   open(@CurrentUser() user: AuthUser, @Body(new ZodPipe(OpenDto)) dto: z.infer<typeof OpenDto>) {
     return this.chat.open(user.id, dto);
+  }
+
+  @Put(':id/preferences')
+  preferences(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(PreferencesDto)) dto: z.infer<typeof PreferencesDto>) {
+    return this.chat.preferences(user.id, id, dto);
+  }
+
+  @Delete('blocks/:otherId')
+  unblock(@CurrentUser() user: AuthUser, @Param('otherId', ParseUUIDPipe) otherId: string) {
+    return this.chat.setBlock(user.id, otherId, false);
   }
 
   @Delete(':id')

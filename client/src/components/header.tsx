@@ -13,6 +13,7 @@ import useSWR from "swr";
 import { api } from "@/lib/api";
 import { glideToTop, HOME_REFRESH } from "@/lib/glide";
 import { timeAgo } from "@/lib/labels";
+import { DeleteNotification, NotificationIcon } from "./notification-controls";
 import { notificationHref, notificationText, type NotificationRow } from "@/lib/notifications";
 import { usePresence } from "@/lib/presence";
 import { getRecent, pushRecent, removeRecent } from "@/lib/recent-searches";
@@ -278,13 +279,21 @@ function NotificationsMenu({ unread }: { unread: number }) {
           ) : data.items.length === 0 ? (
             <p className="px-3 py-6 text-sm text-muted">Уведомлений пока нет</p>
           ) : (
-            <ul>
+            <ul className="max-h-[min(65dvh,36rem)] overflow-y-auto overscroll-contain">
               {data.items.map((n) => (
-                <li key={n.id}>
-                  <Link href={notificationHref(n)} onClick={() => setOpen(false)} className="flex flex-col gap-0.5 rounded-xl px-3 py-2.5 hover:bg-ink/5">
-                    <span className={clsx("text-sm", !n.readAt && "font-medium")}>{notificationText(n)}</span>
-                    <span className="text-xs text-muted">{timeAgo(n.createdAt)}</span>
+                <li key={n.id} className="flex items-start rounded-xl hover:bg-ink/5 focus-within:bg-ink/5">
+                  <Link href={notificationHref(n)} onClick={() => setOpen(false)} className="flex min-w-0 flex-1 items-start gap-2.5 py-2.5 pl-2">
+                    <NotificationIcon type={n.type} />
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className={clsx("text-sm [overflow-wrap:anywhere]", !n.readAt && "font-medium")}>{notificationText(n)}</span>
+                      <span className="text-xs text-muted">{timeAgo(n.createdAt)}</span>
+                    </span>
                   </Link>
+                  <DeleteNotification id={n.id} onDeleted={() => {
+                    void mutate((prev) => prev && { ...prev, items: prev.items.filter((item) => item.id !== n.id) });
+                    void refresh();
+                    window.dispatchEvent(new Event("ichiba:notification-removed"));
+                  }} />
                 </li>
               ))}
             </ul>
@@ -535,8 +544,7 @@ export function Main({ children }: { children: React.ReactNode }) {
   }, [pathname]);
   return (
     // Room at the bottom only for a flow's own fixed bar; elsewhere the footer keeps the tab bar's room below itself.
-    // Phones: a short page (an empty chat list) still fills the screen, so the footer always starts below it, never
-    // halfway up (3rem is the footer's top margin, footer.tsx).
+    // Keep the footer below the first screen. Its top margin is 3rem on phones and 4rem from md.
     <main
       ref={main}
       id="main"
@@ -544,7 +552,9 @@ export function Main({ children }: { children: React.ReactNode }) {
       tabIndex={-1}
       className={clsx(
         embedded && !focusedFlow(pathname) && "pb-[calc(76px+env(safe-area-inset-bottom))]",
-        focusedFlow(pathname) ? !isThread(pathname) && "pb-[calc(76px+env(safe-area-inset-bottom))] md:pb-0" : "max-md:min-h-[calc(100lvh-var(--header-h,57px)-3rem)]",
+        focusedFlow(pathname)
+          ? !isThread(pathname) && "pb-[calc(76px+env(safe-area-inset-bottom))] md:pb-0"
+          : "min-h-[calc(100lvh-var(--header-h,57px)-3rem)] md:min-h-[calc(100lvh-var(--header-h,57px)-4rem)]",
       )}
     >
       {children}

@@ -38,12 +38,14 @@ const FLY_OUT = "transform 200ms cubic-bezier(0.4, 0, 0.6, 1)";
  * on touch screens over a dimmed chat, next to the held message. Esc, a click outside or scrolling closes it.
  */
 export function MessageMenu({
+  label,
   anchor,
   actions,
   reactions,
   onReact,
   onClose,
 }: {
+  label?: string;
   anchor: MenuAnchor | null;
   actions: MenuAction[];
   reactions?: ChatReaction[];
@@ -57,7 +59,7 @@ export function MessageMenu({
   if (!mounted || !last) return null;
   const content = anchor ? { actions, reactions, onReact } : snapshot;
   const props = { closing, actions: content.actions, reactions: content.reactions, onReact: content.onReact, onClose };
-  return createPortal(last.touch && last.el ? <TouchMenu el={last.el} {...props} /> : <MenuBody anchor={last} {...props} />, document.body);
+  return createPortal(last.touch && last.el ? <TouchMenu el={last.el} {...props} /> : <MenuBody label={label} anchor={last} {...props} />, document.body);
 }
 
 interface TouchLayout {
@@ -269,6 +271,7 @@ function Actions({ actions, touch, onClose }: { actions: MenuAction[]; touch: bo
 }
 
 function MenuBody({
+  label,
   anchor,
   closing,
   actions,
@@ -276,6 +279,7 @@ function MenuBody({
   onReact,
   onClose,
 }: {
+  label?: string;
   anchor: MenuAnchor;
   closing: boolean;
   actions: MenuAction[];
@@ -360,7 +364,7 @@ function MenuBody({
       <div
         ref={card}
         role="menu"
-        aria-label="Действия с сообщением"
+        aria-label={label ?? "Действия с сообщением"}
         style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999, transformOrigin: pos?.origin }}
         className="menu-pop fixed flex w-max min-w-56 max-w-[calc(100vw-16px)] flex-col gap-2"
       >

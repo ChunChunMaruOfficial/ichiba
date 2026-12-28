@@ -23,8 +23,8 @@ export interface MyArticle {
 
 export type ArticleStatus = "DRAFT" | "AI_REJECTED" | "PENDING" | "REJECTED" | "PUBLISHED";
 
-/** What sending needs (the server checks the same); a draft may be anything shorter. 2000 characters ≈ 250–300 words. */
-export const ARTICLE_LIMITS = { title: [10, 120], description: [40, 300], body: [2000, 40_000] } as const;
+/** What sending needs (the server checks the same); a draft may be anything shorter. */
+export const ARTICLE_LIMITS = { title: [10, 120], description: [40, 300], body: [1500, 40_000] } as const;
 
 /** Each status as the author reads it, with the badge tone. */
 export const ARTICLE_STATUS: Record<ArticleStatus, { label: string; tone: "muted" | "warn" | "ai" | "danger" | "ok" }> = {
@@ -37,3 +37,17 @@ export const ARTICLE_STATUS: Record<ArticleStatus, { label: string; tone: "muted
 
 /** The author may change the text only before sending or after it came back. */
 export const editable = (s: ArticleStatus) => s === "DRAFT" || s === "AI_REJECTED" || s === "REJECTED";
+
+/** Match the whitespace normalization used when the API saves a draft. */
+export function articleErrors(fields: Pick<MyArticle, "title" | "description" | "rubric"> & { body: string }) {
+  const errors: Record<string, string> = {};
+  const rubric = fields.rubric.replace(/\s+/g, " ").trim();
+  if (!rubric) errors.rubric = "Выберите рубрику или впишите свою.";
+  else if (rubric.length < 2 || !/\p{L}/u.test(rubric)) errors.rubric = "В названии нужны буквы и хотя бы два символа.";
+  for (const key of ["title", "description", "body"] as const) {
+    const n = fields[key].replace(/\r\n?/g, "\n").replace(/[ \t]+$/gm, "").trim().length;
+    const min = ARTICLE_LIMITS[key][0];
+    if (n < min) errors[key] = `Минимум ${min} символов · сейчас ${n}`;
+  }
+  return errors;
+}

@@ -4,13 +4,13 @@ import { TitleWithKanji } from "@/components/sections";
 import { Chochin } from "@/components/shop/chochin";
 import clsx from "clsx";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSWRConfig } from "swr";
 import useSWRInfinite from "swr/infinite";
 import { RequireAuth } from "@/components/require-auth";
 import { useSession } from "@/components/session";
-import { useToast } from "@/components/toast";
-import { Button, Chip, EmptyState, ErrorState, IconX, Skeleton } from "@/components/ui";
+import { DeleteNotification, NotificationIcon } from "@/components/notification-controls";
+import { Button, Chip, EmptyState, ErrorState, Skeleton } from "@/components/ui";
 import { api } from "@/lib/api";
 import { timeAgo } from "@/lib/labels";
 import { notificationHref, notificationText, type NotificationRow } from "@/lib/notifications";
@@ -28,32 +28,6 @@ const GROUPS: Array<[string, string, (t: string) => boolean]> = [
 
 type NotificationPage = { items: NotificationRow[]; hasMore: boolean };
 
-function DeleteNotification({ id, onDeleted }: { id: string; onDeleted: () => void }) {
-  const [pending, setPending] = useState(false);
-  const toast = useToast();
-  return (
-    <button
-      type="button"
-      aria-label="Удалить уведомление"
-      title="Удалить уведомление"
-      disabled={pending}
-      className="grid size-11 shrink-0 place-items-center rounded-full text-muted transition hover:bg-danger/10 hover:text-danger disabled:opacity-50 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
-      onClick={async () => {
-        setPending(true);
-        try {
-          await api(`/notifications/${id}`, { method: "DELETE" });
-          onDeleted();
-        } catch {
-          setPending(false);
-          toast("Не удалось удалить уведомление. Попробуйте ещё раз.", { tone: "error" });
-        }
-      }}
-    >
-      <IconX className="size-5" />
-    </button>
-  );
-}
-
 /** Activity page (frame 15): every notification, newest first, with a link to act on it. */
 function Notifications() {
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -68,6 +42,12 @@ function Notifications() {
   const items = (data ?? []).flatMap((p) => p.items).filter((n) => GROUPS.find(([k]) => k === group)![2](n.type));
   const hasMore = data?.at(-1)?.hasMore;
   const unread = (data ?? []).flatMap((p) => p.items).some((n) => !n.readAt);
+
+  useEffect(() => {
+    const reload = () => { void mutate(); };
+    window.addEventListener("ichiba:notification-removed", reload);
+    return () => window.removeEventListener("ichiba:notification-removed", reload);
+  }, [mutate]);
 
   function onDeleted(id: string) {
     const withoutDeleted = (page: NotificationPage) => ({ ...page, items: page.items.filter((item) => item.id !== id) });
@@ -133,7 +113,10 @@ function Notifications() {
                   onClick={() => !n.readAt && void api(`/notifications/${n.id}/read`, { method: "POST" }).then(() => refresh())}
                   className="flex min-w-0 flex-1 items-start gap-3 rounded-2xl py-3.5 pl-3"
                 >
-                  <span className={clsx("mt-2 size-2 shrink-0 rounded-full", n.readAt ? "bg-transparent" : "bg-danger")} aria-label={n.readAt ? undefined : "Новое"} />
+                  <span className="relative shrink-0">
+                    <NotificationIcon type={n.type} />
+                    {!n.readAt && <span className="absolute right-0 top-0 size-2 rounded-full bg-danger ring-2 ring-paper" aria-label="Новое" />}
+                  </span>
                   <span className="min-w-0 flex-1">
                     <span className={clsx("block text-[15px]", !n.readAt && "font-medium")}>{notificationText(n)}</span>
                     <span className="text-xs text-muted">{timeAgo(n.createdAt)}</span>

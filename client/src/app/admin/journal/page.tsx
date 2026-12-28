@@ -8,12 +8,14 @@ import useSWR from "swr";
 import { useDialog } from "@/components/dialog";
 import { MdPreview } from "@/components/journal/md-preview";
 import { useToast } from "@/components/toast";
-import { Badge, Button, Chip, EmptyState, Spinner } from "@/components/ui";
+import { Badge, Button, ButtonLink, Chip, EmptyState, Spinner } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { ARTICLE_STATUS, type MyArticle } from "@/lib/journal-drafts";
 import { rubricBySlug } from "@/lib/journal-rubrics";
 
 interface Row extends MyArticle {
+  editorial: boolean;
+  scheduled: boolean;
   body: string;
   aiVerdict: { checked?: boolean; fits?: boolean; topic?: string | null; reasons?: string[]; providers?: string[]; offShare?: number } | null;
   reviewedAt: string | null;
@@ -23,6 +25,8 @@ interface Row extends MyArticle {
 
 const TABS = [
   ["PENDING", "На проверке"],
+  ["DRAFT", "Мои черновики"],
+  ["SCHEDULED", "Отложенные"],
   ["PUBLISHED", "Опубликованы"],
   ["REJECTED", "Возвращены"],
   ["AI_REJECTED", "Отсеял ИИ"],
@@ -46,12 +50,39 @@ export default function AdminJournalPage() {
 function Queue() {
   const params = useSearchParams();
   // A link from Telegram (?id=) opens that article under «Все», whatever happened to it since.
-  const [tab, setTab] = useState<(typeof TABS)[number][0]>(params.get("id") ? "all" : "PENDING");
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>(params.get("id") ? "all" : TABS.find(([key]) => key === params.get("tab"))?.[0] ?? "PENDING");
   const [open, setOpen] = useState<string | null>(params.get("id"));
-  const { data, mutate } = useSWR<{ items: Row[]; pending: number }>(`/admin/journal?status=${tab}`);
-  const { prompt } = useDialog();
+  const { data, mutate } = useSWR<{ items: Row[]; pending: number }>(`/admin/journal?status=${tab}`, { refreshInterval: tab === "SCHEDULED" ? 30000 : 0 });
+  const { prompt, confirm } = useDialog();
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
+
+  const deleteDraft = async (r: Row) => {
+    if (!(await confirm({ title: "Удалить черновик?", message: r.title || "Без заголовка", confirmLabel: "Удалить", danger: true }))) return;
+    setBusy(r.id);
+    try {
+      await api(`/admin/journal/drafts/${r.id}`, { method: "DELETE" });
+      await mutate();
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Не удалось удалить черновик", { tone: "error" });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const unschedule = async (r: Row) => {
+    setBusy(r.id);
+    try {
+      await api(`/admin/journal/drafts/${r.id}/unschedule`, { method: "POST" });
+      toast("Публикация отменена, статья в черновиках");
+      setTab("DRAFT");
+      await mutate();
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Не получилось", { tone: "error" });
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const publish = async (r: Row) => {
     setBusy(r.id);
@@ -92,6 +123,7 @@ function Queue() {
   return (
     <div>
       <div className="mb-6 flex flex-wrap items-center gap-2">
+        <ButtonLink href="/admin/journal/write">Написать статью</ButtonLink>
         {TABS.map(([key, label]) => (
           <Chip key={key} active={tab === key} onClick={() => setTab(key)}>
             {label}
@@ -121,23 +153,23 @@ function Queue() {
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-                      <Badge tone={s.tone}>{s.label}</Badge>
+                      <Badge tone={r.scheduled ? "warn" : s.tone}>{r.scheduled ? "Отложена" : s.label}</Badge>
                       <span>{rubricBySlug(r.rubric)?.name ?? `«${r.rubric}» (своя рубрика)`}</span>·
-                      <Link href={`/u/${r.author.username}`} target="_blank" className="font-medium text-ink-2 hover:underline">
+                      {r.editorial ? <span>Адам Шеркауи · Редакция ichiba</span> : <Link href={`/u/${r.author.username}`} target="_blank" className="font-medium text-ink-2 hover:underline">
                         @{r.author.username}
-                      </Link>
-                      {(r.author.blockedAt || r.author.deletedAt || r.author.listingsHiddenAt) && <Badge tone="danger">{r.author.deletedAt ? "удалён" : r.author.blockedAt ? "заблокирован" : "аккаунт скрыт"}</Badge>}
-                      <span>· отправлена {date(r.submittedAt)}</span>
+                      </Link>}
+                      {!r.editorial && (r.author.blockedAt || r.author.deletedAt || r.author.listingsHiddenAt) && <Badge tone="danger">{r.author.deletedAt ? "удалён" : r.author.blockedAt ? "заблокирован" : "аккаунт скрыт"}</Badge>}
+                      <span>· {r.scheduled ? "выйдет " + date(r.publishedAt) : r.status === "DRAFT" ? "изменена " + date(r.updatedAt) : r.status === "PUBLISHED" ? "вышла " + date(r.publishedAt) : "отправлена " + date(r.submittedAt)}</span>
                       <span>· {r.words} слов</span>
                     </div>
-                    <p className="mt-1.5 text-lg font-semibold leading-snug">{r.title}</p>
+                    <p className="mt-1.5 text-lg font-semibold leading-snug">{r.title || "Без заголовка"}</p>
                     <p className="mt-1 text-[15px] text-ink-2">{r.description}</p>
                     {/* What the AI said about the topic: advice for the reader of the queue, never the decision. */}
-                    <p className={clsx("mt-2 rounded-xl px-3 py-2 text-sm", !v?.checked ? "bg-warn-soft" : v.fits ? "bg-ai-soft" : "bg-danger-soft")}>
+                    {!r.editorial && <p className={clsx("mt-2 rounded-xl px-3 py-2 text-sm", !v?.checked ? "bg-warn-soft" : v.fits ? "bg-ai-soft" : "bg-danger-soft")}>
                       <b className="font-semibold">ИИ:</b>{" "}
                       {!v ? "не проверял" : !v.checked ? "ни одна модель не ответила — проверьте тему сами" : v.fits ? `тема подходит${v.topic ? ` — «${v.topic}»` : ""}` : `тема не подходит${v.reasons?.length ? `: ${v.reasons[0]}` : ""}`}
                       {v?.providers?.length ? <span className="text-muted"> · {v.providers.join(", ")}</span> : null}
-                    </p>
+                    </p>}
                     {r.rejectReason && r.status !== "AI_REJECTED" && (
                       <p className="mt-2 text-sm text-ink-2">
                         <b className="font-semibold">Причина возврата:</b> {r.rejectReason} {r.reviewedBy && <span className="text-muted">· {r.reviewedBy}, {date(r.reviewedAt)}</span>}
@@ -162,17 +194,20 @@ function Queue() {
                   <Button size="sm" variant="secondary" onClick={() => setOpen(expanded ? null : r.id)}>
                     {expanded ? "Свернуть текст" : "Читать текст"}
                   </Button>
-                  {r.status !== "PUBLISHED" && (
+                  {r.status === "DRAFT" && <ButtonLink size="sm" href={`/admin/journal/write?id=${r.id}`}>Редактировать</ButtonLink>}
+                  {r.status === "DRAFT" && <Button size="sm" variant="danger" loading={busy === r.id} onClick={() => void deleteDraft(r)}>Удалить</Button>}
+                  {r.scheduled && <Button size="sm" loading={busy === r.id} onClick={() => void unschedule(r)}>Вернуть в черновики</Button>}
+                  {!r.editorial && r.status !== "PUBLISHED" && (
                     <Button size="sm" loading={busy === r.id} onClick={() => void publish(r)}>
                       Опубликовать
                     </Button>
                   )}
-                  {r.status === "PUBLISHED" && (
+                  {!r.scheduled && r.status === "PUBLISHED" && (
                     <Link href={`/journal/${r.slug}`} target="_blank" className="px-2 text-sm font-medium text-indigo hover:underline">
                       Открыть в журнале
                     </Link>
                   )}
-                  {(r.status === "PENDING" || r.status === "PUBLISHED" || r.status === "AI_REJECTED") && (
+                  {!r.scheduled && (r.status === "PENDING" || r.status === "PUBLISHED" || r.status === "AI_REJECTED") && (
                     <Button size="sm" variant={r.status === "PUBLISHED" ? "danger" : "secondary"} disabled={busy === r.id} onClick={() => void reject(r)}>
                       {r.status === "PUBLISHED" ? "Снять с журнала" : "Вернуть автору"}
                     </Button>

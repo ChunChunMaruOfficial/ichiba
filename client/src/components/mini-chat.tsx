@@ -6,10 +6,12 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import { api, ApiError } from "@/lib/api";
-import { } from "@/lib/labels";
+import { ThreadCover, threadTitle } from "@/components/chat/thread-cover";
+import { dealTimeline } from "./chat/deal-timeline";
+import { BlockedNotice, ThreadMenu } from "./chat/thread-menu";
 import { useMoney } from "@/lib/money";
 import { usePresence } from "@/lib/presence";
-import type { ChatMessage, ThreadSummary } from "@/lib/types";
+import type { ChatMessage, Deal, ThreadSummary } from "@/lib/types";
 import { previewOf } from "./chat/composer";
 import { IconSend } from "./chat/icons";
 import { LIVE_MESSAGE_EVENT, LIVE_TYPING_EVENT, type LiveMessage, useSession } from "./session";
@@ -166,10 +168,12 @@ function MiniChatCard({ id, closing, onClose }: { id: string; closing: boolean; 
     };
   }, [id, mutate, refresh]);
 
+  const { data: deal } = useSWR<Deal>(data?.thread.request ? "/requests/" + data.thread.request.id : null);
   const messages = data?.messages.slice(-4) ?? [];
+  const timeline = dealTimeline(messages, deal, true, money.format).slice(-6);
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" });
-  }, [messages.length]);
+  }, [messages.length, deal]);
 
   // Esc closes.
   const last = data?.messages.at(-1)?.createdAt;
@@ -182,7 +186,7 @@ function MiniChatCard({ id, closing, onClose }: { id: string; closing: boolean; 
 
   const send = async (text: string) => {
     const body = text.trim();
-    if (!body || sending) return;
+    if (!body || sending || data?.thread.messagingDisabled) return;
     setSending(true);
     setDraft("");
     const temp = outgoing(body);
@@ -247,17 +251,17 @@ function MiniChatCard({ id, closing, onClose }: { id: string; closing: boolean; 
 
       {t && (
         <header className="flex items-center gap-3 border-b border-line px-4 pb-2 pt-1 md:hidden">
-          <Link href={`/item/${t.listing.id}`} onClick={() => onClose()} aria-label={t.listing.title} className="h-12 w-10 shrink-0 overflow-hidden rounded-lg bg-paper">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            {t.listing.cover && <img src={t.listing.cover.urls.s} alt="" className="size-full object-contain" />}
+          <Link href={`/item/${t.listing.id}`} onClick={() => onClose()} aria-label={threadTitle(t)} className="shrink-0">
+            <ThreadCover thread={t} small />
           </Link>
           <Link href={`/messages/${id}`} onClick={() => onClose()} className="min-w-0 flex-1">
-            <span className="block truncate font-semibold">@{t.counterpart.username}</span>
+            <span className="block truncate font-semibold">{t.title || "@" + t.counterpart.username}</span>
             <span className="flex gap-1 text-sm text-ink-2">
-              <span className="truncate">{typing ? "печатает…" : t.listing.title}</span>
-              <span className="shrink-0">· {money.format(t.listing.price)}</span>
+              <span className="truncate">{typing ? "печатает…" : threadTitle(t)}</span>
+              <span className="shrink-0">· {money.format(deal?.priceTotal ?? t.request?.priceTotal ?? t.listing.price)}</span>
             </span>
           </Link>
+          <ThreadMenu thread={t} onDeleted={() => onClose(last)} />
         </header>
       )}
       <header className="hidden items-center gap-3 px-4 pb-3 pt-4 md:flex">
@@ -268,7 +272,7 @@ function MiniChatCard({ id, closing, onClose }: { id: string; closing: boolean; 
             </span>
             <div className="min-w-0 flex-1 leading-tight">
               <p className="truncate font-semibold">
-                @{t.counterpart.username}
+                {t.title || "@" + t.counterpart.username}
                 <span className="ml-1.5 text-xs font-normal text-muted">{t.role === "buyer" ? "продавец" : "покупатель"}</span>
               </p>
               <p className="truncate text-xs text-muted">{typing ? <span className="text-shu">печатает…</span> : "новое сообщение"}</p>
@@ -277,6 +281,7 @@ function MiniChatCard({ id, closing, onClose }: { id: string; closing: boolean; 
         ) : (
           <span className="h-10 flex-1" />
         )}
+        {t && <ThreadMenu thread={t} onDeleted={() => onClose(last)} />}
         <Link href={`/messages/${id}`} onClick={() => onClose()} aria-label="Открыть переписку" title="Открыть переписку" className="grid size-9 place-items-center rounded-full text-ink-2 hover:bg-ink/5 hover:text-ink">
           <IconExpand className="size-[18px]" />
         </Link>
@@ -287,19 +292,20 @@ function MiniChatCard({ id, closing, onClose }: { id: string; closing: boolean; 
 
       {t && (
         <Link href={`/item/${t.listing.id}`} onClick={() => onClose()} className="mx-4 hidden items-center gap-3 rounded-2xl bg-paper md:flex p-2 pr-3 transition-colors hover:bg-surface-sunk">
-          <span className="w-10 shrink-0 overflow-hidden rounded-lg bg-skeleton" style={{ aspectRatio: "4 / 5" }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            {t.listing.cover && <img src={t.listing.cover.urls.s} alt="" width={40} height={50} className="size-full object-contain" />}
-          </span>
-          <span className="min-w-0 flex-1 truncate text-sm">{t.listing.title}</span>
-          <span className="hang-tag shrink-0 text-xs">{money.format(t.listing.price)}</span>
+          <ThreadCover thread={t} small />
+          <span className="min-w-0 flex-1 line-clamp-2 text-sm">{threadTitle(t)}</span>
+          <span className="hang-tag shrink-0 text-xs">{money.format(deal?.priceTotal ?? t.request?.priceTotal ?? t.listing.price)}</span>
         </Link>
       )}
 
       <div ref={list} className="flex max-h-[30vh] min-h-16 flex-col gap-1.5 overflow-y-auto overscroll-contain px-4 py-3 md:max-h-56" aria-live="polite">
         {!data
           ? [0, 1].map((i) => <span key={i} className={clsx("skeleton h-8 rounded-2xl", i ? "w-1/2 self-end" : "w-2/3")} />)
-          : messages.map((m) => (
+          : timeline.map((m) => "dealNotice" in m || m.orderEvent ? (
+              <p key={m.id} className="self-center break-words text-center text-xs text-muted">
+                {"dealNotice" in m ? m.dealNotice : m.body} · {new Date(m.createdAt).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}
+              </p>
+            ) : (
               <p
                 key={m.id}
                 className={clsx(
@@ -313,7 +319,7 @@ function MiniChatCard({ id, closing, onClose }: { id: string; closing: boolean; 
             ))}
       </div>
 
-      {t && !repliedAlready && !hasDraft && (
+      {t && !t.messagingDisabled && !repliedAlready && !hasDraft && (
         <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-4 pb-2">
           {QUICK[t.role].map((q) => (
             <button key={q} type="button" onClick={() => void send(q)} className="chip h-8 shrink-0 px-3 text-[13px]">
@@ -323,7 +329,7 @@ function MiniChatCard({ id, closing, onClose }: { id: string; closing: boolean; 
         </div>
       )}
 
-      <form
+      {t?.messagingDisabled ? <BlockedNotice thread={t} /> : <form
         className="flex items-center gap-2 border-t border-line px-3 py-2.5"
         onSubmit={(e) => {
           e.preventDefault();
@@ -352,7 +358,7 @@ function MiniChatCard({ id, closing, onClose }: { id: string; closing: boolean; 
         >
           <IconSend className="size-5" />
         </button>
-      </form>
+      </form>}
     </section>
   );
 }
