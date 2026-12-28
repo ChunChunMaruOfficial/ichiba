@@ -13,6 +13,7 @@ vi.mock("@/components/toast", () => ({ useToast: () => vi.fn() }));
 vi.mock("@/components/drag-row", () => ({ DragRow: ({ children }: { children: ReactNode }) => children }));
 vi.mock("swr", () => ({ default: () => ({}) }));
 beforeEach(() => {
+  vi.clearAllMocks();
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   vi.stubGlobal("URL", class extends URL {
@@ -20,7 +21,7 @@ beforeEach(() => {
     static revokeObjectURL() {}
   });
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { window.history.replaceState(null, "", "/"); cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 const order = {
   id: "order", number: 42, role: "buyer", status: "COMPLETED", deliveryMethod: "IN_PERSON",
@@ -68,9 +69,73 @@ test("cart reviews target the chosen order line, with removable previews", async
   fireEvent.change(modal.getByRole("textbox"), { target: { value: "Хорошо сидит" } });
   fireEvent.change(modal.getByLabelText("Добавить фото"), { target: { files: [new File(["x"], "x.jpg", { type: "image/jpeg" })] } });
   fireEvent.click(modal.getByRole("button", { name: "Удалить x.jpg" }));
-  fireEvent.click(modal.getByText("Отправить отзыв"));
+  fireEvent.click(modal.getByText("Оставить отзыв"));
   await waitFor(() => expect(update).toHaveBeenCalledOnce());
   const body = vi.mocked(api).mock.calls[0][1]?.body as FormData;
   expect(body.get("orderItemId")).toBe("M");
   expect(body.getAll("photos")).toHaveLength(0);
+});
+
+function fillReview(text: string) {
+  fireEvent.click(screen.getByRole("radio", { name: "5 из 5" }));
+  fireEvent.click(screen.getByText("По размеру"));
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: text } });
+}
+
+test("deal reviews show one line, retain drafts on back and submit only on the final step", async () => {
+  window.history.replaceState(null, "", "/#review");
+  const update = vi.fn();
+  render(<DealPanel deal={order} onChange={update} />);
+  expect(screen.getByText("1 из 2")).toBeTruthy();
+  expect(screen.queryByText("Рубашка · M")).toBeNull();
+  fireEvent.click(screen.getByText("Далее"));
+  expect(screen.getByRole("alert").textContent).toBe("Поставьте оценку");
+  fillReview("Первая");
+  fireEvent.change(screen.getByLabelText("Добавить фото"), { target: { files: [new File(["x"], "x.jpg", { type: "image/jpeg" })] } });
+  fireEvent.click(screen.getByText("Далее"));
+  expect(screen.queryByText("Рубашка · S")).toBeNull();
+  expect(screen.getByText("2 из 2")).toBeTruthy();
+  fillReview("Вторая");
+  fireEvent.click(screen.getByText("Назад"));
+  expect(screen.getByDisplayValue("Первая")).toBeTruthy();
+  expect(screen.getByLabelText("Удалить x.jpg")).toBeTruthy();
+  fireEvent.click(screen.getByText("Далее"));
+  expect(screen.getByDisplayValue("Вторая")).toBeTruthy();
+  expect(api).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Оставить отзыв"));
+  await waitFor(() => expect(update).toHaveBeenCalledOnce());
+  expect(vi.mocked(api).mock.calls.map(([, options]) => {
+    const data = options?.body as FormData;
+    return [data.get("orderItemId"), data.get("text"), data.getAll("photos").length];
+  })).toEqual([["S", "Первая", 1], ["M", "Вторая", 0]]);
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("retry skips reviews already sent", async () => {
+  window.history.replaceState(null, "", "/#review");
+  vi.mocked(api).mockResolvedValueOnce({}).mockRejectedValueOnce(new Error("offline"));
+  render(<DealPanel deal={order} onChange={vi.fn()} />);
+  fillReview("Первая");
+  fireEvent.click(screen.getByText("Далее"));
+  fillReview("Вторая");
+  fireEvent.click(screen.getByText("Оставить отзыв"));
+  await screen.findByRole("alert");
+  fireEvent.click(screen.getByText("Оставить отзыв"));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(vi.mocked(api).mock.calls.map(([, options]) => (options?.body as FormData).get("orderItemId"))).toEqual(["S", "M", "M"]);
+});
+
+test("the review button next to a price opens only that variant and returns to the receipt", async () => {
+  const update = vi.fn();
+  render(<DealPanel deal={order} onChange={update} />);
+  fireEvent.click(screen.getByRole("button", { name: "Детали заказа" }));
+  fireEvent.click(screen.getByRole("button", { name: "Оставить отзыв — Рубашка · M" }));
+  expect(screen.queryByText("Рубашка · S")).toBeNull();
+  expect(screen.queryByText("Далее")).toBeNull();
+  fillReview("Только размер M");
+  fireEvent.click(screen.getByRole("button", { name: "Оставить отзыв" }));
+  await waitFor(() => expect(update).toHaveBeenCalledOnce());
+  expect(api).toHaveBeenCalledOnce();
+  expect((vi.mocked(api).mock.calls[0][1]?.body as FormData).get("orderItemId")).toBe("M");
+  expect(screen.getByText("Итого")).toBeTruthy();
 });

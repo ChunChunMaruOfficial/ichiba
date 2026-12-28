@@ -22,7 +22,7 @@ import { PUBLIC_PROFILE } from '../users/visibility.js';
  * Readers' articles in the journal. Any signed-in user writes one in the editor (/journal/write); sending it, the AI
  * checks the topic and nothing else (is it about clothes, fashion, buying and selling them…); a fitting article
  * waits in the admin's queue (/admin/journal), where a person reads it and publishes or returns it with a reason.
- * The editorial articles stay MDX files in the client; the client merges both lists (lib/journal.ts).
+ * Editorial posts can also be scheduled by admins; the client merges both lists (lib/journal.ts).
  */
 
 /**
@@ -33,8 +33,8 @@ const RUBRICS = ['sell', 'buy', 'brands-by', 'vintage', 'care', 'data'] as const
 const OWN_RUBRIC = [2, 40] as const;
 const isRubric = (r: string) => (RUBRICS as readonly string[]).includes(r);
 
-/** What sending needs; a draft may be anything shorter. 2000 characters ≈ 250–300 words — a full story, not a stub. */
-const LIMITS = { title: [10, 120], description: [40, 300], body: [2000, 40_000] } as const;
+/** What sending needs; a draft may be anything shorter. */
+const LIMITS = { title: [10, 120], description: [40, 300], body: [1500, 40_000] } as const;
 /** Drafts and returned articles an author may keep at once (published ones don't count). */
 const MAX_UNPUBLISHED = 30;
 /** Statuses the author can still edit; PENDING is withdrawn first, PUBLISHED is final. */
@@ -53,6 +53,7 @@ const DraftDto = z.object({
   /** The author marked the text (or the cover) as made with AI help; shown as a note on the page (Google: AI content is fine when it is useful and reviewed). */
   aiAssisted: z.boolean().optional(),
 });
+const ReleaseDto = z.object({ publishAt: z.string().datetime().optional() }).strict();
 const ReasonDto = z.object({ reason: z.string().trim().min(3, 'Напишите причину — её увидит автор').max(1000) });
 
 const bool = z.union([z.boolean(), z.enum(['true', 'false']).transform((v) => v === 'true')]).catch(true);
@@ -113,7 +114,7 @@ export class JournalService {
   /** Every published reader's article, newest first, with its author's public card. Bodies included: the list is small. */
   async published() {
     const rows = await this.prisma.journalArticle.findMany({
-      where: { status: 'PUBLISHED', author: { ...PUBLIC_PROFILE, blockedAt: null } },
+      where: { status: 'PUBLISHED', publishedAt: { lte: new Date() }, OR: [{ editorial: true }, { author: { ...PUBLIC_PROFILE, blockedAt: null } }] },
       orderBy: { publishedAt: 'desc' },
       take: 500,
       include: {
@@ -133,7 +134,8 @@ export class JournalService {
         publishedAt: r.publishedAt,
         updatedAt: r.updatedAt,
         aiAssisted: r.aiAssisted,
-        author: {
+        editorial: r.editorial,
+        author: r.editorial ? { username: 'editorial', ready: true } : {
           username: r.author.username,
           /** The name the author gave in the «Автор» step; a verified brand's name or @nick as the fallback. */
           name: r.author.authorName?.trim() || (r.author.brandVerifiedAt ? (r.author.brandName ?? r.author.username) : null),
@@ -163,6 +165,7 @@ export class JournalService {
       description: r.description,
       body: r.body,
       cover: coverOf(r.cover),
+      editorial: r.editorial,
       status: r.status,
       /** The reason on AI_REJECTED (the AI's words) or REJECTED (the admin's). */
       rejectReason: r.rejectReason,
@@ -176,19 +179,19 @@ export class JournalService {
     };
   }
 
-  private async own(userId: string, id: string) {
+  private async own(userId: string, id: string, editorial = false) {
     const row = await this.prisma.journalArticle.findUnique({ where: { id }, include: { cover: coverSelect } });
-    if (!row || row.authorId !== userId) throw new NotFoundException({ message: 'Статья не найдена' });
+    if (!row || row.authorId !== userId || row.editorial !== editorial) throw new NotFoundException({ message: 'Статья не найдена' });
     return row;
   }
 
   async mine(userId: string) {
-    const rows = await this.prisma.journalArticle.findMany({ where: { authorId: userId }, orderBy: { updatedAt: 'desc' }, include: { cover: coverSelect } });
+    const rows = await this.prisma.journalArticle.findMany({ where: { authorId: userId, editorial: false }, orderBy: { updatedAt: 'desc' }, include: { cover: coverSelect } });
     return { items: rows.map((r) => ({ ...this.serialize(r), body: undefined })) };
   }
 
-  async one(userId: string, id: string) {
-    return this.serialize(await this.own(userId, id));
+  async one(userId: string, id: string, editorial = false) {
+    return this.serialize(await this.own(userId, id, editorial));
   }
 
   /** A cover is one of the author's own uploads that nothing else uses. */
@@ -199,14 +202,15 @@ export class JournalService {
     if (!photo || photo.ownerId !== userId || taken) throw new BadRequestException({ message: 'Эту обложку нельзя использовать — загрузите фото заново' });
   }
 
-  async create(userId: string, dto: z.infer<typeof DraftDto>) {
-    const open = await this.prisma.journalArticle.count({ where: { authorId: userId, status: { not: 'PUBLISHED' } } });
+  async create(userId: string, dto: z.infer<typeof DraftDto>, editorial = false) {
+    const open = await this.prisma.journalArticle.count({ where: { authorId: userId, editorial, status: { not: 'PUBLISHED' } } });
     if (open >= MAX_UNPUBLISHED) throw new ConflictException({ message: `У вас уже ${MAX_UNPUBLISHED} неопубликованных статей — допишите или удалите какую-нибудь` });
     await this.checkCover(userId, dto.coverId);
     const title = normalize(dto.title ?? '');
     const row = await this.prisma.journalArticle.create({
       data: {
         authorId: userId,
+        editorial,
         slug: slugFor(title, randomBytes(3).toString('hex')),
         rubric: dto.rubric ?? '',
         title,
@@ -220,8 +224,8 @@ export class JournalService {
     return this.serialize(row);
   }
 
-  async update(userId: string, id: string, dto: z.infer<typeof DraftDto>) {
-    const row = await this.own(userId, id);
+  async update(userId: string, id: string, dto: z.infer<typeof DraftDto>, editorial = false) {
+    const row = await this.own(userId, id, editorial);
     if (!EDITABLE.includes(row.status)) {
       throw new ConflictException({ message: row.status === 'PENDING' ? 'Статья на проверке — верните её в черновики, чтобы править' : 'Опубликованную статью править нельзя' });
     }
@@ -240,7 +244,7 @@ export class JournalService {
       },
     });
     if (!count) throw new ConflictException({ message: 'Статья уже отправлена на проверку' });
-    return this.one(userId, id);
+    return this.one(userId, id, editorial);
   }
 
   async remove(userId: string, id: string) {
@@ -267,18 +271,8 @@ export class JournalService {
   async submit(userId: string, id: string) {
     const row = await this.own(userId, id);
     if (!EDITABLE.includes(row.status)) throw new ConflictException({ message: row.status === 'PENDING' ? 'Статья уже на проверке' : 'Статья уже опубликована' });
+    this.validateArticle(row);
     const fields: Record<string, string> = {};
-    if (!row.rubric) fields.rubric = 'Выберите рубрику или впишите свою';
-    else if (!isRubric(row.rubric) && (row.rubric.length < OWN_RUBRIC[0] || !/\p{L}/u.test(row.rubric))) fields.rubric = `Название своей рубрики — от ${OWN_RUBRIC[0]} букв`;
-    const len = (k: keyof typeof LIMITS, label: string) => {
-      const n = (k === 'body' ? row.body : row[k]).length;
-      if (n < LIMITS[k][0]) fields[k] = `${label}: не короче ${LIMITS[k][0]} символов`;
-    };
-    len('title', 'Заголовок');
-    len('description', 'Подводка');
-    len('body', 'Текст');
-    if (Object.keys(fields).length) throw new BadRequestException({ message: 'Статья ещё не готова к отправке', fields });
-
     // Доверие к автору (E-E-A-T): статья выходит с карточкой автора, где обязаны быть имя (не «admin» и не email) и
     // внятное «О себе» — от 50 символов. Заполняется один раз в шаге «Автор» редактора и подставляется во все
     // статьи; статьи авторов без имени или био не индексируются, пока профиль не заполнен.
@@ -289,12 +283,12 @@ export class JournalService {
 
     // Дубли и плагиат: текст, дословно повторяющий опубликованный (или другую свою статью), возвращается автору.
     const candidates = await this.prisma.journalArticle.findMany({
-      where: { status: 'PUBLISHED' },
+      where: { status: 'PUBLISHED', publishedAt: { lte: new Date() } },
       orderBy: { publishedAt: 'desc' },
       take: 200,
       select: { id: true, title: true, body: true },
     });
-    const own = await this.prisma.journalArticle.findMany({ where: { authorId: userId, id: { not: id } }, select: { id: true, title: true, body: true } });
+    const own = await this.prisma.journalArticle.findMany({ where: { authorId: userId, editorial: false, id: { not: id } }, select: { id: true, title: true, body: true } });
     const twin = findDuplicate(row.body, [...candidates, ...own], id);
     if (twin) throw new ConflictException({ message: `Текст почти дословно повторяет статью «${twin.title}» — перепишите своими словами или напишите новую` });
 
@@ -312,6 +306,20 @@ export class JournalService {
     if (!count) throw new ConflictException({ message: 'Статья уже отправлена' });
     if (status === 'PENDING') background(this.tellAdmins(row.id, row.title, row.rubric, verdict.stored.topic), 'journal-telegram');
     return this.one(userId, id);
+  }
+
+  private validateArticle(row: { rubric: string; title: string; description: string; body: string }) {
+    const fields: Record<string, string> = {};
+    if (!row.rubric) fields.rubric = 'Выберите рубрику или впишите свою';
+    else if (!isRubric(row.rubric) && (row.rubric.length < OWN_RUBRIC[0] || !/\p{L}/u.test(row.rubric))) fields.rubric = `Название своей рубрики — от ${OWN_RUBRIC[0]} букв`;
+    const len = (k: keyof typeof LIMITS, label: string) => {
+      const n = (k === 'body' ? row.body : row[k]).length;
+      if (n < LIMITS[k][0]) fields[k] = `${label}: не короче ${LIMITS[k][0]} символов`;
+    };
+    len('title', 'Заголовок');
+    len('description', 'Подводка');
+    len('body', 'Текст');
+    if (Object.keys(fields).length) throw new BadRequestException({ message: 'Статья ещё не готова к отправке', fields });
   }
 
   private async checkTopic(row: { id: string; rubric: string; title: string; description: string; body: string }) {
@@ -348,8 +356,8 @@ export class JournalService {
    * scaled-content line: the machine proposes, the human reads, edits and confirms by saving). One model's answer is
    * enough here — nothing is accepted automatically, so a weak suggestion costs the author one look.
    */
-  async suggestSeo(userId: string, id: string) {
-    const row = await this.own(userId, id);
+  async suggestSeo(userId: string, id: string, editorial = false) {
+    const row = await this.own(userId, id, editorial);
     if (!this.ensemble.available) throw new ConflictException({ message: 'ИИ-помощник сейчас недоступен — заполните заголовок и подводку сами' });
     const input = { title: row.title, lead: row.description, text: clip(row.body, 6000) };
     const { votes } = await this.ensemble.run<SeoSuggestT>({
@@ -380,12 +388,53 @@ export class JournalService {
 
   // ---------- the admin's queue ----------
 
-  async adminList(status: string) {
-    const where: Prisma.JournalArticleWhereInput = status === 'all' ? { status: { not: 'DRAFT' } } : { status: status as JournalArticleStatus };
+  async release(admin: AuthUser, id: string, publishAt?: string) {
+    const row = await this.own(admin.id, id, true);
+    this.validateArticle(row);
+    const now = new Date();
+    const publishedAt = publishAt ? new Date(publishAt) : now;
+    if (publishAt && !(publishedAt > now)) throw new BadRequestException({ message: 'Выберите время в будущем' });
+    const { count } = await this.prisma.journalArticle.updateMany({
+      where: { id, status: 'DRAFT', updatedAt: row.updatedAt },
+      data: { status: 'PUBLISHED', publishedAt, submittedAt: now, reviewedAt: now, reviewedBy: admin.username, rejectReason: null },
+    });
+    if (!count) throw new ConflictException({ message: 'Статья изменилась — обновите страницу' });
+    await this.log(admin.id, id, publishAt ? 'journal_schedule' : 'journal_publish', row.title);
+    if (!publishAt) background(this.indexNow.submit([this.urlOf(row.slug)]), 'journal-indexnow');
+    return { ok: true };
+  }
+
+  async deleteDraft(admin: AuthUser, id: string) {
+    const { count } = await this.prisma.journalArticle.deleteMany({
+      where: { id, editorial: true, authorId: admin.id, status: 'DRAFT' },
+    });
+    if (!count) throw new NotFoundException({ message: 'Черновик не найден' });
+    return { ok: true };
+  }
+
+  async backToDraft(admin: AuthUser, id: string) {
+    const row = await this.own(admin.id, id, true);
+    const { count } = await this.prisma.journalArticle.updateMany({
+      where: { id, status: 'PUBLISHED', publishedAt: { gt: new Date() } },
+      data: { status: 'DRAFT', publishedAt: null, submittedAt: null, reviewedAt: null, reviewedBy: null },
+    });
+    if (!count) throw new ConflictException({ message: 'Статья уже не в расписании' });
+    await this.log(admin.id, id, 'journal_unschedule', row.title);
+    return { ok: true };
+  }
+
+  async adminList(status: string, adminId: string) {
+    const now = new Date();
+    const where: Prisma.JournalArticleWhereInput =
+      status === 'DRAFT' ? { editorial: true, authorId: adminId, status: 'DRAFT' } :
+      status === 'SCHEDULED' ? { editorial: true, authorId: adminId, status: 'PUBLISHED', publishedAt: { gt: now } } :
+      status === 'PUBLISHED' ? { status, publishedAt: { lte: now } } :
+      status === 'all' ? { status: { not: 'DRAFT' }, OR: [{ publishedAt: null }, { publishedAt: { lte: now } }] } :
+      { status: status as JournalArticleStatus };
     const [rows, pending] = await Promise.all([
       this.prisma.journalArticle.findMany({
         where,
-        orderBy: status === 'PUBLISHED' ? { publishedAt: 'desc' } : { submittedAt: 'desc' },
+        orderBy: status === 'DRAFT' ? { updatedAt: 'desc' } : status === 'SCHEDULED' ? { publishedAt: 'asc' } : status === 'PUBLISHED' ? { publishedAt: 'desc' } : { submittedAt: 'desc' },
         take: 200,
         include: { cover: coverSelect, author: { select: { id: true, username: true, blockedAt: true, deletedAt: true, listingsHiddenAt: true } } },
       }),
@@ -393,7 +442,7 @@ export class JournalService {
     ]);
     return {
       pending,
-      items: rows.map((r) => ({ ...this.serialize(r), aiVerdict: r.aiVerdict, reviewedAt: r.reviewedAt, reviewedBy: r.reviewedBy, author: r.author })),
+      items: rows.map((r) => ({ ...this.serialize(r), scheduled: status === 'SCHEDULED', aiVerdict: r.aiVerdict, reviewedAt: r.reviewedAt, reviewedBy: r.reviewedBy, author: r.author })),
     };
   }
 
@@ -416,9 +465,19 @@ export class JournalService {
 
   /** Back to the author with a reason: from the queue, or off the journal if it was already published. */
   async reject(admin: AuthUser, id: string, reason: string) {
-    const row = await this.prisma.journalArticle.findUnique({ where: { id }, select: { status: true, authorId: true, title: true, slug: true } });
+    const row = await this.prisma.journalArticle.findUnique({ where: { id }, select: { editorial: true, publishedAt: true, status: true, authorId: true, title: true, slug: true } });
     if (!row) throw new NotFoundException({ message: 'Статья не найдена' });
     if (row.status === 'DRAFT') throw new ConflictException({ message: 'Автор ещё не отправил статью' });
+    if (row.editorial) {
+      const { count } = await this.prisma.journalArticle.updateMany({
+        where: { id, status: 'PUBLISHED', publishedAt: { lte: new Date() } },
+        data: { status: 'DRAFT', publishedAt: null, rejectReason: reason, reviewedAt: new Date(), reviewedBy: admin.username },
+      });
+      if (!count) throw new ConflictException({ message: 'Статья не опубликована' });
+      await this.log(admin.id, id, 'journal_unpublish', reason);
+      background(this.indexNow.submit([this.urlOf(row.slug)]), 'journal-indexnow');
+      return { ok: true };
+    }
     await this.prisma.journalArticle.update({ where: { id }, data: { status: 'REJECTED', rejectReason: reason, reviewedAt: new Date(), reviewedBy: admin.username } });
     await this.log(admin.id, id, row.status === 'PUBLISHED' ? 'journal_unpublish' : 'journal_reject', reason);
     await this.notifications.notify(row.authorId, 'journal_rejected', { title: row.title, note: reason, unpublished: row.status === 'PUBLISHED' });
@@ -499,9 +558,46 @@ export class AdminJournalController {
   constructor(private readonly journal: JournalService) {}
 
   @Get()
-  list(@Query('status') status = 'PENDING') {
-    const allowed = ['PENDING', 'PUBLISHED', 'REJECTED', 'AI_REJECTED', 'all'];
-    return this.journal.adminList(allowed.includes(status) ? status : 'PENDING');
+  list(@CurrentUser() admin: AuthUser, @Query('status') status = 'PENDING') {
+    const allowed = ['DRAFT', 'SCHEDULED', 'PENDING', 'PUBLISHED', 'REJECTED', 'AI_REJECTED', 'all'];
+    return this.journal.adminList(allowed.includes(status) ? status : 'PENDING', admin.id);
+  }
+
+  @Post('drafts')
+  create(@CurrentUser() admin: AuthUser, @Body(new ZodPipe(DraftDto)) dto: z.infer<typeof DraftDto>) {
+    return this.journal.create(admin.id, dto, true);
+  }
+
+  @Get('drafts/:id')
+  one(@CurrentUser() admin: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.journal.one(admin.id, id, true);
+  }
+
+  @Delete('drafts/:id')
+  remove(@CurrentUser() admin: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.journal.deleteDraft(admin, id);
+  }
+
+  @Patch('drafts/:id')
+  @Throttle({ default: { limit: 240, ttl: 3600_000 } })
+  update(@CurrentUser() admin: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(DraftDto)) dto: z.infer<typeof DraftDto>) {
+    return this.journal.update(admin.id, id, dto, true);
+  }
+
+  @Post('drafts/:id/seo-suggest')
+  @Throttle({ default: { limit: 20, ttl: 3600_000 } })
+  suggest(@CurrentUser() admin: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.journal.suggestSeo(admin.id, id, true);
+  }
+
+  @Post('drafts/:id/release')
+  release(@CurrentUser() admin: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(ReleaseDto)) dto: z.infer<typeof ReleaseDto>) {
+    return this.journal.release(admin, id, dto.publishAt);
+  }
+
+  @Post('drafts/:id/unschedule')
+  unschedule(@CurrentUser() admin: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.journal.backToDraft(admin, id);
   }
 
   @Post(':id/publish')

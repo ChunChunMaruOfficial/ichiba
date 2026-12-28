@@ -203,6 +203,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           // The preview line in the list may have changed (edited or deleted last message).
           void globalMutate("/threads");
           if (type === "message_delete") void mutate();
+        } else if (type === "chat_access") {
+          void globalMutate((key) => typeof key === "string" && (key === "/threads" || key.startsWith("/threads/")));
         } else if (type === "thread_pins") {
           window.dispatchEvent(new CustomEvent(LIVE_PINS_EVENT, { detail: data }));
         } else if (type === "counters") {

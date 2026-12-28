@@ -1,3 +1,4 @@
+import { EDITORIAL_AUTHOR } from "./journal-authors";
 import { describe, expect, it } from "vitest";
 import { assertArticleLd, articleCrumbs, articleLd, crumbsLd, faqLd } from "./journal-ld";
 import { rubricBySlug } from "./journal-rubrics";
@@ -81,5 +82,14 @@ describe("crumbsLd / faqLd", () => {
     const ld = faqLd(sample.faq) as { mainEntity: Array<{ name: string }> };
     expect(ld.mainEntity).toHaveLength(1);
     expect(ld.mainEntity[0].name).toBe(sample.faq[0].q);
+  });
+});
+
+it("credits the editorial writer without requiring a personal bio", () => {
+  const ld = articleLd({ ...sample, author: EDITORIAL_AUTHOR, community: true });
+  expect(ld.author).toMatchObject({
+    "@type": "Person",
+    name: "Адам Шеркауи",
+    url: expect.stringMatching(/journal\/authors\/adam-sherkaui$/),
   });
 });

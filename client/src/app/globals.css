@@ -2231,3 +2231,36 @@ html[data-immersive] [data-chrome="main"] {
     width: min(92cqw, calc(100cqh - 46px));
   }
 }
+
+/* A single review fits the sheet. Keep the generic sheet's safety overflow for zoom and the on-screen keyboard. */
+[data-sheet-scroll]:has(> .review-step) {
+  max-height: 100%;
+  padding-block: 1rem calc(1rem + var(--sheet-safe-bottom));
+}
+.review-step .floating-field > textarea.floating-control {
+  height: clamp(4rem, 11dvh, 6rem);
+  min-height: 0;
+  resize: none;
+}
+.review-step .chip {
+  height: 2rem;
+  padding-inline: .625rem;
+  font-size: .8125rem;
+}
+.review-step .field-hint { display: none; }
+@media (max-height: 760px) {
+  [data-sheet-viewport]:has(.review-step) { padding-block: 0; }
+  [data-sheet-scroll]:has(> .review-step) {
+    padding-block: .75rem calc(.75rem + var(--sheet-safe-bottom));
+  }
+  .review-step { gap: .5rem; }
+  .review-step .floating-field > textarea.floating-control { height: 4rem; }
+  .review-step details > div { margin-top: .375rem; }
+}
+@media (max-height: 650px), (max-width: 359px) {
+  .review-step { gap: .375rem; }
+  .review-step .chip { height: 1.75rem; padding-inline: .5rem; font-size: .75rem; }
+  .review-step legend { margin-bottom: .25rem; }
+  .review-step [role="radiogroup"] svg { width: 28px; height: 28px; }
+  .review-step > div:last-child button { padding-inline: .75rem; font-size: .875rem; }
+}

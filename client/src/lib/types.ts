@@ -417,6 +417,7 @@ export interface ListingDetail {
 export type ListingResponse = ListingDetail | { unavailable: "hidden" | "blocked"; id: string; seller: { username: string } };
 
 export interface Deal {
+  deliveryLog?: { code: string; title: string; details: string; at: string }[];
   erip?: { tree?: EripTree | null; status: "pending" | "review" | "rejected" | "paid"; url: string | null; receiptId: string | null } | null;
   sellerRating?: number | null;
   id: string;
@@ -575,11 +576,15 @@ export interface CartGroup {
 }
 
 export interface ThreadSummary {
+  title?: string | null;
+  pinned?: boolean;
+  blocked?: boolean;
+  messagingDisabled?: boolean;
   id: string;
   role: "buyer" | "seller";
   listing: Card;
   counterpart: { id: string; username: string; displayName?: string | null };
-  request: { id: string; number: number; status: RequestStatus; eripStatus?: string | null } | null;
+  request: { id: string; number: number; status: RequestStatus; eripStatus?: string | null; priceTotal?: number; items?: { title: string; thumbnail: string | null }[] } | null;
   lastMessage: { orderEvent?: boolean; body: string; mine: boolean; createdAt: string } | null;
   lastMessageAt: string;
   unread: boolean;

@@ -3,7 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import matter from "gray-matter";
 import GithubSlugger from "github-slugger";
-import { authorById, type Author } from "./journal-authors";
+import { EDITORIAL_AUTHOR, authorById, type Author } from "./journal-authors";
 import { rubricBySlug, rubricOrOwn, type Rubric } from "./journal-rubrics";
 import { serverFetch, SITE_URL } from "./server";
 
@@ -143,6 +143,7 @@ function parse(slug: string, raw: string): Article {
 
 /** A published reader's article as /journal/articles gives it. */
 interface CommunityRow {
+  editorial?: boolean;
   slug: string;
   rubric: string;
   title: string;
@@ -187,7 +188,7 @@ function fromCommunity(r: CommunityRow): Article | null {
   const updatedAt = r.updatedAt;
   const organization = r.author.authorType === "ORGANIZATION";
   const sameAs = (r.author.sameAs ?? []).filter((s) => /^https:\/\//i.test(s)).slice(0, 5);
-  const author: Author = {
+  const author: Author = r.editorial ? EDITORIAL_AUTHOR : {
     id: `u-${r.author.username}`,
     name: r.author.name?.trim() || r.author.brand || `@${r.author.username}`,
     role: r.author.jobTitle?.trim() || (r.author.brand ? "бренд на ichiba" : "автор ichiba"),
@@ -216,7 +217,7 @@ function fromCommunity(r: CommunityRow): Article | null {
     faq: [],
     related: [],
     draft: false,
-    indexed: r.author.ready !== false,
+    indexed: r.editorial || r.author.ready !== false,
     aiAssisted: r.aiAssisted === true,
     minutes: Math.max(1, Math.round(words / 180)),
     words,
@@ -244,9 +245,9 @@ function editorialArticles(): Promise<Article[]> {
   return cache;
 }
 
-/** Readers' published articles, refreshed every five minutes; none when the API can't answer (the page still builds). */
+/** Readers' published articles, refreshed every 30 seconds; none when the API can't answer (the page still builds). */
 async function communityArticles(): Promise<Article[]> {
-  const data = await serverFetch<{ items: CommunityRow[] }>("/journal/articles", 300);
+  const data = await serverFetch<{ items: CommunityRow[] }>("/journal/articles", 30);
   return (data?.items ?? []).map(fromCommunity).filter((a): a is Article => !!a);
 }
 

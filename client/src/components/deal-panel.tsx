@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ChatStage } from "./chat/chat-stage";
 import { DealActions } from "@/components/deal-actions";
-import { DealReview } from "@/components/reviews";
+import { DealReview, ItemReview } from "@/components/reviews";
 import { useToast } from "@/components/toast";
 import { DeliveryLabel } from "@/components/delivery-label";
 import { Button, ButtonLink, IconTruck, Field, IconCheck, IconReceipt, Modal, Textarea } from "@/components/ui";
@@ -119,6 +119,8 @@ export function DealPanel({ deal, onChange, strip }: { strip?: boolean; deal: De
   const money = useMoney();
   const [open, setOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [reviewId, setReviewId] = useState<string>();
+  const selected = deal.items.find((line) => line.orderItemId === reviewId && (line.canReview || line.review));
   const [reviewLink, setReviewLink] = useState(() => typeof window !== "undefined" && window.location.hash === "#review");
   const [dispute, setDispute] = useState(false);
   const next = deal.status === "COMPLETED" ? null : whatNext(deal);
@@ -145,11 +147,11 @@ export function DealPanel({ deal, onChange, strip }: { strip?: boolean; deal: De
       </button>
       <Modal
         open={open}
-        onClose={() => setOpen(false)}
-        title={historyOpen ? `История заказа №${deal.number}` : chatOrderLabel(deal.status, deal.role, deal.erip?.status)}
-        onBack={historyOpen ? () => setHistoryOpen(false) : undefined}
+        onClose={() => selected ? setReviewId(undefined) : setOpen(false)}
+        title={selected ? (selected.review ? "Ваш отзыв" : "Отзыв о товаре") : historyOpen ? `История заказа №${deal.number}` : chatOrderLabel(deal.status, deal.role, deal.erip?.status)}
+        onBack={selected ? () => setReviewId(undefined) : historyOpen ? () => setHistoryOpen(false) : undefined}
         backLabel="К деталям заказа"
-        headerAction={!historyOpen && (
+        headerAction={!selected && !historyOpen && (
           <div className="-my-2 flex shrink-0 items-center text-indigo">
             {deal.deliveryMethod === "DELIVERY" && deal.status !== "ACCEPTED" && (
               <Link href={`/shipping/${deal.id}`} aria-label="Доставка"
@@ -167,6 +169,12 @@ export function DealPanel({ deal, onChange, strip }: { strip?: boolean; deal: De
         )}
         width="max-w-lg"
       >
+        {selected ? (
+          <ItemReview key={selected.orderItemId} deal={deal} item={selected} onChange={() => {
+            setReviewId(undefined);
+            onChange();
+          }} />
+        ) : <>
         {historyOpen && <div className="rise"><Tracker deal={deal} /></div>}
         <div className={historyOpen ? "hidden" : "flex flex-col gap-5"}>
           {open && deal.role === "seller" && !["COMPLETED", "DECLINED", "CANCELLED", "DISPUTED"].includes(deal.status) && <ChatStage requestId={deal.id} />}
@@ -183,7 +191,21 @@ export function DealPanel({ deal, onChange, strip }: { strip?: boolean; deal: De
                     <Link href={`/item/${it.id}`} className="min-w-0 flex-1 truncate hover:underline">
                       {it.title}{it.size && ` · ${it.size}`}
                     </Link>
-                    <span className="tabular shrink-0">{money.format(it.dealPrice)}</span>
+                    <span className="tabular shrink-0 whitespace-nowrap">{money.format(it.dealPrice)}</span>
+                    {deal.role === "buyer" && (it.canReview || it.review) && (
+                      <button
+                        type="button"
+                        title={it.review ? "Ваш отзыв" : "Оставить отзыв"}
+                        aria-label={`${it.review ? "Ваш отзыв" : "Оставить отзыв"} — ${it.title}${it.size ? " · " + it.size : ""}`}
+                        onClick={() => setReviewId(it.orderItemId)}
+                        className="group -mx-1 grid size-11 shrink-0 place-items-center rounded-full text-indigo transition-colors hover:bg-indigo/10 focus-visible:ring-2 focus-visible:ring-indigo"
+                      >
+                        <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6 transition-transform group-active:scale-90" fill="none" stroke="currentColor" strokeWidth="1.55" strokeLinejoin="round">
+                          <path d="M7 3h10a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4h-6l-5 3v-3.13A4 4 0 0 1 3 15V7a4 4 0 0 1 4-4Z" />
+                          <path d="m12 6.4 1.42 2.87 3.17.46-2.3 2.24.55 3.16L12 13.64l-2.84 1.49.55-3.16-2.3-2.24 3.17-.46Z" fill={it.review ? "currentColor" : "none"} strokeWidth="1.3" />
+                        </svg>
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -245,14 +267,13 @@ export function DealPanel({ deal, onChange, strip }: { strip?: boolean; deal: De
             )}
           </div>
         </div>
+        </>}
       </Modal>
       {reviewLink && deal.items.some(i => i.canReview || i.review) && (
-        <Modal open title="Отзывы о товарах" onClose={() => {
+        <DealReview key={deal.id} deal={deal} onChange={() => onChange()} onClose={() => {
           setReviewLink(false);
           window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
-        }}>
-          <DealReview deal={deal} onChange={() => onChange()} />
-        </Modal>
+        }} />
       )}
       <DisputeDialog open={dispute} deal={deal} onClose={() => setDispute(false)} onDone={onChange} />
     </>

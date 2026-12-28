@@ -501,7 +501,7 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
             {(canBuy || shownInCart) && <CartButton inCart={shownInCart} onClick={toggleCart} />}
           </div>
           )}
-          {!sold && !auctionRunning && purchaseInfo}
+          {!sold && !auctionRunning && <div className="mt-1">{purchaseInfo}</div>}
           {seller.brand && !sold && !auctionRunning && l.shipping?.carriers.length !== 0 && l.deliveryOptions.includes("DELIVERY") && (
             <div className="space-y-1 text-sm leading-snug text-ink-2 empty:hidden">
               {(l.shipping?.payer === "SELLER" || seller.freeShippingFrom != null) && (
@@ -677,7 +677,7 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
 
           <div className="mt-6">{l.isOwner ? ownerPanel : buyerPanel}</div>
 
-          {(l.isOwner || sold || auctionRunning) && purchaseInfo}
+          {(l.isOwner || sold || auctionRunning) && <div className="mt-4">{purchaseInfo}</div>}
 
           <LooksWithItem listingId={l.id} />
 

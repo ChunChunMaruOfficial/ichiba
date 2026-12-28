@@ -10,7 +10,7 @@ import { og } from "@/lib/og";
 import { jsonLd, SITE_URL } from "@/lib/server";
 
 /** An author's page: who they are, what confirms it, and everything they wrote. The Person behind each Article. */
-export const revalidate = 600;
+export const revalidate = 30;
 export const dynamicParams = false;
 
 type Params = Promise<{ id: string }>;
@@ -25,9 +25,9 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const n = (await articlesBy(author.id)).length;
   return {
     title: `${author.name} — автор журнала ichiba`,
-    description: author.bio,
+    description: author.bio || [author.name, author.role].join(" · "),
     alternates: { canonical: `${SITE_URL}/journal/authors/${author.id}` },
-    openGraph: og(`/journal/authors/${author.id}`, { type: "profile", title: `${author.name} — автор журнала ichiba`, description: author.bio }),
+    openGraph: og(`/journal/authors/${author.id}`, { type: "profile", title: `${author.name} — автор журнала ichiba`, description: author.bio || [author.name, author.role].join(" · ") }),
     robots: n ? undefined : { index: false, follow: true },
   };
 }
@@ -43,7 +43,7 @@ export default async function AuthorPage({ params }: { params: Params }) {
     mainEntity: {
       "@type": author.kind === "person" ? "Person" : "Organization",
       name: author.name,
-      description: author.bio,
+      description: author.bio || [author.name, author.role].join(" · "),
       url,
       ...(author.kind === "person" ? { jobTitle: author.role } : {}),
       sameAs: author.links?.filter((l) => l.href.startsWith("http")).map((l) => l.href),
