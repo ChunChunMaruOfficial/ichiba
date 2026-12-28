@@ -1,5 +1,6 @@
 "use client";
 
+import { CollectionShelf, PriceDrops } from "@/components/buyer-overview";
 import { Omamori } from "@/components/shop/omamori";
 import clsx from "clsx";
 import { useSearchParams } from "next/navigation";
@@ -63,10 +64,11 @@ function Favorites() {
   return (
     <div className="mx-auto max-w-[1280px] px-4 py-6 md:px-6 md:py-10">
       <TitleWithKanji kanji="好み">
-        <h1 className="text-3xl font-semibold tracking-tight">
+        <h1 className="text-3xl font-bold tracking-tight md:text-4xl">
           Избранное{data && <span className="ml-2 text-xl font-normal text-muted">· {data.total}</span>}
         </h1>
       </TitleWithKanji>
+      {tab === "items" && <CollectionShelf query={query} openAll={() => setTab("collections")} />}
       <div className="mt-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
         <div className="flex min-w-0 items-center gap-2">
           <IconChip active={onlyAvailable} onClick={() => change("available", onlyAvailable ? "" : "1")} label="Только доступные">
@@ -83,7 +85,7 @@ function Favorites() {
           </div>
         </div>
         {/* What changed since the last visit, at the right end of the tabs row (under the title, not beside it). */}
-        {data && ((data.priceDropped ?? 0) > 0 || (data.reserved ?? 0) > 0) && <ShopNews priceDropped={data.priceDropped ?? 0} reserved={data.reserved ?? 0} />}
+        {data && ((tab !== "items" && (data.priceDropped ?? 0) > 0) || (data.reserved ?? 0) > 0) && <ShopNews priceDropped={tab === "items" ? 0 : data.priceDropped ?? 0} reserved={data.reserved ?? 0} />}
       </div>
       <div className="mt-6">
         {tab === "items" ? (
@@ -241,11 +243,15 @@ function SavedItems({ sort, onlyAvailable }: { sort: Sort; onlyAvailable: boolea
             </ButtonLink>
           </EmptyState>
         ) : (
+          <>
+          <PriceDrops items={data.items} />
+          <h2 className="mb-4 text-xl font-bold">Сохранённые вещи</h2>
           <Masonry items={data.items} overlayPos="tl" overlay={card => (
             <button type="button" aria-label={`В подборку избранного: ${card.title}`} title="В подборку избранного" onClick={() => setOrganize(card.id)} className="on-photo grid size-9 place-items-center rounded-full text-indigo">
               <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M3 6h7l2 2h9v12H3zM12 11v6m-3-3h6" /></svg>
             </button>
           )} />
+          </>
         )}
       </div>
     </>

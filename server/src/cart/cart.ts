@@ -1,3 +1,4 @@
+import { identitySelect, publicIdentity } from '../users/public-name.js';
 import { Article, articlePipe } from '../common/article.js';
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Post } from '@nestjs/common';
 import { z } from 'zod';
@@ -21,7 +22,7 @@ const CART_MAX = 100;
 const extraSizes = z.array(z.string().trim().min(1).max(20)).max(19).optional();
 const AddDto = z.object({ extraSizes, size: z.string().trim().min(1).max(20).optional() }).default({});
 const PreviewDto = z.object({ items: z.array(z.object({ listingId: Article, extraSizes, size: z.string().trim().max(20).nullish() })).max(50) });
-const CART_INCLUDE = { ...cardInclude, seller: { select: { id: true, username: true, city: true, eripUrl: true, eripTree: true, freeShippingFrom: true, bundleDiscounts: true, brandVerifiedAt: true, brandName: true, avatar: { select: { key: true, provider: true } } } } } satisfies Prisma.ListingInclude;
+const CART_INCLUDE = { ...cardInclude, seller: { select: { id: true, username: true, city: true, eripUrl: true, eripTree: true, freeShippingFrom: true, bundleDiscounts: true, ...identitySelect, avatar: { select: { key: true, provider: true } } } } } satisfies Prisma.ListingInclude;
 
 /**
  * Cart groups items by seller: one buy request per seller (frame 12). No quantities or coupons —
@@ -74,8 +75,8 @@ export class CartController {
       if (l.status === 'DELETED' || l.status === 'DRAFT' || l.status === 'BLOCKED') continue;
       // A hidden item is private to its seller: the open preview endpoint would otherwise show it to anyone with the id.
       if (l.status === 'HIDDEN' && l.sellerId !== viewerId) continue;
-      const { bundleDiscounts, brandVerifiedAt: _brand, avatar, eripUrl, eripTree, ...seller } = l.seller;
-      const g: NonNullable<ReturnType<typeof groups.get>> = groups.get(l.sellerId) ?? { seller: { ...seller, eripAvailable: !!(_brand && (eripUrl || eripTree)), freeShippingFrom: _brand ? seller.freeShippingFrom : null, avatar: avatar ? photoUrls(avatar) : null }, tiers: _brand ? tiersOf(bundleDiscounts) : [], items: [], deliveryOptions: [...DELIVERY_ORDER] };
+      const { bundleDiscounts, brandVerifiedAt: _brand, avatar, eripUrl, eripTree, displayName, brandName, shopDisplayName, shopSpecialization, catalogApprovedAt, ...seller } = l.seller;
+      const g: NonNullable<ReturnType<typeof groups.get>> = groups.get(l.sellerId) ?? { seller: { ...seller, ...publicIdentity(l.seller), eripAvailable: !!(_brand && (eripUrl || eripTree)), freeShippingFrom: _brand ? seller.freeShippingFrom : null, avatar: avatar ? photoUrls(avatar) : null }, tiers: _brand ? tiersOf(bundleDiscounts) : [], items: [], deliveryOptions: [...DELIVERY_ORDER] };
       // The size picked on a listing with several sizes replaces its «S · M · L».
       g.items.push({ ...serializeCard(l), deliveryOptions: l.deliveryOptions, cartSizes: r.size ? [r.size, ...(r.extraSizes ?? [])] : [], ...(r.size ? { size: r.size } : {}) });
       // Only methods every available item supports can be offered for the combined request.

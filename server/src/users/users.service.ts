@@ -1,3 +1,4 @@
+import { SPECIALIZATIONS } from './public-name.js';
 import { profilePhone } from '../common/profile-phone.js';
 import { AiEnsemble } from '../ai/ensemble/ensemble.js';
 import {
@@ -59,7 +60,7 @@ export class UsersService {
           role: true,
           onboardedAt: true,
           createdAt: true,
-          brandVerifiedAt: true,
+          brandVerifiedAt: true, displayName: true, shopDisplayName: true, pendingShopName: true, shopSpecialization: true, catalogApprovedAt: true,
           brandName: true,
           authorType: true,
           authorName: true,
@@ -106,7 +107,8 @@ export class UsersService {
 
   /** A part of the profile and settings (PATCH /users/me; the assistant chat changes settings through it too). */
   async updateMe(userId: string, dto: UpdateMe) {
-    const { onboarded, foundVia, sizes, bodyMeasurements, bundleDiscounts, emailPrefs, avatarId, uiPrefs, sameAs, eripTree, ...rest } = dto;
+    const { shopDisplayName, onboarded, foundVia, sizes, bodyMeasurements, bundleDiscounts, emailPrefs, avatarId, uiPrefs, sameAs, eripTree, ...rest } = dto;
+    const shopOnly = rest.shopSpecialization !== undefined || shopDisplayName !== undefined;
     const brandOnly = eripTree !== undefined || rest.eripUrl !== undefined || rest.brandName !== undefined || bundleDiscounts !== undefined || rest.freeShippingFrom !== undefined || rest.deliveryNote !== undefined;
     const storedPrefs = uiPrefs !== undefined ? ((await this.prisma.user.findUnique({ where: { id: userId }, select: { uiPrefs: true } }))?.uiPrefs as object | null) ?? {} : undefined;
     // A part of the mail settings (one switch) is merged into what is stored, as the look settings are.
@@ -120,9 +122,10 @@ export class UsersService {
     const phoneChange = rest.phone !== undefined ? { phone: rest.phone || null, phoneVerifiedAt: null } : {};
     try {
       await this.prisma.user.update({
-        where: { id: userId, ...(brandOnly ? { brandVerifiedAt: { not: null } } : {}) },
+        where: { id: userId, ...(shopOnly ? { catalogApprovedAt: { not: null }, brandVerifiedAt: null } : {}), ...(brandOnly ? { brandVerifiedAt: { not: null } } : {}) },
         data: {
           ...rest,
+          ...(shopDisplayName !== undefined ? {pendingShopName: shopDisplayName} : {}),
           eripTree: eripTree === null ? Prisma.DbNull : eripTree,
           ...phoneChange,
           ...(sizes !== undefined ? { sizes: json(sizes) } : {}),
@@ -138,6 +141,7 @@ export class UsersService {
         },
       });
     } catch (e) {
+      if (shopOnly && e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2025') throw new ForbiddenException({message: 'Только для магазинов'});
       if (brandOnly && e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2025') {
         throw new ForbiddenException({ message: 'Настройка доступна только подтверждённому бренду' });
       }
@@ -154,6 +158,9 @@ export class UsersService {
 }
 
 export const UpdateMeDto = z.object({
+  displayName: z.string().trim().max(50).regex(/^[^<>\x00-\x1f\x7f]*$/u).refine(v => !findContacts(v).length, 'Укажите имя без контактов и ссылок').nullish().transform(v => v === '' ? null : v),
+  shopSpecialization: z.enum(SPECIALIZATIONS).nullish(),
+  shopDisplayName: z.string().trim().min(2).max(60).regex(/^[^<>\x00-\x1f\x7f]+$/u).refine(v => !findContacts(v).length, 'Укажите имя без контактов и ссылок').optional(),
   brandName: z.string().trim().min(2, 'Название — минимум 2 символа').max(60).optional(),
   /** The nickname, changed on the wardrobe page itself; the old /u/… address stops working. */
   username: z.string().trim().toLowerCase().regex(USERNAME_RE, 'Латиница, цифры и _, от 3 до 24 символов').optional(),

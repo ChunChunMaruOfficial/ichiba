@@ -1,3 +1,4 @@
+import { identitySelect, publicIdentity } from '../users/public-name.js';
 import { Article, articlePipe } from '../common/article.js';
 import {
   BadRequestException,
@@ -49,8 +50,8 @@ const isUniqueViolation = (e: unknown) => (e as { code?: string })?.code === 'P2
 
 const offerInclude = {
   listing: { include: cardInclude },
-  buyer: { select: { id: true, username: true } },
-  seller: { select: { id: true, username: true } },
+  buyer: { select: { id: true, username: true, ...identitySelect } },
+  seller: { select: { id: true, username: true, ...identitySelect } },
 } satisfies Prisma.OfferInclude;
 type OfferRow = Prisma.OfferGetPayload<{ include: typeof offerInclude }>;
 
@@ -88,7 +89,7 @@ export class OffersService {
       requestId: o.requestId,
       listPrice: o.listing.price,
       listing: serializeCard(o.listing),
-      counterpart: role === 'buyer' ? o.seller : o.buyer,
+      counterpart: role === 'buyer' ? {id: o.seller.id, username: o.seller.username, ...publicIdentity(o.seller)} : {id: o.buyer.id, username: o.buyer.username, ...publicIdentity(o.buyer)},
       myTurn,
       fromLikers,
       canCounter: myTurn && o.round < MAX_ROUNDS && !fromLikers,
@@ -166,7 +167,7 @@ export class OffersService {
   }
 
   async create(buyerId: string, listingId: string, amount: number, size?: string) {
-    const listing = await this.prisma.listing.findUnique({ where: { id: listingId }, include: { seller: { select: { username: true } } } });
+    const listing = await this.prisma.listing.findUnique({ where: { id: listingId }, include: { seller: { select: { username: true, ...identitySelect } } } });
     if (!listing || listing.status === 'DELETED') throw new NotFoundException({ message: 'Такой вещи нет' });
     if (listing.sellerId === buyerId) throw new BadRequestException({ message: 'Это ваша вещь' });
     if (listing.status !== 'PUBLISHED' || (!listing.price && !listing.priceNegotiable)) throw new ConflictException({ message: 'Вещь недоступна', code: 'UNAVAILABLE' });
@@ -217,7 +218,7 @@ export class OffersService {
       await this.autoAccept(offer.id, listing.sellerId, buyerId);
       return (await this.forListing(listingId, buyerId)).offer!;
     } else {
-      await this.notifications.notify(listing.sellerId, 'offer_new', { offerId: offer.id, listingId, title: listing.title, amount, price: listing.price, buyer: offer.buyer.username });
+      await this.notifications.notify(listing.sellerId, 'offer_new', { offerId: offer.id, listingId, title: listing.title, amount, price: listing.price, buyer: offer.buyer.username, actorName: publicIdentity(offer.buyer).displayName });
     }
     return this.serialize(offer, buyerId, [offer]);
   }
@@ -287,8 +288,8 @@ export class OffersService {
   /** The seller's auto-accept threshold was met: accepted on the seller's behalf, who is told about the deal. */
   private async autoAccept(offerId: string, sellerId: string, buyerId: string) {
     const r = await this.accept(sellerId, offerId);
-    const buyer = await this.prisma.user.findUnique({ where: { id: buyerId }, select: { username: true } });
-    await this.notifications.notify(sellerId, 'offer_auto_accepted', { offerId, requestId: r.requestId, listingId: r.listing.id, title: r.listing.title, amount: r.amount, buyer: buyer?.username });
+    const buyer = await this.prisma.user.findUnique({ where: { id: buyerId }, select: { username: true, ...identitySelect } });
+    await this.notifications.notify(sellerId, 'offer_auto_accepted', { offerId, requestId: r.requestId, listingId: r.listing.id, title: r.listing.title, amount: r.amount, buyer: buyer?.username, actorName: publicIdentity(buyer ?? {}).displayName });
   }
 
   /** How many people a "скидка лайкнувшим" would reach, and when it's available again. */
@@ -340,8 +341,8 @@ export class OffersService {
       data: recipients.map((buyerId) => ({ listingId, buyerId, sellerId, round: 1, amount, from: 'SELLER' as const, expiresAt })),
       skipDuplicates: true,
     });
-    const seller = await this.prisma.user.findUnique({ where: { id: sellerId }, select: { username: true } });
-    await this.notifications.notifyMany(recipients, 'offer_likers', { listingId, title: listing.title, amount, price: listing.price, seller: seller?.username });
+    const seller = await this.prisma.user.findUnique({ where: { id: sellerId }, select: { username: true, ...identitySelect } });
+    await this.notifications.notifyMany(recipients, 'offer_likers', { listingId, title: listing.title, amount, price: listing.price, seller: seller?.username, actorName: publicIdentity(seller ?? {}).displayName });
     recordActivity(this.prisma, sellerId, 'likers_offer', { listingId, market: listing.market, detail: `${amount} BYN · ${recipients.length} получателей` });
     return { sent: recipients.length };
   }

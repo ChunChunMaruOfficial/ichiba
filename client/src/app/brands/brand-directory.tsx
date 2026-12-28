@@ -6,6 +6,8 @@ import { IconSearch, IconX } from "@/components/ui";
 import { searchHref } from "@/lib/market";
 import { brandLogo, brandNamesWithLogos, normalizeBrand as normalize } from "@/lib/brand-logos";
 
+import { shopLabel, specializations } from "@/lib/public-name";
+export type Shop = { username: string; name: string; city: string | null; specialty: string | null };
 type LiveBrand = { name: string; href: string; count: number };
 type Brand = { name: string; terms: string[]; letter: string; logo?: string };
 
@@ -29,9 +31,13 @@ function buildIndex(directory: string[][], live: LiveBrand[]) {
   return { brands, popular, alphabets };
 }
 
-export function BrandDirectory({ directory, live, resale }: { directory: string[][]; live: LiveBrand[]; resale: boolean }) {
+export function BrandDirectory({ directory, live, resale, shops = [] }: { shops?: Shop[]; directory: string[][]; live: LiveBrand[]; resale: boolean }) {
   const { brands, popular, alphabets } = useMemo(() => buildIndex(directory, live), [directory, live]);
   const [query, setQuery] = useState("");
+  const [specialty, setSpecialty] = useState("");
+  const shopQuery = query.trim().toLowerCase();
+  const results = shops.filter(s => (!specialty || specialty === s.specialty) &&
+    [s.name, "@"+s.username, s.city, shopLabel(s.specialty)].some(v => v?.toLowerCase().includes(shopQuery)));
   const [letter, setLetter] = useState("");
   const [expanded, setExpanded] = useState(false);
   const [limit, setLimit] = useState(100);
@@ -52,12 +58,12 @@ export function BrandDirectory({ directory, live, resale }: { directory: string[
   return (
     <>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-4xl font-semibold tracking-tight md:text-5xl">Бренды</h1>
+        <h1 className="text-4xl font-semibold tracking-tight md:text-5xl">{shops.length ? "Бренды и магазины" : "Бренды"}</h1>
         <div className="flex h-12 w-full items-center gap-3 rounded-full border border-line-control bg-surface px-4 focus-within:border-ink sm:max-w-sm">
           <IconSearch className="size-5 shrink-0 text-muted" />
           <input
-            aria-label="Найти бренд"
-            placeholder="Найти бренд"
+            aria-label={shops.length ? "Найти бренд или магазин" : "Найти бренд"}
+            placeholder={shops.length ? "Бренд или магазин" : "Найти бренд"}
             className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted"
             value={query}
             onChange={(e) => select("", e.target.value)}
@@ -65,6 +71,25 @@ export function BrandDirectory({ directory, live, resale }: { directory: string[
           {query && <button type="button" aria-label="Очистить поиск" className="-mr-3 grid size-11 place-items-center" onClick={() => select("")}><IconX className="size-5" /></button>}
         </div>
       </div>
+      {!!shops.length && !letter && (
+        <section className="mt-5" aria-label="Магазины">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xl font-semibold">Магазины</h2>
+            <select aria-label="Специализация магазина" className="min-w-0 max-w-[60%] rounded-xl border border-line bg-paper px-2 py-2 text-base" value={specialty} onChange={e=>setSpecialty(e.target.value)}>
+              <option value="">Все направления</option>
+              {Object.entries(specializations).filter(([key]) => shops.some(s=>s.specialty===key)).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+            </select>
+          </div>
+          <ul className="mt-2 flex gap-5 overflow-x-auto pb-2">
+            {results.map(s=><li key={s.username} className="shrink-0">
+              <Link prefetch={false} href={"/u/"+encodeURIComponent(s.username)} className="block max-w-64 py-2 hover:underline">
+                <span className="block truncate font-semibold">{s.name}</span>
+                <span className="block text-sm text-muted">{[shopLabel(s.specialty),s.city].filter(Boolean).join(" · ")}</span>
+              </Link></li>)}
+          </ul>
+          {!results.length && <p className="text-sm text-muted">Магазинов по этому запросу нет</p>}
+        </section>
+      )}
       <nav aria-label="Алфавит" className="no-scrollbar mt-6 flex gap-1 overflow-x-auto border-y border-line py-2 lg:flex-col">
         {alphabets.map((letters) => (
           <div key={letters[0]} className="flex shrink-0 gap-1 lg:gap-0 xl:gap-1">

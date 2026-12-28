@@ -89,6 +89,8 @@ export type Goal =
   | "buy_request"
   | "ask_seller"
   | "offer"
+  | "seller_form_open"
+  | "seller_application_sent"
   | "listing_published"
   | "sign_up"
   // The journal (components/journal/article-tracker.tsx): read to 70 %, the sell CTA, an item from an article, a FAQ opened.
@@ -108,8 +110,9 @@ export function track(goal: Goal, params?: Record<string, string | number>) {
 export function pageView(url: string) {
   const win = w();
   if (!win || !allowed()) return;
-  if (YM_ID && win.ym) win.ym(Number(YM_ID), "hit", url, { title: document.title, referer: document.referrer });
-  if (GA_ID && win.gtag) win.gtag("event", "page_view", { page_location: url, page_title: document.title });
+  const title = window.location.pathname.startsWith("/u/") ? "Профиль · ichiba" : document.title;
+  if (YM_ID && win.ym) win.ym(Number(YM_ID), "hit", url, { title, referer: document.referrer });
+  if (GA_ID && win.gtag) win.gtag("event", "page_view", { page_location: url, page_title: title });
 }
 
 /** One Core Web Vitals reading from a real visitor's browser (next/web-vitals), the shape both systems need. */

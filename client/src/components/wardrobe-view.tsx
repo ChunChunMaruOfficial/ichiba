@@ -1,4 +1,7 @@
 "use client";
+import layout from "./seller-layout.module.css";
+import { SellerOverview } from "./seller-overview";
+import { shopLabel, profileTitle } from "@/lib/public-name";
 
 
 import { useWardrobeSelection } from "./wardrobe-selection";
@@ -29,7 +32,7 @@ import { OfferCard } from "./offer";
 import { Avatar } from "./avatar";
 import { Masonry, MasonrySkeleton } from "./masonry";
 import { useWardrobeView, ViewSwitch, WardrobeList, type WardrobeView } from "./wardrobe-list";
-import { FollowButton } from "./sections";
+import { FollowButton, KanjiLabel } from "./sections";
 import { useSession } from "./session";
 import { useToast } from "./toast";
 import { IconTrash } from "./chat/icons";
@@ -271,7 +274,7 @@ function ActionRequired({ onChange }: { onChange: () => void }) {
 }
 
 /** Seller Wardrobe and My Wardrobe share one template (frame 09); MVP is a 2D grid grouped by section. */
-export function WardrobeView({ username, initial }: { username: string; initial?: WardrobeData | null }) {
+export function WardrobeView({ username, initial, privateView }: { privateView?: boolean; username: string; initial?: WardrobeData | null }) {
   const params = useSearchParams();
   const section = (FILTERS.find(([k]) => k === params.get("section"))?.[0] ?? "all") as (typeof FILTERS)[number][0];
   const sort = SORTS.find(([k]) => k === params.get("sort"))?.[0] ?? "new";
@@ -347,8 +350,9 @@ export function WardrobeView({ username, initial }: { username: string; initial?
 
   const s = data?.seller;
   // A «Бренд» account goes by its brand name everywhere on its page; everyone else by the nickname.
-  const name = s?.brand || s?.username || username;
+  const name = s?.brand || s?.displayName || s?.username || username;
   const owner = !!data?.isOwner;
+  const business = privateView && mine && owner && (s?.brand || s?.isShop);
   const reviewsLink = owner && me?.username === s?.username && (s?.rating?.count ?? 0) > 0 && (
     <Link href="/seller/reviews" aria-label="Кабинет отзывов" title="Кабинет отзывов"
       className="grid size-11 shrink-0 place-items-center rounded-full text-ink-2 transition-colors hover:bg-ink/10 hover:text-ink max-md:bg-surface max-md:flex-none! max-md:shadow-[inset_0_0_0_1px_var(--line-strong)] md:size-10">
@@ -364,7 +368,7 @@ export function WardrobeView({ username, initial }: { username: string; initial?
   const onFollow = (v: boolean) => mutate((d) => d && { ...d, seller: { ...d.seller, isFollowing: v, followers: d.seller.followers + (v ? 1 : -1) } }, { revalidate: false });
   const share = async () => {
     const url = `${window.location.origin}/u/${username}`;
-    if (navigator.share) await navigator.share({ title: s?.brand ? `${s.brand} на ichiba` : `Гардероб @${username}`, url }).catch(() => {});
+    if (navigator.share) await navigator.share({ title: s ? profileTitle(s) : `Гардероб @${username}`, url }).catch(() => {});
     else {
       await navigator.clipboard.writeText(url);
       toast("Ссылка на гардероб скопирована");
@@ -377,13 +381,15 @@ export function WardrobeView({ username, initial }: { username: string; initial?
   const empty = !active && !offset && data && data.counts.all === 0 && data.drafts.length === 0;
 
   return (
-    <div className="mx-auto max-w-[1280px] px-4 py-6 md:px-6 md:py-10">
+    <div className={clsx("mx-auto px-4 py-6 md:px-6 md:py-10", business ? layout.desk : "max-w-[1280px]")}>
       {/* Header */}
       {!s ? (
         <div className="flex flex-col gap-3">
           <Skeleton className="h-9 w-48" />
           <Skeleton className="h-5 w-80 max-w-full" />
         </div>
+      ) : business ? (
+        <SellerOverview seller={s} onShare={share} onFollowers={() => setPeople("followers")} />
       ) : (
         // The seller's cover: aizome cloth, the nickname large, a brush label 箪笥 («wardrobe») at the side.
         // Tight top padding: the corner icons are desktop-only and hug the right, so the name row clears them.
@@ -431,7 +437,8 @@ export function WardrobeView({ username, initial }: { username: string; initial?
                   <SyncSeal sync={s.sync} />
                 </div>
                 <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-ink-2 [overflow-wrap:anywhere]" title={`На ichiba с ${sinceLabel(s.createdAt)}`}>
-                  {s.brand && <>@{s.username} · </>}
+                  {(s.brand || s.displayName) && <>@{s.username} · </>}
+                  {s.isShop && <>{shopLabel(s.shopSpecialization)} · </>}
                   {s.city && <>{s.city} · </>}
                   {!hideReg && <span>на ichiba с {sinceLabel(s.createdAt)}</span>}
                 </div>
@@ -504,7 +511,11 @@ export function WardrobeView({ username, initial }: { username: string; initial?
 
       {s && !owner && s.bundleDiscounts.length > 0 && <BundleNote tiers={s.bundleDiscounts} username={s.username} className="mt-6 max-w-2xl" />}
 
-      <div className="mt-8">{owner && <ActionRequired onChange={() => mutate()} />}</div>
+      {business ? tab === "items" && (
+        <h2 className="mt-8 flex items-center gap-3 text-2xl font-bold md:text-3xl">
+          <KanjiLabel kanji="品々" />Каталог
+        </h2>
+      ) : <div className="mt-8">{owner && <ActionRequired onChange={() => mutate()} />}</div>}
 
       {tab === "reviews" ? (
         <div className="mt-8">
@@ -519,7 +530,7 @@ export function WardrobeView({ username, initial }: { username: string; initial?
             <ButtonLink href="/sell">+ Добавить первую вещь</ButtonLink>
           </EmptyState>
         ) : (
-          <EmptyState title={`У ${s?.brand || `@${username}`} пока нет вещей`} hint="Подпишитесь, чтобы узнать о первой вещи" />
+          <EmptyState title={`У ${s?.brand || s?.displayName || `@${username}`} пока нет вещей`} hint="Подпишитесь, чтобы узнать о первой вещи" />
         )
       ) : (
         <>
@@ -747,7 +758,7 @@ function PeopleModal({ username, list, onClose }: { username: string; list: "fol
                 <span className="flex items-center gap-3">
                   <span className="grid size-9 place-items-center rounded-full bg-accent-soft text-sm font-semibold text-accent">{u.username[0].toUpperCase()}</span>
                   <span>
-                    <span className="block font-medium">@{u.username}</span>
+                    <span className="block font-medium">{u.displayName && <>{u.displayName} · </>}@{u.username}</span>
                     <span className="text-xs text-muted">
                       {u.activeCount} {plural(u.activeCount, "вещь", "вещи", "вещей")}
                       {u.city ? ` · ${u.city}` : ""}

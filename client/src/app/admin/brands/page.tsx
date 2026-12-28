@@ -1,4 +1,5 @@
 "use client";
+import { shopLabel } from "@/lib/public-name";
 
 import Link from "next/link";
 import useSWR from "swr";
@@ -29,6 +30,7 @@ const date = (s: string) => new Date(s).toLocaleDateString("ru-RU", { day: "nume
  * The answer goes to the site's notifications and to the email given in the form.
  */
 export default function AdminBrandsPage() {
+  const names = useSWR<Array<{id:string; username:string; shopDisplayName:string|null; pendingShopName:string}>>("/admin/brand-applications/shop-names");
   const [tab, setTab] = useState<(typeof TABS)[number][0]>("PENDING");
   const { data, mutate } = useSWR<{ items: Row[] }>(`/admin/brand-applications?status=${tab}`);
   const { prompt, confirm } = useDialog();
@@ -89,9 +91,24 @@ export default function AdminBrandsPage() {
           ))}
         </div>
       </div>
+      {tab === "PENDING" && names.data?.map(row => (
+        <div key={row.id} className="flex flex-wrap items-center gap-3 border-b border-line pb-3">
+          <span className="grow break-words">@{row.username} · {row.shopDisplayName || "Магазин"} → <b>{row.pendingShopName}</b></span>
+          {[true,false].map(approve => (
+            <Button key={String(approve)} size="sm" variant={approve ? "primary" : "secondary"} disabled={!!busy} onClick={async () => {
+              if (!await confirm({title:(approve ? "Одобрить" : "Отклонить")+" название «"+row.pendingShopName+"»?",confirmLabel:approve?"Одобрить":"Отклонить"})) return;
+              setBusy(row.id);
+              try {
+                await api("/admin/brand-applications/shop-names/"+row.id, {method:"POST",body:{name:row.pendingShopName,approve}});
+              } catch (e) {toast(e instanceof ApiError ? e.message : "Не удалось сохранить решение");}
+              finally {setBusy(null); void names.mutate();}
+            }}>{approve ? "Одобрить" : "Отклонить"}</Button>
+          ))}
+        </div>
+      ))}
       {!data ? (
         <Spinner className="text-muted" />
-      ) : data.items.length === 0 ? (
+      ) : data.items.length === 0 && !(tab === "PENDING" && names.data?.length) ? (
         <EmptyState title={tab === "PENDING" ? "Новых заявок нет" : "Пусто"} />
       ) : (
         <ul className="flex flex-col gap-4">
@@ -101,7 +118,7 @@ export default function AdminBrandsPage() {
                 <div>
                   <p className="text-lg font-semibold">
                     {r.brandName}{" "}
-                    {r.kind === "CATALOG" && <Badge tone="muted">допуск в каталог</Badge>}{" "}
+                    {r.kind === "CATALOG" && <Badge tone="muted">{shopLabel(r.shopSpecialization)}</Badge>}{" "}
                     {r.status === "PENDING" ? <Badge tone="warn">новая</Badge> : r.status === "APPROVED" ? <Badge tone="ok">одобрена</Badge> : <Badge tone="danger">отклонена</Badge>}
                   </p>
                   <p className="text-sm text-ink-2">

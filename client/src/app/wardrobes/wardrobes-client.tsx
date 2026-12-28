@@ -38,7 +38,7 @@ export default function WardrobesPage() {
 
       <label className="mt-5 flex h-11 max-w-md items-center gap-2 rounded-full border border-line-control bg-surface px-4 focus-within:border-indigo focus-within:ring-3 focus-within:ring-indigo/20">
         <IconSearch className="size-5 shrink-0 text-ink-2" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Найти по нику" aria-label="Найти гардероб по нику" className="h-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted" enterKeyHint="search" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Найти по имени или нику" aria-label="Найти гардероб по имени или нику" className="h-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted" enterKeyHint="search" />
         {q && (
           <button type="button" aria-label="Очистить" onClick={() => setQ("")} className="text-muted hover:text-ink">
             <IconX className="size-4" />
@@ -56,7 +56,7 @@ export default function WardrobesPage() {
             ))}
           </div>
         ) : list.items.length === 0 ? (
-          <EmptyState title={query ? "Никого не нашли" : "Гардеробов пока нет"} hint={query ? "Проверьте ник" : "Загляните позже"} />
+          <EmptyState title={query ? "Никого не нашли" : "Гардеробов пока нет"} hint={query ? "Проверьте имя или ник" : "Загляните позже"} />
         ) : (
           <>
             <WardrobeCards grid wardrobes={list.items as unknown as Wardrobe[]} onFollowChange={() => void list.mutate()} />

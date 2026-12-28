@@ -103,7 +103,7 @@ export function ThreadList({ activeId, compact }: { activeId?: string; compact?:
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline justify-between gap-2">
                 <p className={clsx("truncate", t.unread && "font-semibold")}>
-                  @{t.counterpart.username}
+                  {t.counterpart.displayName ? t.counterpart.displayName + " · " : ""}@{t.counterpart.username}
                   {!compact && <span className="ml-2 text-sm font-normal text-muted">{t.role === "buyer" ? "продавец" : "покупатель"}</span>}
                 </p>
                 <span className="shrink-0 text-xs text-muted">{timeAgo(t.lastMessageAt)}</span>

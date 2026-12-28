@@ -58,6 +58,12 @@ export class ListingsController {
   }
 
   @Public()
+  @Get('shops')
+  shops() {
+    return this.listings.publicShops();
+  }
+
+  @Public()
   @Get('wardrobes')
   wardrobes(@Query(new ZodPipe(PageQuery)) q: z.infer<typeof PageQuery>, @Query('q') raw: string | string[] | undefined, @CurrentUser() user?: AuthUser) {
     // `?q=a&q=b` arrives as an array: the first one is the search.

@@ -19,7 +19,9 @@ const prisma = new PrismaService();
 const mails: Array<{ to: string; subject: string; text: string; kind: string; userId: string | null }> = [];
 const telegrams: Array<{ chatId: string; html: string }> = [];
 const outbox: Any = { enqueue: async (m: (typeof mails)[number]) => void mails.push(m) };
-const telegram: Any = { send: async (chatId: string, html: string) => void telegrams.push({ chatId, html }) };
+const { TelegramNotifier } = await import('../../src/telegram/notifier.js');
+const notifier = new TelegramNotifier(prisma, {} as Any);
+const telegram: Any = { adminChats: notifier.adminChats.bind(notifier), send: async (chatId: string, html: string) => void telegrams.push({ chatId, html }) };
 const complaints = new ComplaintsService(prisma, outbox, telegram);
 const pipe = new ZodPipe(ComplaintDto);
 const rejects = (p: Promise<unknown>, status: number) => assert.rejects(p, (e: Any) => e?.getStatus?.() === status);
@@ -49,9 +51,9 @@ describe('complaints', () => {
   });
 
   test('a complaint gets a number, the author a receipt with their words, every admin with Telegram a message', async () => {
-    await prisma.user.create({ data: { username: 'boss', role: 'ADMIN', tgChatId: '111' } });
-    await prisma.user.create({ data: { username: 'boss2', role: 'ADMIN', tgChatId: '222' } });
-    await prisma.user.create({ data: { username: 'gone', role: 'ADMIN', tgChatId: '333', blockedAt: new Date() } });
+    await prisma.user.create({ data: { username: 'boss', role: 'ADMIN', tgSessionVersion: 0, tgChatId: '111' } });
+    await prisma.user.create({ data: { username: 'boss2', role: 'ADMIN', tgSessionVersion: 0, tgChatId: '222' } });
+    await prisma.user.create({ data: { username: 'gone', role: 'ADMIN', tgSessionVersion: 0, tgChatId: '333', blockedAt: new Date() } });
     await prisma.user.create({ data: { username: 'plain', tgChatId: '444' } });
     const a = await complaints.create(null, pipe.transform(form) as Any);
     const b = await complaints.create(null, pipe.transform({ ...form, about: null }) as Any);

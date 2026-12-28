@@ -2,7 +2,9 @@
 import { Select } from "@/components/select";
 import { paymentLabel } from "@/components/shipping";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { ShippingStages } from "@/components/shipping-overview";
+import { Suspense, useEffect, useState } from "react";
 import useSWR from "swr";
 import { api, ApiError } from "@/lib/api";
 import { RequireAuth } from "@/components/require-auth";
@@ -12,7 +14,6 @@ import { Furoshiki } from "@/components/shop/furoshiki";
 import {
   card,
   carriers,
-  chip,
   formatAddress,
   formatBox,
   useShippingProfile,
@@ -88,12 +89,13 @@ async function invoices(rows: Row[]) {
   setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 }
 export default function Page() {
-  return <RequireAuth reason="чтобы открыть отправления">{(me) => <Desk key={me.id} userId={me.id} />}</RequireAuth>;
+  return <RequireAuth reason="чтобы открыть отправления">{(me) => <Suspense fallback={<Spinner />}><Desk key={me.id} userId={me.id} /></Suspense>}</RequireAuth>;
 }
 function Desk({ userId }: { userId: string }) {
   const [expanded, expand] = useState(false);
   const [pages, page] = useState<number[]>([]);
-  const [filter, select] = useState("WAITING_HANDOVER"),
+  const tab = useSearchParams().get("tab");
+  const [filter, select] = useState(tab === "IN_TRANSIT" || tab === "RETURNS" ? tab : "WAITING_HANDOVER"),
     [service, carrier] = useState("");
   const [selected, mark] = useState<string[]>([]);
   const [tracks, record] = useState<Record<string, string>>({});
@@ -122,6 +124,10 @@ function Desk({ userId }: { userId: string }) {
     () => api<Result>("/shipping/desk/search", { body: params }),
     { keepPreviousData: true },
   );
+  if (!isLoading && !error && filter === "RETURNS" && data?.totals?.RETURNS === 0) {
+    select(data.totals.WAITING_HANDOVER ? "WAITING_HANDOVER" : "IN_TRANSIT");
+    page([]);
+  }
   const pending = isLoading || term !== query.trim();
   const options = profile?.dispatch?.templates ?? [];
   const returns = filter === "RETURNS";
@@ -280,7 +286,7 @@ function Desk({ userId }: { userId: string }) {
         <Link href="/sales">← Продажи</Link>
         <Link href="/settings#shipping">Настроить отправку →</Link>
       </div>
-      <TitleWithKanji kanji="発送">
+      <TitleWithKanji kanji="送り">
         <h1 className="text-3xl font-bold md:text-4xl">Отправления</h1>
       </TitleWithKanji>
       {!data.rows.length &&
@@ -293,27 +299,7 @@ function Desk({ userId }: { userId: string }) {
         <EmptyState art={<Furoshiki className="mb-2 h-36" />} title="Отправлений пока нет" />
       ) : (
         <>
-          <div className="flex flex-wrap gap-2">
-            {[
-              ["WAITING_HANDOVER", "К отправке"],
-              ["IN_TRANSIT", "В пути"],
-              ["RETURNS", "Возвраты"],
-            ].map(([key, label]) => (
-              <button
-                key={key}
-                disabled={busy}
-                aria-pressed={filter === key}
-                className={chip(filter === key)}
-                onClick={() => {
-                  select(key);
-                  resetFilters();
-                }}
-              >
-                {label}
-                {data.totals && <span className="ml-1.5 tabular-nums opacity-80">{data.totals[key]}</span>}
-              </button>
-            ))}
-          </div>
+          <ShippingStages value={filter} totals={data.totals} disabled={busy} onChange={key => { select(key); resetFilters(); }} />
           <div className="grid grid-cols-2 gap-2 lg:grid-cols-[2fr_1fr_1fr]">
             <Input
               type="search"

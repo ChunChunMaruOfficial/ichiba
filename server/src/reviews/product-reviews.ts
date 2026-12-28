@@ -21,6 +21,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { AdminGuard } from '../moderation/moderation.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { responsible } from './metrics.js';
+import { photoUrls } from '../media/media.service.js';
 import { ReviewsService, reviewInclude as include } from './reviews.js';
 import { ReviewStorage } from './storage.js';
 import { audit, closeDispute, enqueue, lockedReview, messageBody, openDispute, resolution, writeMessage } from './workflow.js';
@@ -145,13 +146,31 @@ export class ProductReviewsController {
       where.thread = { kind: 'dispute' };
     }
     const [rows, total, metric, avg] = await Promise.all([
-      this.db.review.findMany({ where, include, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (q.page - 1) * 20, take: 20 }),
+      this.db.review.findMany({
+        where,
+        include: {
+          ...include,
+          listing: { select: {
+            ...include.listing.select,
+            photos: { orderBy: [{ isCover: 'desc' }, { order: 'asc' }], take: 1, select: { key: true, provider: true } },
+          } },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (q.page - 1) * 20,
+        take: 20,
+      }),
       this.db.review.count({ where }),
       this.db.sellerMetrics.findUnique({ where: { sellerId: user.id } }),
       this.db.review.aggregate({ where: { sellerId: user.id, hidden: false }, _avg: { rating: true } }),
     ]);
     return {
-      items: rows.map((r) => this.reviews.serialize(r, user.id)),
+      items: rows.map((r) => {
+        const review = this.reviews.serialize(r, user.id);
+        const cover = r.listing?.photos[0];
+        return review.listing && cover
+          ? { ...review, listing: { ...review.listing, thumbnail: photoUrls(cover).s } }
+          : review;
+      }),
       total,
       metric,
       avg: avg._avg.rating,

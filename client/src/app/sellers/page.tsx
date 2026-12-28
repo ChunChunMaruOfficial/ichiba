@@ -6,8 +6,8 @@ import { LEGAL } from "@/lib/legal";
 import { og } from "@/lib/og";
 
 export const metadata: Metadata = {
-  title: "Как продавать одежду и открыть свой магазин",
-  description: "Как продавать на ichiba брендам, магазинам и частным продавцам: пошив по меркам, перенос ассортимента из Telegram или с сайта, статистика и условия.",
+  title: "Где продавать одежду в Беларуси — от личных вещей до коллекций",
+  description: "Как продать одежду из своего гардероба, открыть магазин винтажа или разместить коллекцию независимого бренда на ichiba в Беларуси.",
   alternates: { canonical: "/sellers" },
   openGraph: og("/sellers", { title: "Открыть лавку на ichiba", description: "Для брендов, магазинов и всех, кто продаёт одежду: что даёт площадка, как начать и на каких условиях." }),
 };
@@ -23,9 +23,9 @@ const SHOPS: Array<{ seal: string; title: string; who: string; gets: string[]; c
   },
   {
     seal: "正",
-    title: "Магазин оригиналов",
-    who: "Продаёте новые оригинальные вещи других марок",
-    gets: ["После проверки вещи попадают в основной каталог", "Несколько размеров в одном объявлении", "Скидка за комплект и автопринятие предложений"],
+    title: "Магазин",
+    who: "Регулярно продаёте оригинальные вещи других марок — новые, винтаж или секонд-хенд",
+    gets: ["После проверки вещи попадают в основной каталог", "Несколько размеров в одном объявлении", "Публичный профиль со ссылкой на весь ассортимент"],
     cta: ["/sellers/apply?kind=CATALOG", "Заполнить анкету"],
   },
   {
@@ -38,7 +38,7 @@ const SHOPS: Array<{ seal: string; title: string; who: string; gets: string[]; c
 ];
 
 /** What every shop gets, in a word each: only what the site does today (brand-acquisition/ICHIBA_FACTS.md has the long list). */
-const TOOLS = ["Подбор по размеру", "Поиск по фото", "Статистика по вещам", "Заказы в Telegram", "Подписчики видят новинки", "Вещи в Google и Яндексе"];
+const TOOLS = ["Подбор по размеру", "Поиск по фото", "Статистика по вещам", "Заказы в Telegram", "Подписчики видят новинки", "Ссылки на вещи и профиль"];
 
 const STEPS: Array<[string, string, string]> = [
   ["一", "Войдите", "за минуту"],
@@ -60,11 +60,11 @@ export default function SellersPage() {
           <h1 className="text-3xl font-semibold tracking-tight md:text-5xl">Откройте лавку на ichiba</h1>
         </TitleWithKanji>
         <p className="mt-4 text-[17px] leading-relaxed text-ink-2">
-          Открывайте свой магазин или продавайте вещи из гардероба в разделе “Вторичка”.
+          В основном каталоге продают бренды и магазины. Здесь можно разместить и новую коллекцию, и винтаж. Личные вещи продают на «Вторичке», даже если они с биркой.
         </p>
         <div className="mt-7 flex gap-2 sm:gap-3 max-sm:[&>a]:min-w-0 max-sm:[&>a]:whitespace-normal max-sm:[&>a]:px-3 max-sm:[&>a]:text-center max-sm:[&>a]:text-sm max-sm:[&>a]:leading-tight max-sm:[&>a:first-child]:flex-[1.5] max-sm:[&>a:last-child]:flex-1">
           <ButtonLink href="/sellers/apply" size="lg">
-            Открыть лавку бренда
+            Открыть лавку
           </ButtonLink>
           <ButtonLink href="/sell" variant="secondary" size="lg">
             Продать вещь
@@ -172,6 +172,17 @@ export default function SellersPage() {
             </p>
           </div>
         </div>
+      </section>
+      <section className="mt-12 border-t border-line pt-6">
+        <h2 className="text-2xl font-semibold">С чего начать</h2>
+        <dl className="mt-5 grid gap-6 text-ink-2 md:grid-cols-3">
+          <div><dt className="font-semibold text-ink">Куда выставить одну вещь?</dt>
+            <dd className="mt-2">На <Link className={link} href="/resale">«Вторичку»</Link>. Сфотографируйте вещь, укажите размер, состояние и цену. Ваши объявления соберутся в личном гардеробе.</dd></div>
+          <div><dt className="font-semibold text-ink">Как продавать винтаж регулярно?</dt>
+            <dd className="mt-2">Подайте <Link className={link} href="/sellers/apply?kind=CATALOG">заявку магазина</Link> как ИП или организация. После проверки можно публиковать вещи в каталоге. Состояние указывайте для каждой вещи отдельно.</dd></div>
+          <div><dt className="font-semibold text-ink">Как показать свою коллекцию?</dt>
+            <dd className="mt-2">Если вы создаёте одежду под своей маркой, заполните <Link className={link} href="/sellers/apply">анкету бренда</Link>. Добавьте ссылку на коллекцию, чтобы обсудить перенос моделей и размеров.</dd></div>
+        </dl>
       </section>
     </div>
   );

@@ -238,7 +238,7 @@ function Cart({ me }: { me: Me | null }) {
     document.getElementById("order-step")?.closest("[data-sheet-scroll]")?.scrollTo({ top: 0 });
   };
   const close = () => { if (!busy) setCheckout(false); };
-  const name = (g: CartGroup) => g.items[0].seller.brand || "@" + g.seller.username;
+  const name = (g: CartGroup) => g.items[0].seller.brand || g.seller.displayName || "@" + g.seller.username;
   const canSend = !!me && !guestItems.length && (!anyDelivery || shipping.ready);
   const checkoutForm = checkout && (
     <Modal open={checkout && !!buyable.length && !invalid} onClose={close}

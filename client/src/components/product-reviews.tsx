@@ -291,10 +291,10 @@ function PhotoPopup({ photo, gallery, onClose }: { photo: { src: string; review:
             <Stars value={cur.review.rating} size="sm" />
             {cur.review.authorHasWardrobe ? (
               <Link href={`/u/${cur.review.author}`} className="text-sm font-medium hover:underline">
-                @{cur.review.author}
+                {cur.review.authorName || "@"+cur.review.author}
               </Link>
             ) : (
-              <span className="text-sm font-medium">@{cur.review.author}</span>
+              <span className="text-sm font-medium">{cur.review.authorName || "@"+cur.review.author}</span>
             )}
             <span className="ml-auto text-xs text-muted">
               {cur.review.size && <>{cur.review.size} · </>}

@@ -1,10 +1,11 @@
+import { identitySelect, publicIdentity } from '../users/public-name.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { photoUrls, type StoredPhoto } from '../media/media.service.js';
 import { seoOf } from '../seo/seo.service.js';
 
 export const cardInclude = {
   photos: { orderBy: [{ isCover: 'desc' }, { order: 'asc' }], take: 10, select: { width:true, height:true, key:true, provider:true } },
-  seller: { select: { id: true, username: true, brandVerifiedAt: true, brandName: true } },
+  seller: { select: { id: true, username: true, ...identitySelect } },
   video: { select: { id: true } },
   auctions: {
     where: { status: 'ACTIVE' },
@@ -58,7 +59,7 @@ export function serializeCard(l: CardListing, favoriteIds?: Set<string>) {
     ...(l.photos.length > 1 && l.status === 'PUBLISHED' ? { previews:l.photos.slice(1).map(p=>photoUrls(p).m) } : {}),
     cover: cover ? { width: cover.width, height: cover.height, urls: photoUrls(cover) } : null,
     /** `brand`: a «Бренд» seller's name, which the card shows instead of the nickname; null for everyone else. */
-    seller: { id: l.seller.id, username: l.seller.username, brand: l.seller.brandVerifiedAt ? (l.seller.brandName ?? l.seller.username) : null },
+    seller: { id: l.seller.id, username: l.seller.username, ...publicIdentity(l.seller), brand: l.seller.brandVerifiedAt ? (l.seller.brandName ?? l.seller.username) : null },
     /** The seller has the «Бренд» status: the card carries the brand seal. */
     isBrand: !!l.seller.brandVerifiedAt,
     /** The seals the brand chose for this item, in order; none for private sellers. */

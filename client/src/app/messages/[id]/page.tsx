@@ -721,7 +721,7 @@ function Thread({ id }: { id: string }) {
           <div className="min-w-0 flex-1">
             <p className="truncate font-semibold">
               <Link href={`/u/${t.counterpart.username}`} className="hover:underline">
-                @{t.counterpart.username}
+                {t.counterpart.displayName ? t.counterpart.displayName + " · " : ""}@{t.counterpart.username}
               </Link>
             </p>
             <p className="truncate text-sm text-ink-2">

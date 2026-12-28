@@ -176,7 +176,7 @@ export function DealActions({ deal, onChange, compact, hideShipping }: { deal: D
  * Deal card used in My Purchases / My Sales / "Требует действия" (frame 14 ORDER CARD).
  * The whole card opens the conversation, where the deal's status and actions live.
  */
-export function DealCard({ deal, onChange, plain }: { deal: Deal; onChange: (d: Deal) => void; plain?: boolean }) {
+export function DealCard({ deal, onChange, plain, ledger, tile }: { tile?: boolean; ledger?: boolean; deal: Deal; onChange: (d: Deal) => void; plain?: boolean }) {
   const money = useMoney();
   const item = deal.items[0];
   // A real link (the title) rather than a clickable <article role="link"> wrapping buttons: links and buttons can't
@@ -185,27 +185,30 @@ export function DealCard({ deal, onChange, plain }: { deal: Deal; onChange: (d: 
   const title = `${item?.title ?? "Сделка"}${deal.items.length > 1 ? ` и ещё ${deal.items.length - 1}` : ""}`;
   const href = deal.threadId ? `/messages/${encodeURIComponent(deal.threadId)}` : `/deals/${encodeURIComponent(deal.id)}`;
   return (
-    <article
+    <article data-tile={tile ? "" : undefined}
       className={clsx(
-        "relative grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 gap-y-3 cursor-pointer has-[.deal-open:focus-visible]:ring-3 has-[.deal-open:focus-visible]:ring-indigo/40",
+        tile ? "flex flex-col gap-3 p-2.5 md:p-4" : "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 gap-y-3",
+        "relative cursor-pointer has-[.deal-open:focus-visible]:ring-3 has-[.deal-open:focus-visible]:ring-indigo/40",
+        ledger && !tile && "lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:items-center lg:px-7 lg:py-6",
         // `plain`: a row in a list (wardrobe "Требует действия"), not a raised card; the status goes without saying there.
-        plain ? "py-4" : "rise rounded-3xl bg-surface p-4 shadow-[var(--shadow-paper)] transition duration-200 hover:brightness-95 md:p-5",
+        tile ? "rounded-2xl bg-surface shadow-[var(--shadow-paper)]" : plain ? "py-4" : "rise rounded-3xl bg-surface p-4 shadow-[var(--shadow-paper)] transition duration-200 hover:brightness-95 md:p-5",
       )}
     >
-      <div className={clsx("self-start overflow-hidden rounded-xl bg-skeleton", plain ? "w-16" : "w-20")} style={{ aspectRatio: "4 / 5" }}>
+      <div className={clsx("self-start overflow-hidden rounded-xl bg-skeleton", tile ? "w-full" : plain ? "w-16" : "w-20")} style={{ aspectRatio: tile ? "1" : "4 / 5" }}>
         {item?.cover && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={item.cover.urls.s} alt="" className="size-full object-contain object-top" />
+          <img src={tile ? item.cover.urls.m : item.cover.urls.s} alt="" className={tile ? "size-full object-cover" : "size-full object-contain object-top"} />
         )}
       </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5 [overflow-wrap:anywhere]">
         {!plain && (
           <div className="flex flex-wrap items-center gap-2">
+            {ledger && <span className="text-xs tabular text-muted">№{deal.number}</span>}
             <DealBadge status={deal.status} role={deal.role} />
             {deal.erip && <span className="text-xs text-indigo">ЕРИП · {({pending:"ожидает оплаты", review:"проверка чека", paid:"оплачено", rejected:"платёж не найден"})[deal.erip.status]}</span>}
           </div>
         )}
-        <p className="truncate font-medium">
+        <p className={tile ? "font-semibold leading-tight" : "truncate font-medium"}>
           <Link href={href} aria-label={`${title} — открыть переписку`} className="deal-open outline-none after:absolute after:inset-0 after:content-['']">
             {title}
           </Link>
@@ -214,11 +217,11 @@ export function DealCard({ deal, onChange, plain }: { deal: Deal; onChange: (d: 
         <p className="text-sm text-ink-2">
           {deal.role === "seller" ? (
             <>
-              @{deal.counterpart.username} хочет купить за <b className="tabular text-ink">{money.format(deal.priceTotal)}</b>
+              {deal.counterpart.displayName ? deal.counterpart.displayName + " · " : ""}@{deal.counterpart.username}{ledger && deal.status !== "PENDING_SELLER" ? " · " : " хочет купить за "}<b className="tabular text-ink">{money.format(deal.priceTotal)}</b>
             </>
           ) : (
             <>
-              <b className="tabular text-ink">{money.format(deal.priceTotal)}</b> · @{deal.counterpart.username}
+              {ledger ? "Продавец " : <><b className="tabular text-ink">{money.format(deal.priceTotal)}</b> · </>}{deal.counterpart.displayName ? deal.counterpart.displayName + " · " : ""}@{deal.counterpart.username}
             </>
           )}
         </p>
@@ -228,7 +231,7 @@ export function DealCard({ deal, onChange, plain }: { deal: Deal; onChange: (d: 
           {deal.sellerCity ? `, ${deal.sellerCity}` : ""} · {timeAgo(deal.createdAt)}
         </p>
       </div>
-      <div className="relative z-10 col-span-full justify-self-start empty:hidden">
+      <div className={clsx("relative z-10 col-span-full justify-self-start empty:hidden", tile && deal.role === "buyer" && "[&>div>button]:ml-auto", tile && "w-full [&>div]:flex-wrap! [&>div>*]:max-w-full [&>div>*]:whitespace-normal [&>div>*]:px-2 [&>div>*]:h-auto [&>div>*]:min-h-9 [&>div>*]:py-1 [&>div>*]:text-xs", ledger && !tile && "lg:col-auto lg:max-w-[420px] lg:justify-self-end")}>
         <DealActions deal={deal} onChange={onChange} compact />
       </div>
     </article>

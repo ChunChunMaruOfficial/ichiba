@@ -28,7 +28,9 @@ test('commit, rollback, batch diff, snapshot, Prisma context and migration rever
       );
     });
     await new ActivityLogService(db).flush();
-    const rows = await db.sellerActivity.findMany({ where: { userId: seller.id } });
+    const events = await db.sellerActivity.findMany({ where: { userId: seller.id } });
+    assert.equal(events.filter(r => r.kind === 'USER_REGISTERED').length, 1);
+    const rows = events.filter(r => r.kind !== 'USER_REGISTERED');
     assert.equal(rows.length, 4);
     assert.ok(
       rows.every(
@@ -40,6 +42,8 @@ test('commit, rollback, batch diff, snapshot, Prisma context and migration rever
     assert.deepEqual(prices[0].changes, { price: { old: 150, new: 120 } });
     const chat = '141414';
     const previousChat = process.env.ADMIN_TELEGRAM_CHAT_ID;
+    const previousAdmins = process.env.TELEGRAM_ADMIN_IDS;
+    process.env.TELEGRAM_ADMIN_IDS = chat;
     process.env.ADMIN_TELEGRAM_CHAT_ID = chat;
     try {
       await db.user.create({
@@ -61,23 +65,29 @@ test('commit, rollback, batch diff, snapshot, Prisma context and migration rever
       const calls: { chat_id: string; text: string }[] = [];
       const bot = { enabled: true, call: async (_: string, p: { chat_id: string; text: string }) => calls.push(p) };
       const delivery = new AdminLogNotifier(db, { client: null } as RedisService, bot as unknown as AdminBotService);
+      // Only price changes belong to the delivery under test, not the two account registrations.
+      await db.sellerActivity.updateMany({ data: { pending: false } });
       await db.sellerActivity.updateMany({ where: { kind: 'PRICE_CHANGED' }, data: { at: new Date(Date.now() - 60000), pending: true } });
       await delivery.tick();
       assert.equal(calls.length, 1);
       assert.equal(calls[0].chat_id, chat);
-      assert.match(calls[0].text, /2 товаров/);
+      assert.match(calls[0].text, /«dress».*150 → 120 BYN/);
+      assert.match(calls[0].text, /«shirt».*150 → 120 BYN/);
       await delivery.tick();
       assert.equal(calls.length, 1);
       assert.equal(await command(db, chat, '/digest on'), '');
-      assert.equal(await db.sellerActivity.count(), 4);
+      // Admin registration is still in the inbox until the reversal drains it.
+      assert.equal(await db.sellerActivity.count(), events.length);
     } finally {
+      if (previousAdmins === undefined) delete process.env.TELEGRAM_ADMIN_IDS;
+      else process.env.TELEGRAM_ADMIN_IDS = previousAdmins;
       if (previousChat === undefined) delete process.env.ADMIN_TELEGRAM_CHAT_ID;
       else process.env.ADMIN_TELEGRAM_CHAT_ID = previousChat;
     }
     await db.$disconnect();
     await withClient(async (c) => {
       await c.query(readFileSync(new URL('../../prisma/migrations/20261202090000_seller_activity_log/down.sql', import.meta.url), 'utf8'));
-      assert.equal((await c.query('SELECT * FROM "SellerActivity"')).rowCount, 4);
+      assert.equal((await c.query('SELECT * FROM "SellerActivity"')).rowCount, 6);
     });
   } finally {
     await db.$disconnect();

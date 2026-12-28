@@ -5,6 +5,7 @@ export interface NotificationRow {
     title?: string;
     price?: number;
     amount?: number;
+    actorName?: string | null;
     buyer?: string;
     seller?: string;
     by?: string;
@@ -49,8 +50,8 @@ export interface NotificationRow {
 
 /** Human text for every notification type (frame 15). */
 const NOTIFICATION_TEXT: Record<string, (p: NotificationRow["payload"]) => string> = {
-  request_new: (p) => (p.sewn ? `@${p.buyer} просит сшить «${p.title}» по своим меркам за ${p.price} BYN` : `@${p.buyer} хочет купить «${p.title}» за ${p.price} BYN`),
-  request_accepted: (p) => (p.confirmed ? `@${p.buyer} выбрал способ получения «${p.title}» — договоритесь о передаче` : `@${p.seller} подтвердил запрос на «${p.title}»`),
+  request_new: (p) => (p.sewn ? `${p.actorName || "@" + p.buyer} просит сшить «${p.title}» по своим меркам за ${p.price} BYN` : `${p.actorName || "@" + p.buyer} хочет купить «${p.title}» за ${p.price} BYN`),
+  request_accepted: (p) => (p.confirmed ? `${p.actorName || "@" + p.buyer} выбрал способ получения «${p.title}» — договоритесь о передаче` : `${p.actorName || "@" + p.seller} подтвердил запрос на «${p.title}»`),
   request_declined: (p) => `Продавец отклонил запрос на «${p.title}»${p.reason ? `: ${p.reason.toLowerCase()}` : ""}`,
   request_cancelled: (p) => `Сделка по «${p.title}» отменена`,
   // The seller gets this one with a reason; the buyer's copy means the seller didn't answer in time.
@@ -65,7 +66,7 @@ const NOTIFICATION_TEXT: Record<string, (p: NotificationRow["payload"]) => strin
   journal_published: (p) => `Ваша статья «${p.title}» вышла в журнале ichiba`,
   telegram_linked: (p) => `К аккаунту подключён Telegram${p.tgUsername ? ` @${p.tgUsername}` : ""}. Не вы? Отключите его в настройках и смените пароль`,
   journal_rejected: (p) => `${p.unpublished ? "Статья снята с журнала" : "Статью вернули на доработку"}: «${p.title}»${p.note ? ` — ${p.note}` : ""}`,
-  catalog_approved: () => "Вас допустили в основной каталог — новые вещи с биркой теперь показываются там",
+  catalog_approved: () => "Магазин одобрен. Новые вещи и винтаж можно размещать в основном каталоге",
   catalog_rejected: (p) => `Заявка на размещение в основном каталоге отклонена${p.note ? `: ${p.note}` : ""}`,
   dispute_resolved: (p) => `Спор по «${p.title}» решён: ${p.outcome === "complete" ? "сделка завершена" : "сделка отменена"}${p.reason ? ` — ${p.reason}` : ""}`,
   deal_completed: (p) => `Сделка по «${p.title}» завершена${p.sizes?.length ? ` · продан размер ${p.sizes.join(", ")} — уберите его из наличия` : ""}`,
@@ -73,13 +74,13 @@ const NOTIFICATION_TEXT: Record<string, (p: NotificationRow["payload"]) => strin
   item_reserved: (p) => `«${p.title}» из избранного зарезервирована`,
   item_sold: (p) => `«${p.title}» из избранного продана — посмотрите похожие`,
   item_available: (p) => `«${p.title}» снова в продаже`,
-  offer_new: (p) => `@${p.buyer} предлагает ${p.amount} BYN за «${p.title}»${p.price != null ? ` вместо ${p.price}` : ""}`,
+  offer_new: (p) => `${p.actorName || "@" + p.buyer} предлагает ${p.amount} BYN за «${p.title}»${p.price != null ? ` вместо ${p.price}` : ""}`,
   offer_countered: (p) => `@${p.by} предлагает ${p.amount} BYN за «${p.title}»`,
   offer_accepted: (p) => `Предложение ${p.amount} BYN за «${p.title}» принято`,
   offer_declined: (p) => (p.auto ? `Продавец не готов продать «${p.title}» за ${p.amount} BYN` : `Предложение ${p.amount} BYN за «${p.title}» отклонено`),
   offer_expired: (p) => `Предложение ${p.amount} BYN за «${p.title}» истекло`,
   offer_reminder: (p) => `Предложение ${p.amount} BYN за «${p.title}» ждёт ответа — осталось ${p.hours ?? 24} ч`,
-  follow_new_item: (p) => `@${p.seller} выставил «${p.title}»`,
+  follow_new_item: (p) => `${p.actorName || "@" + p.seller} выставил «${p.title}»`,
   listing_blocked: (p) => `«${p.title}» снята модератором${p.reason ? `: ${p.reason}` : ""}`,
   listing_unblocked: (p) => `«${p.title}» снова опубликована`,
   auction_bid: (p) => `Новая ставка ${p.amount} BYN на «${p.title}»`,
@@ -88,13 +89,13 @@ const NOTIFICATION_TEXT: Record<string, (p: NotificationRow["payload"]) => strin
   auction_runner_up: (p) => `Победитель не вышел на связь — «${p.title}» ваша за ${p.amount} BYN. Выберите способ получения`,
   auction_sold: (p) => (p.buyNow ? `«${p.title}» выкупили по цене «Купить сейчас»: ${p.amount} BYN` : `Аукцион «${p.title}» завершён: ${p.amount} BYN`),
   auction_bought_out: (p) => `«${p.title}» выкупили по цене «Купить сейчас» (${p.amount} BYN) — аукцион завершён`,
-  review_new: (p) => `@${p.buyer} оставил отзыв: ${"★".repeat(p.rating ?? 0)}${p.title ? ` — «${p.title}»` : ""}`,
-  review_reply: (p) => `@${p.seller} ответил на ваш отзыв`,
+  review_new: (p) => `${p.actorName || "@" + p.buyer} оставил отзыв: ${"★".repeat(p.rating ?? 0)}${p.title ? ` — «${p.title}»` : ""}`,
+  review_reply: (p) => `${p.actorName || "@" + p.seller} ответил на ваш отзыв`,
   review_request: (p) => p.reminder ? "Как вам покупка? Оставьте отзыв о товаре" : "Покупка подтверждена — оставьте отзыв о товаре",
   listing_scheduled_published: (p) => `«${p.title}» опубликована по расписанию`,
   listing_schedule_failed: (p) => `Не получилось опубликовать «${p.title}» по расписанию${p.reason ? `: ${p.reason.toLowerCase()}` : ""} — откройте черновик`,
-  offer_likers: (p) => `@${p.seller} снизил цену для вас: «${p.title}» за ${p.amount} BYN вместо ${p.price} — 48 часов`,
-  offer_auto_accepted: (p) => `Предложение @${p.buyer} ${p.amount} BYN за «${p.title}» принято автоматически — сделка открыта`,
+  offer_likers: (p) => `${p.actorName || "@" + p.seller} снизил цену для вас: «${p.title}» за ${p.amount} BYN вместо ${p.price} — 48 часов`,
+  offer_auto_accepted: (p) => `Предложение ${p.actorName || "@" + p.buyer} ${p.amount} BYN за «${p.title}» принято автоматически — сделка открыта`,
   auction_no_sale: (p) => (p.reason === "reserve" ? `Аукцион «${p.title}» завершён: резервная цена не достигнута` : `Аукцион «${p.title}» завершён без продажи — вещь осталась в продаже`),
 };
 

@@ -101,6 +101,10 @@ model User {
   shippingProfile ShippingProfile?
   id                String    @id @default(uuid())
   username          String    @unique
+  displayName       String?
+  shopDisplayName   String?
+  pendingShopName   String?
+  shopSpecialization String?
   email             String?   @unique
   phone             String?   @unique
   passwordHash      String?
@@ -1259,12 +1263,13 @@ model ShopProduct {
 /// A seller asks for the «Бренд» status from Settings; an admin reviews it in the admin panel.
 model BrandApplication {
   id          String    @id @default(uuid())
-  /// BRAND: the «Бренд» status. CATALOG: a seller who isn't a brand asks to list their new original items in the
+  /// BRAND: the «Бренд» status. CATALOG: a seller who isn't a brand asks to list their original items, including vintage in the
   /// main catalogue (same review, same admin screen).
   kind        String    @default("BRAND")
   userId      String
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   brandName   String
+  shopSpecialization String?
   /// IP | LLC | SELF_EMPLOYED | PERSON
   legalForm   String
   /// ИП or organisation name and УНП, when there is one.
@@ -1483,7 +1488,7 @@ model ReviewDelivery {
 
 model BrandPresence {
   userId String
-  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade,onUpdate:NoAction)
   channel String
   lastAt DateTime @db.Timestamptz(3)
   days Json

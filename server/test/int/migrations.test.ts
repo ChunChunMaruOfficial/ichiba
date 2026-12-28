@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -84,6 +85,26 @@ test('statuses get safe defaults: nobody is admitted to the catalogue by the mig
   const users = await withClient((c) => c.query(`SELECT username, "catalogApprovedAt", "brandVerifiedAt" FROM "User"`).then((r) => r.rows));
   assert.ok(users.every((u) => u.catalogApprovedAt === null));
   assert.ok(users.find((u) => u.username === 'brand1').brandVerifiedAt);
+});
+
+test('shop names use only approved public names and the backfill never overwrites edits', async () => {
+  const sql = readFileSync(new URL('../../prisma/migrations/20261230100000_public_names/migration.sql',import.meta.url),'utf8');
+  const backfill = sql.slice(sql.indexOf('WITH latest'));
+  await withClient(async c => {
+    await c.query('BEGIN');
+    try {
+      await c.query('UPDATE "User" SET "catalogApprovedAt"=now() WHERE id=$1',[ids.person]);
+      for (const [name,status] of [['Old','APPROVED'],['Archive','APPROVED'],['Unapproved','REJECTED']]) {
+        await c.query(`INSERT INTO "BrandApplication" (id,kind,"userId","brandName","legalForm","contactName",description,status,"reviewedAt","updatedAt")
+          VALUES ($1,'CATALOG',$2,$3,'IP','Private','Private',$4,clock_timestamp(),now())`,[randomUUID(),ids.person,name,status]);
+      }
+      assert.equal((await c.query(backfill)).rowCount,1);
+      const info = await c.query('SELECT "shopDisplayName", "shopSpecialization", "displayName" FROM "User" WHERE id=$1',[ids.person]);
+      assert.deepEqual(info.rows[0],{shopDisplayName:'Archive',shopSpecialization:null,displayName:null});
+      await c.query('UPDATE "User" SET "shopDisplayName"=$1 WHERE id=$2',['Custom',ids.person]);
+      assert.equal((await c.query(backfill)).rowCount,0);
+    } finally {await c.query('ROLLBACK');}
+  });
 });
 
 test('the migrations give exactly the schema in schema.prisma', async () => {

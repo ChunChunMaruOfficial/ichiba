@@ -1,3 +1,4 @@
+import { identitySelect, publicIdentity } from '../users/public-name.js';
 import { checkCapacity, lockStock } from '../requests/stock.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { background } from '../common/background.js';
@@ -488,9 +489,9 @@ export class ListingsService {
     if (!listing.publishedAt) {
       const [followers, seller] = await Promise.all([
         this.prisma.follow.findMany({ where: { sellerId: userId }, select: { followerId: true } }),
-        this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { username: true } }),
+        this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { username: true, ...identitySelect } }),
       ]);
-      await this.notifications.notifyMany(followers.map((f) => f.followerId), 'follow_new_item', { listingId: id, title: listing.title, seller: seller.username });
+      await this.notifications.notifyMany(followers.map((f) => f.followerId), 'follow_new_item', { listingId: id, title: listing.title, seller: seller.username, actorName: publicIdentity(seller).displayName });
     }
     return this.getForOwner(userId, id);
   }
@@ -1027,7 +1028,7 @@ export class ListingsService {
     const [users, listingCounts, ratings, viewerFollows, shops, channels] = await Promise.all([
       this.prisma.user.findMany({
         where: { id: { in: ids } },
-        select: { id: true, username: true, city: true, bio: true, createdAt: true, eripUrl: true, eripTree: true, freeShippingFrom: true, deliveryNote: true, bundleDiscounts: true, brandVerifiedAt: true, brandName: true,
+        select: { id: true, username: true, ...identitySelect, city: true, bio: true, createdAt: true, eripUrl: true, eripTree: true, freeShippingFrom: true, deliveryNote: true, bundleDiscounts: true,
           avatar: { select: { key: true, provider: true } },
           _count: { select: { followers: true, following: true, sales: { where: { status: 'COMPLETED' } } } },
         },
@@ -1058,12 +1059,12 @@ export class ListingsService {
     const followed = new Set(viewerFollows.map((f) => f.sellerId));
     return new Map(
       users.map((user) => {
-        const { bundleDiscounts, avatar, brandVerifiedAt, brandName, eripUrl, eripTree, _count, ...profile } = user;
+        const { bundleDiscounts, avatar, brandVerifiedAt, brandName, catalogApprovedAt, shopDisplayName, displayName, shopSpecialization, eripUrl, eripTree, _count, ...profile } = user;
         const rating = ratingOf.get(user.id);
         const summary = {
           /** «Бренд» status: the brand's name, or null. */
           brand: brandVerifiedAt ? (brandName ?? user.username) : null,
-          ...profile,
+          ...profile, ...publicIdentity(user),
           avatar: avatar ? photoUrls(avatar) : null,
           activeCount: active.get(user.id) ?? 0,
           soldCount: sold.get(user.id) ?? 0,
@@ -1389,14 +1390,30 @@ export class ListingsService {
   }
 
   /** «Гардеробы»: other people's wardrobes with something on sale, the most recently active first. */
+  async publicShops() {
+    return this.cache.get('publicShops', 60_000, async () => {
+      const rows = await this.prisma.user.findMany({
+        where: { ...PUBLIC_PROFILE, blockedAt: null, catalogApprovedAt: { not: null }, brandVerifiedAt: null,
+          listings: { some: { market: 'CATALOG', status: 'PUBLISHED', hiddenByAdmin: false } } },
+        select: { username: true, city: true, shopDisplayName: true, shopSpecialization: true },
+        orderBy: [{ shopDisplayName: 'asc' }, { username: 'asc' }],
+      });
+      return rows.map(({username, city, shopDisplayName, shopSpecialization}) =>
+        ({username, city, name: shopDisplayName || '@' + username, specialty: shopSpecialization}));
+    });
+  }
+
   async wardrobes(offset: number, limit: number, q: string | undefined, viewerId?: string) {
     const where: Prisma.ListingWhereInput = {
       status: 'PUBLISHED',
       // Wardrobes are the second-hand market's people; brands stand on the home page.
       ...marketWhere('resale'),
-      seller: { brandVerifiedAt: null },
+      seller: { brandVerifiedAt: null, catalogApprovedAt: null },
       ...(viewerId ? { sellerId: { not: viewerId } } : {}),
-      ...(q?.trim() ? { seller: { brandVerifiedAt: null, username: { contains: q.trim().replace(/^@/, '').toLowerCase() } } } : {}),
+      ...(q?.trim() ? { seller: { brandVerifiedAt: null, catalogApprovedAt: null, OR: [
+        { username: { contains: q.trim().replace(/^@/, '').toLowerCase() } },
+        ...(q.trim().startsWith('@') ? [] : [{ displayName: { contains: q.trim(), mode: 'insensitive' as const } }]),
+      ] } } : {}),
     };
     const all = await this.prisma.listing.groupBy({ by: ['sellerId'], where, _max: { publishedAt: true }, orderBy: { _max: { publishedAt: 'desc' } } });
     // Each wardrobe is a collage and a summary: a page is capped whatever `limit` asks for.
@@ -1496,8 +1513,23 @@ export class ListingsService {
     if (q.ids) and.push({ id: { in: q.ids } });
     if (q.q && /^[1-9]\d{8,9}$/.test(q.q.trim())) {
       and.push({ id: q.q.trim() });
+    } else if (q.q && /^@[a-z0-9_]{3,24}$/i.test(q.q.trim())) {
+      and.push({ seller: { username: q.q.trim().slice(1).toLowerCase() } });
     } else if (q.q) {
-      for (const token of q.q.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6)) {
+      const query = q.q.trim().toLowerCase().replace(/\s+/g, ' ');
+      // Curated intent expansion only for broad queries. A seller's specialty alone
+      // never establishes that a particular item is rare or vintage.
+      const niche = /^(?:где )?(?:купить )?(нишевая одежда|нишевую одежду|нишевые вещи|редкие вещи|нишевая мода|независимые бренды(?: одежды)?)(?: в (беларуси|минске))?$/u.exec(query);
+      if (niche) {
+        const terms = niche[1].startsWith('независимые') ? ['независим', 'локальный бренд', 'собственный бренд']
+          : ['нишев', 'архивн', 'редкая', 'редкий', 'редкое', 'винтаж', 'лимитирован', 'малый тираж'];
+        and.push({ OR: terms.flatMap(term => [
+          { title: { contains: term, mode: 'insensitive' as const } },
+          { description: { contains: term, mode: 'insensitive' as const } },
+        ]) });
+        if (niche[2] === 'минске') and.push({ city: 'Минск' });
+      }
+      for (const token of niche ? [] : query.split(/\s+/).filter(Boolean).slice(0, 6)) {
         // Crude Russian stemming: match on the word without its last 1–2 letters ("куртки" → "курт").
         const stem = token.length > 5 ? token.slice(0, -2) : token.length > 3 ? token.slice(0, -1) : token;
         const catMatches = CATEGORIES.filter((c) => c.label.toLowerCase().includes(stem) || c.slug.includes(token)).map((c) => c.slug);
@@ -1531,7 +1563,7 @@ export class ListingsService {
     if (q.city) and.push({ city: q.city });
     if (q.seller) and.push({ seller: { username: q.seller.replace(/^@/, '').toLowerCase() } });
     if (q.price_min != null || q.price_max != null) and.push({ price: { gte: q.price_min, lte: q.price_max } });
-    return { status: q.available === '1' ? 'PUBLISHED' : { in: VISIBLE_IN_FEED }, AND: and };
+    return { hiddenByAdmin: false, seller: { ...PUBLIC_PROFILE, blockedAt: null }, status: q.available === '1' ? 'PUBLISHED' : { in: VISIBLE_IN_FEED }, AND: and };
   }
 
   /** Crawlers fetch it often and it is 45 000 rows: rebuilt at most every five minutes. */
@@ -1549,13 +1581,13 @@ export class ListingsService {
         orderBy: { liftedAt: 'desc' },
         take: 45_000,
       }),
-      this.prisma.listing.groupBy({ by: ['sellerId'], where: { status: 'PUBLISHED' }, _max: { updatedAt: true } }),
+      this.prisma.listing.groupBy({ by: ['sellerId'], where: { status: 'PUBLISHED', hiddenByAdmin: false }, _max: { updatedAt: true } }),
     ]);
-    const users = await this.prisma.user.findMany({ where: { id: { in: sellers.map((s) => s.sellerId) }, blockedAt: null, ...PUBLIC_PROFILE }, select: { id: true, username: true } });
+    const users = await this.prisma.user.findMany({ where: { id: { in: sellers.map((s) => s.sellerId) }, blockedAt: null, ...PUBLIC_PROFILE }, select: { id: true, username: true, updatedAt: true } });
     const last = new Map(sellers.map((s) => [s.sellerId, s._max.updatedAt]));
     return {
       listings: listings.map((l) => ({ id: l.id, path: itemPath(l), updatedAt: l.updatedAt, images: l.photos.map((p) => photoUrls(p).l) })),
-      wardrobes: users.map((u) => ({ username: u.username, updatedAt: last.get(u.id) })),
+      wardrobes: users.map((u) => ({ username: u.username, updatedAt: new Date(Math.max(u.updatedAt.getTime(), last.get(u.id)?.getTime() ?? 0)) })),
     };
   }
 

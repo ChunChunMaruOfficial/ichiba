@@ -10,7 +10,7 @@ import { Daruma } from "@/components/shop/daruma";
 import { Kamon } from "@/components/shop/kamon";
 import { Noren } from "@/components/shop/noren";
 import { SwipeDeck } from "@/components/swipe-deck";
-import { Button, Field, IconCheck, Textarea } from "@/components/ui";
+import { Button, Field, Input, IconCheck, Textarea } from "@/components/ui";
 import { PreferredSizeFields } from "@/components/preferred-size-fields";
 import { WheelPicker } from "@/components/wheel-picker";
 import { api } from "@/lib/api";
@@ -64,6 +64,8 @@ function Welcome({ me }: { me: Me }) {
   const router = useRouter();
   const meta = useMeta();
   const { refresh } = useSession();
+  const [publicName, setPublicName] = useState(me.displayName ?? "");
+  const [saveError, setSaveError] = useState(false);
   const [who, setWho] = useState<Who>("buyer");
   const [step, setStep] = useState<Step>("who");
   const [count, setCount] = useState(0);
@@ -83,17 +85,20 @@ function Welcome({ me }: { me: Me }) {
     setBusy(true);
     const bodyMeasurements: Record<string, number> = {};
     for (const [k, v] of Object.entries(body)) if (v) bodyMeasurements[k] = Number(v);
-    await api("/users/me", {
+    setSaveError(false);
+    const saved = await api("/users/me", {
       method: "PATCH",
       body: {
         onboarded: true,
+        ...(publicName.trim() ? {displayName: publicName.trim()} : {}),
         ...(city ? { city } : {}),
         ...(who === "buyer" && (preferred.clothing?.length || preferred.shoes?.length || preferred.jeans?.length) ? { sizes: preferred } : {}),
         ...(Object.keys(bodyMeasurements).length ? { bodyMeasurements } : {}),
         ...(who === "brand" && bio.trim() ? { bio: bio.trim() } : {}),
         ...(foundVia ? { foundVia } : {}),
       },
-    }).catch(() => {});
+    }).then(() => true, () => false);
+    if (!saved) { setBusy(false); setSaveError(true); return; }
     await refresh();
     router.replace(to);
   };
@@ -133,12 +138,16 @@ function Welcome({ me }: { me: Me }) {
         </div>
 
         <div key={`${step}-form`} className="rise" style={{ animationDelay: "100ms" }}>
+          {saveError && <p role="alert" className="mb-3 text-sm text-shu">Не удалось сохранить профиль. <button className="underline" onClick={() => setStep("who")}>Проверить имя</button> или повторите попытку.</p>}
           {step === "who" && (
             <div className="flex flex-col gap-3">
+              <Field label="Имя в профиле" htmlFor="welcome-name" hint={`Публичное · @${me.username}`}>
+                <Input id="welcome-name" placeholder="Имя или псевдоним" autoComplete="nickname" maxLength={50} value={publicName} onChange={e => setPublicName(e.target.value.replace(/[<>]/g, ""))} />
+              </Field>
               {(
                 [
                   ["buyer", "Ищу и продаю своё", "Лента под мой вкус, подходящие размеры, продажа из своего гардероба"],
-                  ["brand", "Бренд или магазин", "Выставляю коллекцию: печать «Бренд», место в каталоге, пошив по меркам"],
+                  ["brand", "Бренд или магазин", "Продаю собственную коллекцию, новые вещи или винтаж в основном каталоге"],
                 ] as Array<[Who, string, string]>
               ).map(([w, name, hint]) => (
                 <button

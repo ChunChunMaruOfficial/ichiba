@@ -1,4 +1,4 @@
-import { BrandDirectory } from "./brand-directory";
+import { BrandDirectory, type Shop } from "./brand-directory";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -22,32 +22,37 @@ const load = async () => {
 const countWord = (n: number) => (n % 100 >= 11 && n % 100 <= 14 ? "брендов" : n % 10 === 1 ? "бренд" : n % 10 >= 2 && n % 10 <= 4 ? "бренда" : "брендов");
 
 export async function generateMetadata(): Promise<Metadata> {
-  const brands = await load();
+  const [brands, shops] = await Promise.all([load(), serverFetch<Shop[]>("/shops", 60)]);
   const top = [...(brands ?? [])].sort((a, b) => b.count - a.count).slice(0, 4).map((b) => b.brand);
+  const description = brands?.length
+    ? `Нишевая одежда, обувь и аксессуары в Беларуси. Магазины и ${brands.length} ${countWord(brands.length)} на ichiba, включая ${top.join(", ")}.`
+    : "Магазины и бренды одежды в Беларуси. Найдите нишевую одежду и винтаж на ichiba.";
   return {
-    title: "Бренды одежды, обуви и аксессуаров в Беларуси",
-    description: brands?.length
-      ? `${brands.length} ${countWord(brands.length)} одежды, обуви и аксессуаров в продаже на ichiba: ${top.join(", ")} и другие.`
-      : "Бренды одежды, обуви и аксессуаров на ichiba в Беларуси.",
+    title: "Бренды и магазины одежды в Беларуси",
+    description,
     alternates: { canonical: `${SITE_URL}/brands` },
-    robots: brands?.length ? undefined : { index: false, follow: true },
-    openGraph: og("/brands", { title: "Бренды одежды на ichiba", description: "Марки одежды, обуви и аксессуаров, представленные на ichiba в Беларуси." }),
+    robots: brands?.length || shops?.length ? undefined : { index: false, follow: true },
+    openGraph: og("/brands", { title: "Бренды и магазины одежды на ichiba", description }),
   };
 }
 
 export default async function BrandsPage({ searchParams }: { searchParams: Promise<{ market?: string }> }) {
-  const [brands, directory, params] = await Promise.all([load(), serverFetch<string[][]>("/brands/directory", 3600), searchParams]);
+  const [brands, directory, params, shops] = await Promise.all([load(), serverFetch<string[][]>("/brands/directory", 3600), searchParams, serverFetch<Shop[]>("/shops", 60)]);
   const resale = params.market === "resale";
   const live = brands ?? [];
 
+  const items = [
+    ...live.map(b => ({ url: `${SITE_URL}${landingHref(b.path)}`, name: b.brand })),
+    ...(resale ? [] : shops ?? []).map(s => ({ url: `${SITE_URL}/u/${encodeURIComponent(s.username)}`, name: s.name })),
+  ];
   const ld = [
     {
       "@context": "https://schema.org",
       "@type": "ItemList",
-      name: "Бренды на ichiba",
+      name: resale ? "Бренды на ichiba" : "Бренды и магазины на ichiba",
       url: `${SITE_URL}/brands`,
-      numberOfItems: live.length,
-      itemListElement: live.map((b, i) => ({ "@type": "ListItem", position: i + 1, url: `${SITE_URL}${landingHref(b.path)}`, name: b.brand })),
+      numberOfItems: items.length,
+      itemListElement: items.map((item, i) => ({ "@type": "ListItem", position: i + 1, ...item })),
     },
     {
       "@context": "https://schema.org",
@@ -65,7 +70,9 @@ export default async function BrandsPage({ searchParams }: { searchParams: Promi
       <nav aria-label="Хлебные крошки" className="mb-5 text-sm text-muted">
         <Link href={resale ? "/resale" : "/"} className="hover:text-ink">{resale ? "Вторичка" : "Главная"}</Link> / <span className="text-ink-2">Бренды</span>
       </nav>
+      {!resale && <p className="mb-4 max-w-2xl text-ink-2">Ищете нишевую одежду или редкую вещь? Выберите марку, чтобы увидеть её модели, или откройте профиль магазина. <Link href="/sellers" className="underline underline-offset-4">Как начать продавать</Link></p>}
       <BrandDirectory
+        shops={resale ? [] : shops ?? []}
         directory={directory ?? []}
         live={live.map((b) => ({ name: b.brand!, href: landingHref(b.path), count: b.count }))}
         resale={resale}

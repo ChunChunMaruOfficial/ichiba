@@ -1,4 +1,5 @@
 "use client";
+import { usePageView } from "@/components/page-view";
 
 import { TitleWithKanji } from "@/components/sections";
 import { Furoshiki } from "@/components/shop/furoshiki";
@@ -12,7 +13,8 @@ import { Button, ButtonLink, Chip, EmptyState, ErrorState, Skeleton } from "@/co
 import { AuctionTimer } from "@/components/auction";
 import { Badge } from "@/components/ui";
 import { useMorePages } from "@/lib/hooks";
-import { } from "@/lib/labels";
+import { PurchaseOverview } from "@/components/buyer-overview";
+import styles from "@/components/buyer.module.css";
 import { useMoney } from "@/lib/money";
 import type { AuctionView, Card, Deal, Offer } from "@/lib/types";
 
@@ -39,6 +41,7 @@ export default function PurchasesPage() {
  * a tap narrows the list, a second tap on the same chip shows everything again.
  */
 function Purchases() {
+  const { grid, switcher } = usePageView("purchases");
   const money = useMoney();
   const router = useRouter();
   const params = useSearchParams();
@@ -49,7 +52,7 @@ function Purchases() {
   const { data, error, mutate } = useSWR<{ items: Deal[]; hasMore?: boolean; counts: Record<DealFilter, number> }>(dealsPath);
   const deals = useMorePages<Deal>(dealsPath, data);
   // Counts for every chip, even while another one is on.
-  const counts = useSWR<{ counts: Record<DealFilter, number> }>("/purchases?tab=active");
+  const counts = useSWR<{ items: Deal[]; counts: Record<DealFilter, number> }>("/purchases?tab=active");
   const bids = useSWR<{ items: Array<{ listing: Card; auction: AuctionView }> }>("/auctions/mine");
   const offers = useSWR<{ items: Offer[] }>("/offers?role=buyer");
   const count = (k: Filter) => (k === "offers" ? offers.data?.items.length : k === "bids" ? bids.data?.items.length : (data ?? counts.data)?.counts[k]);
@@ -61,22 +64,30 @@ function Purchases() {
   const empty = !loading && (!showDeals || !data?.items.length) && (!showOffers || !offers.data?.items.length) && (!showBids || !bids.data?.items.length);
 
   return (
-    <div className="mx-auto max-w-[1280px] px-4 py-6 md:px-6 md:py-10">
+    <div className="@container mx-auto max-w-[1280px] px-4 py-6 md:px-6 md:py-10">
       <TitleWithKanji kanji="買物">
         <h1 className="rise text-3xl font-bold tracking-tight md:text-4xl">Мои покупки</h1>
       </TitleWithKanji>
-      <div className="no-scrollbar mt-6 flex gap-2 overflow-x-auto" role="group" aria-label="Показать только">
-        {FILTERS.map(([key, label]) => {
-          const n = count(key);
-          return (
-            <Chip key={key} active={filter === key} onClick={() => toggle(key)}>
-              {label}
-              {n != null && <span className={filter === key ? "text-accent-ink/70" : "text-muted"}>{n}</span>}
-            </Chip>
-          );
-        })}
+      {counts.data && (counts.data.counts.active > 0 || counts.data.counts.completed > 0) && (
+        <PurchaseOverview active={counts.data.counts.active} completed={counts.data.counts.completed}
+          transit={counts.data.items.filter(d => d.status === "IN_TRANSIT" && d.deliveryMethod === "DELIVERY").slice(0, 2)}
+          choose={key => router.replace(`?tab=${key}`, { scroll: false })} />
+      )}
+      <div className="mt-6 flex items-center gap-3">
+        <div className="no-scrollbar flex min-w-0 flex-1 gap-2 overflow-x-auto py-1" role="group" aria-label="Показать только">
+          {FILTERS.map(([key, label]) => {
+            const n = count(key);
+            return (
+              <Chip className="shrink-0" key={key} active={filter === key} onClick={() => toggle(key)}>
+                {label}
+                {n != null && <span className={filter === key ? "text-accent-ink/70" : "text-muted"}>{n}</span>}
+              </Chip>
+            );
+          })}
+        </div>
+        {switcher}
       </div>
-      <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2 [&>*]:min-w-0 lg:[&>*:only-child]:col-span-2">
+      <div className={grid ? "mt-6 grid grid-cols-2 gap-3 md:gap-5 @[700px]:grid-cols-3 @[1000px]:grid-cols-4 [&>*]:min-w-0 [&>*:not([data-tile])]:col-span-full" : "mt-6 grid grid-cols-1 gap-4 [&>*]:min-w-0"}>
         {showDeals && error ? (
           <ErrorState message="Не удалось загрузить сделки" onRetry={() => mutate()} />
         ) : loading ? (
@@ -95,14 +106,22 @@ function Purchases() {
           )
         ) : (
           <>
-            {showDeals && deals.items.map((d) => <DealCard key={d.id} deal={d} onChange={() => mutate()} />)}
+            {showDeals && deals.items.map(d => (
+              <div key={d.id} data-tile={grid ? "" : undefined} className={styles.receipt}>
+                <DealCard tile={grid} ledger deal={d} onChange={() => { void mutate(); if (dealsPath !== "/purchases?tab=active") void counts.mutate(); }} />
+                <footer className={grid ? "max-sm:flex-col max-sm:text-sm" : undefined}>
+                  <span className="text-sm text-ink-2">{new Date(d.createdAt).toLocaleDateString("ru-RU",{ day:"numeric",month:"long",year:"numeric" })}</span>
+                  <span>Итого <b className="ml-2">{money.format(d.priceTotal)}</b></span>
+                </footer>
+              </div>
+            ))}
             {showDeals && deals.hasMore && (
               <Button variant="secondary" onClick={() => void deals.loadMore()} disabled={deals.busy} className="self-center">
                 {deals.busy ? "Загружаем…" : "Показать ещё"}
               </Button>
             )}
-            {showOffers && offers.data?.items.map((o) => <OfferCard key={o.id} offer={o} onChange={() => offers.mutate()} />)}
-            {showBids && bids.data?.items.map(({ listing, auction }) => <BidRow key={auction.id} listing={listing} auction={auction} />)}
+            {showOffers && offers.data?.items.map((o) => <OfferCard tile={grid} key={o.id} offer={o} onChange={() => offers.mutate()} />)}
+            {showBids && bids.data?.items.map(({ listing, auction }) => <BidRow tile={grid} key={auction.id} listing={listing} auction={auction} />)}
           </>
         )}
       </div>
@@ -111,7 +130,7 @@ function Purchases() {
 }
 
 /** One auction I bid on: my position and what to do next. */
-function BidRow({ listing, auction: a }: { listing: Card; auction: AuctionView }) {
+function BidRow({ listing, auction: a, tile }: { tile: boolean; listing: Card; auction: AuctionView }) {
   const money = useMoney();
   const router = useRouter();
   const state =
@@ -126,14 +145,14 @@ function BidRow({ listing, auction: a }: { listing: Card; auction: AuctionView }
   const href = a.winnerIsMe && a.requestId ? `/buy/${listing.id}?request=${a.requestId}` : `/item/${listing.id}`;
   return (
     <article
-      role="link"
+      data-tile={tile ? "" : undefined} role="link"
       tabIndex={0}
       aria-label={`${listing.title} — ${state.text}`}
       onClick={() => router.push(href)}
       onKeyDown={(e) => e.target === e.currentTarget && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), router.push(href))}
-      className={`rise flex cursor-pointer gap-4 rounded-3xl bg-surface p-4 shadow-[var(--shadow-paper)] outline-none transition duration-200 hover:brightness-95 focus-visible:ring-3 focus-visible:ring-indigo/40 md:p-5`}
+      className={`rise flex ${tile ? "flex-col min-w-0 [overflow-wrap:anywhere]" : ""} cursor-pointer gap-4 rounded-3xl bg-surface p-4 shadow-[var(--shadow-paper)] outline-none transition duration-200 hover:brightness-95 focus-visible:ring-3 focus-visible:ring-indigo/40 md:p-5`}
     >
-      <div className="w-20 shrink-0 overflow-hidden rounded-xl bg-skeleton" style={{ aspectRatio: "4 / 5" }}>
+      <div className={`${tile ? "w-full" : "w-20"} shrink-0 overflow-hidden rounded-xl bg-skeleton`} style={{ aspectRatio: tile ? "1" : "4 / 5" }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {listing.cover && <img src={listing.cover.urls.s} alt="" width={80} height={100} className="size-full object-contain" />}
       </div>

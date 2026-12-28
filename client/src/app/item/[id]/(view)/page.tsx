@@ -41,7 +41,7 @@ function describe(l: ListingDetail) {
   return truncate([price && `${l.title} — ${price}`, facts, l.description].filter(Boolean).join(". "), 160);
 }
 
-const priceOf = (l: ListingDetail) => (l.auction?.status === "ACTIVE" ? (l.auction.currentBid ?? l.auction.startPrice) : l.priceNegotiable ? null : l.price);
+const priceOf = (l: ListingDetail) => (l.auction?.status === "ACTIVE" ? null : l.priceNegotiable ? null : l.price);
 
 /** Sold long enough ago that the page is kept out of search (it stays reachable from links). */
 const soldLongAgo = (l: ListingDetail) => l.status === "SOLD" && (!l.soldAt || Date.now() - new Date(l.soldAt).getTime() > SOLD_INDEXED_DAYS * 86_400_000);
@@ -88,7 +88,7 @@ function productLd(l: ListingDetail, pages: ItemLandings) {
   const name = l.seo?.name ?? l.title;
   const brand = l.seo?.brand ?? l.brand;
   const sellerUrl = `${SITE_URL}/u/${encodeURIComponent(l.seller.username)}`;
-  const market = l.market === "resale" ? { name: "Вторичка", item: `${SITE_URL}/resale` } : { name: "Бренды", item: SITE_URL };
+  const market = l.market === "resale" ? { name: "Вторичка", item: `${SITE_URL}/resale` } : { name: "Каталог", item: SITE_URL };
   // The item's category and subcategory pages when they are indexed; the market section when there is none.
   const trail = [pages.category, pages.subcategory].filter((p): p is LandingEntry => !!p).map((p) => ({ name: p.name, item: `${SITE_URL}${landingHref(p.path)}` }));
   const sizes = l.stockSizes?.length ? l.stockSizes.join(", ") : l.sizeSystem !== "OTHER" ? l.size : null;
@@ -118,9 +118,9 @@ function productLd(l: ListingDetail, pages: ItemLandings) {
               availability: `https://schema.org/${availability}`,
               itemCondition: l.condition ? `https://schema.org/${CONDITION_SCHEMA[l.condition]}` : undefined,
               // availableDeliveryMethod is left out: schema.org expects DeliveryMethod enum URLs there, not Russian words.
-              seller: l.seller.brand
-                ? { "@type": "Organization", name: l.seller.brand, url: sellerUrl }
-                : { "@type": "Person", name: l.seller.username, url: sellerUrl },
+              seller: l.seller.brand || l.seller.isShop
+                ? { "@type": "Organization", name: l.seller.brand || l.seller.displayName || l.seller.username, url: sellerUrl }
+                : { "@type": "Person", name: l.seller.displayName || l.seller.username, url: sellerUrl },
               ...(l.city ? { availableAtOrFrom: { "@type": "Place", address: { "@type": "PostalAddress", addressLocality: l.city, addressCountry: "BY" } } } : {}),
               // The return policy as the rules state it (/rules, /terms раздел 9): a private seller's item is sold as described,
               // and a return of one that matches its description is only by agreement — not a right. A brand or shop sells
@@ -128,7 +128,7 @@ function productLd(l: ListingDetail, pages: ItemLandings) {
               // requires merchantReturnDays with a finite window, and a made-up figure would be a false promise.
               // shippingDetails is left out for the same reason: Google requires a rate and delivery days, and the buyer
               // pays the carrier's own tariff, which the page doesn't quote.
-              ...(l.seller.brand
+              ...(l.seller.brand || l.seller.isShop
                 ? {}
                 : {
                     hasMerchantReturnPolicy: {

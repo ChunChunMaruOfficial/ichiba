@@ -191,9 +191,10 @@ function ReviewForm({
 
 /** One review with the seller's public answer; the seller can answer, the author can edit, others can report.
     `compact`: the item-page grid — quieter frame, smaller paddings, no «Покупка подтверждена» boilerplate. */
-export function ReviewCard({ review: r, onChange, showListing = true, compact = false }: { review: Review; onChange: () => void; showListing?: boolean; compact?: boolean }) {
+export function ReviewCard({ review: r, onChange, showListing = true, compact = false, inbox = false, tile = false }: { tile?: boolean; inbox?: boolean; review: Review; onChange: () => void; showListing?: boolean; compact?: boolean }) {
   const toast = useToast();
   const { requireAuth } = useSession();
+  const thumbnail = inbox && showListing && r.listing?.thumbnail;
   const [replying, setReplying] = useState(false);
   const [reply, setReply] = useState(r.reply ?? "");
   const [busy, setBusy] = useState(false);
@@ -215,21 +216,16 @@ export function ReviewCard({ review: r, onChange, showListing = true, compact = 
     }
   };
 
-  return (
-    <li className={clsx("flex flex-col rounded-2xl bg-surface ring-1 ring-line/60", compact ? "gap-2.5 p-4 shadow-none" : "gap-2 p-4 shadow-[var(--shadow-paper)]")}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Stars value={r.rating} size="sm" />
-        {r.authorHasWardrobe ? (
-          <Link href={`/u/${r.author}`} className="text-sm font-medium hover:underline">
-            @{r.author}
-          </Link>
-        ) : (
-          <span className="text-sm font-medium">@{r.author}</span>
-        )}
-        {!compact && <span className="text-xs text-muted">Покупка подтверждена</span>}
-        {r.dispute && <b className="text-sm">Спор</b>}
-        <div className="ml-auto flex items-center gap-1">
-          <span className="text-xs text-muted">{timeAgo(r.createdAt)}</span>
+  const replyButton = r.canReply && !replying && (
+          <button type="button" title={r.reply ? "Изменить ответ" : "Ответить"} aria-label={r.reply ? "Изменить ответ" : "Ответить"}
+            className={clsx("grid size-10 shrink-0 place-items-center rounded-full text-indigo hover:bg-indigo/10", inbox && "size-8!")} onClick={() => setReplying(true)}>
+            {r.reply ? <IconEdit className="size-5" /> : <IconReply className="size-5" />}
+          </button>
+        );
+  const reviewControls = (
+        <div className={clsx("ml-auto flex items-center gap-1", tile && "mt-auto w-full flex-wrap justify-end border-t border-line pt-2", inbox && !tile && "absolute right-3 top-3 md:right-5 max-md:grid max-md:grid-flow-col max-md:auto-cols-[34px] max-md:justify-items-center max-md:gap-0")}>
+          {inbox && replyButton}
+          <span className={clsx("text-xs text-muted", tile ? "order-first mr-auto max-sm:w-full" : inbox ? "max-md:row-start-2 max-md:col-start-1 max-md:col-end-4 max-md:w-full max-md:pr-1 max-md:text-right md:order-first" : "order-first")}>{timeAgo(r.createdAt)}</span>
           {(r.mine || r.isSeller) && <ReviewThread icon id={r.id} buyer={r.mine} reply={!!r.reply} />}
         {!r.mine && (
           <button
@@ -242,6 +238,27 @@ export function ReviewCard({ review: r, onChange, showListing = true, compact = 
           </button>
         )}
         </div>
+  );
+  return (
+    <li className={clsx("flex flex-col rounded-2xl bg-surface ring-1 ring-line/60", !tile && thumbnail && "md:min-h-[132px] md:pl-[116px]", tile ? "relative min-w-0 gap-2 p-3 shadow-[var(--shadow-paper)] md:p-4" : inbox ? "relative gap-1 rounded-3xl p-4 md:pr-6 shadow-[var(--shadow-paper)]" : compact ? "gap-2.5 p-4 shadow-none" : "gap-2 p-4 shadow-[var(--shadow-paper)]")}>
+      {thumbnail && r.listing && (
+        <Link href={"/item/" + r.listing.id} className={tile ? "grid gap-3 font-semibold leading-tight hover:underline" : "flex items-center text-base font-semibold leading-5 hover:underline max-md:pl-16 max-md:pr-[104px] md:pr-56"}>
+          <Image unoptimized src={thumbnail} width={80} height={100} alt="" className={tile ? "aspect-square w-full rounded-xl object-cover" : "absolute left-4 top-4 h-16 w-13 rounded-xl object-cover md:left-5 md:h-[100px] md:w-20"} />
+          <span className="max-md:line-clamp-2 max-md:text-sm md:truncate">{r.listing.title}</span>
+        </Link>
+      )}
+      <div className={clsx("flex flex-wrap items-center", tile ? "gap-x-2 gap-y-1" : inbox ? "gap-x-2 gap-y-0 max-md:pr-[104px] max-md:content-start md:pr-56" : "gap-x-3 gap-y-1", inbox && !tile && (thumbnail ? "max-md:pl-16 max-md:min-h-11" : "max-md:min-h-14"))}>
+        <Stars value={r.rating} size="sm" />
+        {r.authorHasWardrobe ? (
+          <Link href={`/u/${r.author}`} className="text-sm font-medium hover:underline">
+            {r.authorName || "@"+r.author}
+          </Link>
+        ) : (
+          <span className="text-sm font-medium">{r.authorName || "@"+r.author}</span>
+        )}
+        {!compact && !inbox && <span className="text-xs text-muted">Покупка подтверждена</span>}
+        {r.dispute && <b className="text-sm">Спор</b>}
+        {!tile && reviewControls}
       </div>
       {!compact && (
         <p className="text-xs text-ink-2 empty:hidden">
@@ -287,21 +304,16 @@ export function ReviewCard({ review: r, onChange, showListing = true, compact = 
         </div>
       )}
       <div className="flex items-center gap-1 empty:hidden">
-        {r.text && <p className="min-w-0 whitespace-pre-line text-[15px] leading-relaxed [overflow-wrap:anywhere]">{r.text}</p>}
-        {r.canReply && !replying && (
-          <button type="button" title={r.reply ? "Изменить ответ" : "Ответить"} aria-label={r.reply ? "Изменить ответ" : "Ответить"}
-            className="grid size-10 shrink-0 place-items-center rounded-full text-indigo hover:bg-indigo/10" onClick={() => setReplying(true)}>
-            {r.reply ? <IconEdit className="size-5" /> : <IconReply className="size-5" />}
-          </button>
-        )}
+        {r.text && <p className={clsx("min-w-0 whitespace-pre-line text-[15px] [overflow-wrap:anywhere]", inbox ? "leading-5" : "leading-relaxed")}>{r.text}</p>}
+        {!inbox && replyButton}
       </div>
-      {showListing && r.listing && (
+      {showListing && !thumbnail && r.listing && (
         <Link href={`/item/${r.listing.id}`} className="w-fit text-xs text-ink-2 underline underline-offset-4">
           {r.listing.title}
         </Link>
       )}
       {r.reply && !replying && (
-        <div className="mt-1 rounded-xl bg-paper px-3 py-2.5 text-sm">
+        <div className={clsx("mt-1 rounded-xl bg-paper px-3 text-sm", inbox ? "py-1.5 leading-5" : "py-2.5")}>
           <p className="text-xs font-semibold text-ink-2">Ответ продавца</p>
           <p className="mt-0.5 whitespace-pre-line">{r.reply}</p>
         </div>
@@ -349,10 +361,10 @@ export function ReviewCard({ review: r, onChange, showListing = true, compact = 
                 <Stars value={r.rating} size="sm" />
                 {r.authorHasWardrobe ? (
           <Link href={`/u/${r.author}`} className="text-sm font-medium hover:underline">
-            @{r.author}
+            {r.authorName || "@"+r.author}
           </Link>
         ) : (
-          <span className="text-sm font-medium">@{r.author}</span>
+          <span className="text-sm font-medium">{r.authorName || "@"+r.author}</span>
         )}
                 <span className="ml-auto text-xs text-muted">{timeAgo(r.createdAt)}</span>
               </div>
@@ -369,6 +381,7 @@ export function ReviewCard({ review: r, onChange, showListing = true, compact = 
           </figure>
         </div>
       )}
+      {tile && reviewControls}
     </li>
   );
 }

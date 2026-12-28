@@ -252,7 +252,7 @@ function MiniChatCard({ id, closing, onClose }: { id: string; closing: boolean; 
             {t.listing.cover && <img src={t.listing.cover.urls.s} alt="" className="size-full object-contain" />}
           </Link>
           <Link href={`/messages/${id}`} onClick={() => onClose()} className="min-w-0 flex-1">
-            <span className="block truncate font-semibold">@{t.counterpart.username}</span>
+            <span className="block truncate font-semibold">{t.counterpart.displayName ? t.counterpart.displayName + " · " : ""}@{t.counterpart.username}</span>
             <span className="flex gap-1 text-sm text-ink-2">
               <span className="truncate">{typing ? "печатает…" : t.listing.title}</span>
               <span className="shrink-0">· {money.format(t.listing.price)}</span>
@@ -268,7 +268,7 @@ function MiniChatCard({ id, closing, onClose }: { id: string; closing: boolean; 
             </span>
             <div className="min-w-0 flex-1 leading-tight">
               <p className="truncate font-semibold">
-                @{t.counterpart.username}
+                {t.counterpart.displayName ? t.counterpart.displayName + " · " : ""}@{t.counterpart.username}
                 <span className="ml-1.5 text-xs font-normal text-muted">{t.role === "buyer" ? "продавец" : "покупатель"}</span>
               </p>
               <p className="truncate text-xs text-muted">{typing ? <span className="text-shu">печатает…</span> : "новое сообщение"}</p>

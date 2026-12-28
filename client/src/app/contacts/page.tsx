@@ -86,7 +86,7 @@ export default function ContactsPage() {
 
         <dt className="font-semibold text-ink">Брендам</dt>
         <dd>
-          Хотите продавать на ichiba как бренд или магазин оригиналов —{" "}
+          Хотите продавать на ichiba как бренд или магазин новых вещей или винтажа —{" "}
           <Link href="/sellers/apply" className="font-medium text-ink underline underline-offset-4">
             заполните анкету
           </Link>

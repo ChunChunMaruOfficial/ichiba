@@ -1,3 +1,4 @@
+import { identitySelect, publicIdentity } from '../users/public-name.js';
 import { ShopAssistant } from './shop-assistant.js';
 import { Article } from '../common/article.js';
 import { ActivityLogService } from '../activity/activity-log.service.js';
@@ -44,8 +45,8 @@ type MessageRow = Prisma.MessageGetPayload<{ include: typeof messageInclude }>;
 
 const threadInclude = {
   listing: { include: cardInclude },
-  buyer: { select: { id: true, username: true } },
-  seller: { select: { id: true, username: true, brandVerifiedAt: true, shopAssistant: true } },
+  buyer: { select: { id: true, username: true, ...identitySelect } },
+  seller: { select: { id: true, username: true, ...identitySelect, shopAssistant: true } },
   request: { select: { id: true, number: true, status: true, eripStatus: true } },
   // A few, so the preview can skip messages the viewer deleted for themselves.
   messages: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' }, take: 5, select: previewSelect },
@@ -140,7 +141,7 @@ export class ChatService {
       id: t.id,
       role,
       listing: serializeCard(t.listing),
-      counterpart: role === 'buyer' ? { id: t.seller.id, username: t.seller.username } : t.buyer,
+      counterpart: role === 'buyer' ? {id: t.seller.id, username: t.seller.username, ...publicIdentity(t.seller)} : {id: t.buyer.id, username: t.buyer.username, ...publicIdentity(t.buyer)},
       request: t.request,
       lastMessage: last ? { orderEvent: last.orderEvent, body: (last.assistantReply ? "Ассистент · " : "") + previewText(last), mine: last.senderId === viewerId, createdAt: last.createdAt } : null,
       lastMessageAt: t.lastMessageAt,

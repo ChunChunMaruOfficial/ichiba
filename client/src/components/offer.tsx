@@ -263,12 +263,12 @@ export function OfferStatusPanel({ offer, listingId, onChange, onNewOffer }: { o
               ♡ Скидка для вас: <b className="tabular text-lg">{money.format(offer.amount)}</b>
               {offer.listPrice != null && <s className="ml-2 text-muted">{money.format(offer.listPrice)}</s>}
             </p>
-            <p className="mt-0.5 text-xs text-muted">Вы сохранили вещь — @{offer.counterpart.username} снизил цену лично для вас{left != null && ` · осталось ${left} ч`}</p>
+            <p className="mt-0.5 text-xs text-muted">Вы сохранили вещь — {offer.counterpart.displayName ? offer.counterpart.displayName + " · " : ""}@{offer.counterpart.username} снизил цену лично для вас{left != null && ` · осталось ${left} ч`}</p>
           </>
         ) : (
           <>
             <p className="text-sm">
-              @{offer.counterpart.username} предлагает <b className="tabular text-lg">{money.format(offer.amount)}</b>
+              {offer.counterpart.displayName ? offer.counterpart.displayName + " · " : ""}@{offer.counterpart.username} предлагает <b className="tabular text-lg">{money.format(offer.amount)}</b>
             </p>
             <p className="mt-0.5 text-xs text-muted">
               Раунд {offer.round} из 3{left != null && ` · осталось ${left} ч`}
@@ -311,7 +311,7 @@ export function OfferStatusPanel({ offer, listingId, onChange, onNewOffer }: { o
 }
 
 /** Offer card for the seller's "Требует действия" and for lists (frame 13 SELLER OFFER SCREEN). */
-export function OfferCard({ offer, onChange, plain }: { offer: Offer; onChange: () => void; plain?: boolean }) {
+export function OfferCard({ offer, onChange, plain, tile }: { tile?: boolean; offer: Offer; onChange: () => void; plain?: boolean }) {
   const money = useMoney();
   const { busy, run } = useOfferActions(offer, () => onChange());
   const [counter, setCounter] = useState<string | null>(null);
@@ -319,8 +319,8 @@ export function OfferCard({ offer, onChange, plain }: { offer: Offer; onChange: 
   const discount = offer.listPrice ? Math.round((1 - offer.amount / offer.listPrice) * 100) : 0;
   const cover = offer.listing.cover?.urls.s;
   return (
-    <article className={plain ? "flex gap-4 py-4" : "rise flex gap-4 rounded-3xl bg-surface p-4 shadow-[var(--shadow-paper)] transition duration-200 hover:brightness-95 md:p-5"}>
-      <Link href={`/item/${offer.listing.id}`} className={`${plain ? "w-16" : "w-20"} shrink-0 overflow-hidden rounded-xl bg-skeleton`} style={{ aspectRatio: "4 / 5" }}>
+    <article data-tile={tile ? "" : undefined} className={tile ? "flex flex-col gap-3 rounded-2xl bg-surface p-3 shadow-[var(--shadow-paper)] [overflow-wrap:anywhere] [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:px-2" : plain ? "flex gap-4 py-4" : "rise flex gap-4 rounded-3xl bg-surface p-4 shadow-[var(--shadow-paper)] transition duration-200 hover:brightness-95 md:p-5"}>
+      <Link href={`/item/${offer.listing.id}`} className={`${tile ? "w-full" : plain ? "w-16" : "w-20"} shrink-0 overflow-hidden rounded-xl bg-skeleton`} style={{ aspectRatio: tile ? "1" : "4 / 5" }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {cover && <img src={cover} alt="" width={80} height={100} className="size-full object-contain" />}
       </Link>

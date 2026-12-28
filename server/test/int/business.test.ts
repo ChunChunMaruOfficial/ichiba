@@ -393,6 +393,51 @@ test('partial cart checkout keeps other items, prices two sizes and allows one s
   assert.ok(completed.items.every(i => i.canReview));
 });
 
+test('niche clothing search matches inventory, respects location and seller handle', async () => {
+  const seller = await user({ catalogApprovedAt: new Date() });
+  const match = await listing(seller.id, { market:'CATALOG', title:'Архивная куртка', city:'Минск' });
+  await listing(seller.id, { market:'CATALOG', title:'Нишевая одежда', city:'Брест' });
+  await listing(seller.id, { market:'CATALOG', title:'Базовая футболка', city:'Минск' });
+  const search = (q:string) => listings.search(SearchQuery.parse({ q }));
+  assert.equal((await search('нишевая одежда в Беларуси')).total,2);
+  assert.equal((await search('Где купить редкие вещи в Минске')).items[0]?.id, match.id);
+  assert.equal((await search('@'+seller.username)).total,3);
+});
+
+test('public name, protected shop settings, resale search and vintage catalogue', async () => {
+  const { UsersService, UpdateMeDto } = await import('../../src/users/users.service.js');
+  const users = new UsersService(prisma, { unreadCount: async () => 0 } as Any);
+  const owner = await user();
+  const adminUser = await user();
+  const renamed = await users.updateMe(owner.id, UpdateMeDto.parse({ displayName: '  Анна-Мария  ', onboarded: true }));
+  assert.equal(renamed.username, owner.username);
+  assert.equal(renamed.displayName, 'Анна-Мария');
+  assert.equal(UpdateMeDto.safeParse({displayName: '<script>'}).success, false);
+  assert.equal(UpdateMeDto.safeParse({shopSpecialization: 'UNKNOWN'}).success, false);
+  await rejects(users.updateMe(owner.id, {shopSpecialization:'VINTAGE'}),403);
+  const item = await listing(owner.id, { market: 'RESALE', condition:'GOOD', hasTags:false });
+  assert.equal((await listings.wardrobes(0, 12, 'Анна-Мария')).items[0]?.username, owner.username);
+  const app = await brands.apply(owner.id, { kind:'CATALOG', shopSpecialization:'VINTAGE', brandName:'Archive Store', legalForm:'IP', contactName:'Секрет', email:'store@example.org', links:[], description:'Винтажная одежда и обувь в Минске' } as Any);
+  await brands.review(adminUser.id, app.id, true, null);
+  const shop = await listings.sellerSummary(owner.id);
+  assert.equal(shop?.brand, null);
+  assert.equal(shop?.displayName, 'Archive Store');
+  assert.equal(shop?.shopSpecialization, 'VINTAGE');
+  assert.equal(await marketOfRow(item.id), 'CATALOG');
+  assert.ok((await listings.publicShops()).some(x=>x.username===owner.username));
+  assert.doesNotMatch(JSON.stringify(shop),/Анна-Мария|Секрет|store@example/);
+  await users.updateMe(owner.id, UpdateMeDto.parse({shopSpecialization:'MIXED'}));
+  assert.equal((await listings.sellerSummary(owner.id))?.shopSpecialization,'MIXED');
+  await users.updateMe(owner.id, UpdateMeDto.parse({shopDisplayName:'Archive BY'}));
+  assert.equal((await listings.sellerSummary(owner.id))?.displayName,'Archive Store');
+  await rejects(brands.reviewShopName(owner.id,'Outdated',true),409);
+  await brands.reviewShopName(owner.id,'Archive BY',true);
+  assert.equal((await listings.sellerSummary(owner.id))?.displayName,'Archive BY');
+  await brands.revoke(adminUser.id, owner.id, null, 'CATALOG');
+  assert.equal((await listings.sellerSummary(owner.id))?.displayName,'Анна-Мария');
+  assert.equal((await users.updateMe(owner.id,UpdateMeDto.parse({displayName:''}))).displayName,null);
+});
+
 test('brand approval, profile changes and collections of own items', async () => {
   const { UsersService, UpdateMeDto } = await import('../../src/users/users.service.js');
   const users = new UsersService(prisma, { unreadCount: async () => 0 } as Any);

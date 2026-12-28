@@ -119,6 +119,11 @@ export interface Me {
   isBrand?: boolean;
   /** The brand's public name, when this account is a verified brand (the author card shows it instead of @nick). */
   brandName?: string | null;
+  displayName?: string | null;
+  shopDisplayName?: string | null;
+  pendingShopName?: string | null;
+  shopSpecialization?: string | null;
+  catalogApprovedAt?: string | null;
   /** The journal's author card: the JSON-LD kind, the display name, a line under the name, whitelisted profile links. */
   authorType: "PERSON" | "ORGANIZATION";
   authorName: string | null;
@@ -207,7 +212,7 @@ export interface Card {
   status: ListingStatus;
   cover: Cover | null;
   /** `brand`: a «Бренд» seller's name, shown instead of the nickname (missing from an older server). */
-  seller: { id: string; username: string; brand?: string | null };
+  seller: { id: string; displayName?: string | null; username: string; brand?: string | null };
   isFavorite: boolean;
   /** The seller has the «Бренд» status. */
   isBrand?: boolean;
@@ -259,6 +264,9 @@ export interface Photo {
 }
 
 export interface SellerSummary {
+  displayName?: string | null;
+  isShop?: boolean;
+  shopSpecialization?: string | null;
   eripAvailable?: boolean;
   id: string;
   username: string;
@@ -433,7 +441,7 @@ export interface Deal {
   createdAt: string;
   /** `sewnTo`: «Сшить по моим меркам» — the measurements the buyer sent, cm (null for a ready piece). */
   items: Array<Card & { orderItemId: string; review: Deal['review']; canReview:boolean; dealPrice: number; sewnTo?: TailorMeasurements | null }>;
-  counterpart: { id: string; username: string; phone: string | null };
+  counterpart: { id: string; displayName?: string | null; username: string; phone: string | null };
   sellerCity: string | null;
   threadId: string | null;
   needsMyAction: boolean;
@@ -454,9 +462,10 @@ export interface Review {
   createdAt: string;
   edited: boolean;
   author: string;
+  authorName?: string | null;
   /** У автора есть публичный гардероб (живые объявления): ник — ссылка на его страницу. */
   authorHasWardrobe?: boolean;
-  listing: { id: string; title: string } | null;
+  listing: { id: string; title: string; thumbnail?: string } | null;
   mine: boolean;
   canEdit: boolean;
   canReply: boolean;
@@ -543,7 +552,7 @@ export interface Offer {
   requestId: string | null;
   listPrice: number | null;
   listing: Card;
-  counterpart: { id: string; username: string };
+  counterpart: { id: string; username: string; displayName?: string | null };
   myTurn: boolean;
   canCounter: boolean;
   /** A "скидка лайкнувшим" from the seller: accept or decline only. */
@@ -553,7 +562,7 @@ export interface Offer {
 }
 
 export interface CartGroup {
-  seller: { id: string; username: string; city: string | null; eripAvailable?: boolean; freeShippingFrom?: number | null; avatar?: PhotoUrls | null };
+  seller: { id: string; displayName?: string | null; username: string; city: string | null; eripAvailable?: boolean; freeShippingFrom?: number | null; avatar?: PhotoUrls | null };
   items: Card[];
   deliveryOptions: DeliveryMethod[];
   subtotal: number;
@@ -569,7 +578,7 @@ export interface ThreadSummary {
   id: string;
   role: "buyer" | "seller";
   listing: Card;
-  counterpart: { id: string; username: string };
+  counterpart: { id: string; username: string; displayName?: string | null };
   request: { id: string; number: number; status: RequestStatus; eripStatus?: string | null } | null;
   lastMessage: { orderEvent?: boolean; body: string; mine: boolean; createdAt: string } | null;
   lastMessageAt: string;

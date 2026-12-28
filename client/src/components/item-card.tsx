@@ -238,7 +238,7 @@ export function ItemCard({ card, source = "search", eager, uniform, photoControl
             {/* -my-1 py-1: a 24 px tap height (WCAG 2.5.8) for these two small links, without moving the row. */}
             {/* A brand signs its items with its name («MIRARWEAR»), not with its account's nickname. */}
             <Link href={`/u/${card.seller.username}`} className="-my-1 flex min-w-0 items-center gap-1 py-1 text-xs text-muted hover:text-ink">
-              <span className="truncate">{card.seller.brand || `@${card.seller.username}`}</span>
+              <span className="truncate">{card.seller.brand || card.seller.displayName || `@${card.seller.username}`}</span>
             </Link>
             {/* "Похожие" as on Wildberries: the closest matches to this card. */}
             {live && (

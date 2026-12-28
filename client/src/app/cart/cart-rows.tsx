@@ -22,7 +22,7 @@ export function ActiveOrders({ orders, count }: { orders: Deal[]; count: number 
         {orders.map((order) => {
           const status = DEAL_STATUS[order.status];
           const first = order.items[0];
-          const name = first?.seller.brand || `@${order.counterpart.username}`;
+          const name = first?.seller.brand || order.counterpart.displayName || `@${order.counterpart.username}`;
           const chatOnly = order.status === "PENDING_SELLER" && !!order.threadId;
           const tracking = order.status === "IN_TRANSIT" && order.deliveryMethod === "DELIVERY";
           const [action, href] =

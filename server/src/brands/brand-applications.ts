@@ -1,3 +1,4 @@
+import { SPECIALIZATIONS } from '../users/public-name.js';
 import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, Injectable, Logger, NotFoundException, Param, ParseUUIDPipe, Post, Query, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
@@ -47,6 +48,7 @@ const link = z
 const ApplicationDto = z
   .object({
     kind: z.enum(KINDS).default('BRAND'),
+    shopSpecialization: z.enum(SPECIALIZATIONS).nullish(),
     brandName: z.string().trim().min(2, 'Укажите название бренда').max(60),
     legalForm: z.enum(LEGAL_FORMS),
     legalName: opt(120),
@@ -97,6 +99,23 @@ export class BrandApplicationsService {
     private readonly telegram: TelegramNotifier,
     private readonly files: PrivateUploadsService,
   ) {}
+
+  pendingNames() {
+    return this.prisma.user.findMany({
+      where: { catalogApprovedAt: {not: null}, brandVerifiedAt: null, pendingShopName: {not: null}, deletedAt: null },
+      select: {id:true, username:true, shopDisplayName:true, pendingShopName:true},
+      orderBy: {id:'asc'},
+    });
+  }
+
+  async reviewShopName(id: string, name: string, approve: boolean) {
+    const result = await this.prisma.user.updateMany({
+      where: {id, catalogApprovedAt:{not:null}, brandVerifiedAt:null, pendingShopName:name, deletedAt:null},
+      data: {pendingShopName:null, ...(approve ? {shopDisplayName:name} : {})},
+    });
+    if (!result.count) throw new ConflictException({message:'Название уже изменено или рассмотрено'});
+    return {ok:true};
+  }
 
   async mine(userId: string) {
     const [user, last] = await Promise.all([
@@ -194,7 +213,7 @@ export class BrandApplicationsService {
     const chats = await this.telegram.adminChats('brand_applied');
     if (!chats.length) return;
     const html = [
-      `🏮 <b>Анкета ${dto.kind === 'CATALOG' ? 'магазина оригиналов' : 'бренда'}</b>`,
+      `🏮 <b>Анкета ${dto.kind === 'CATALOG' ? 'магазина' : 'бренда'}</b>`,
       `«${esc(dto.brandName)}» · ${esc(dto.contactName)} · ${esc(dto.email)}`,
       ...dto.links.map((l) => esc(l)),
     ].join('\n');
@@ -272,7 +291,7 @@ export class BrandApplicationsService {
           : null;
         const user = await tx.user.update({
           where: { id: a.userId },
-          data: kind === 'BRAND' ? { brandVerifiedAt: new Date(), brandName: name, ...(logo ? { avatarId: logo.id } : {}) } : { catalogApprovedAt: new Date() },
+          data: kind === 'BRAND' ? { brandVerifiedAt: new Date(), brandName: name, ...(logo ? { avatarId: logo.id } : {}) } : { catalogApprovedAt: new Date(), shopDisplayName: name, pendingShopName:null, shopSpecialization: a.shopSpecialization },
           select: { brandVerifiedAt: true, catalogApprovedAt: true },
         });
         // The seller's items follow the rules again; items an admin placed by hand stay where they are.
@@ -297,7 +316,7 @@ export class BrandApplicationsService {
     await this.prisma.$transaction(async (tx) => {
       const user = await tx.user.update({
         where: { id: userId },
-        data: kind === 'BRAND' ? { brandVerifiedAt: null } : { catalogApprovedAt: null },
+        data: kind === 'BRAND' ? { brandVerifiedAt: null } : { catalogApprovedAt: null, shopDisplayName: null, pendingShopName:null, shopSpecialization: null },
         select: { brandVerifiedAt: true, catalogApprovedAt: true },
       });
       await reclassifySeller(tx, userId, user);
@@ -345,6 +364,19 @@ export class AdminBrandApplicationsController {
   @Get()
   async list(@Query('status') status = 'PENDING') {
     return { items: await this.brands.list(status) };
+  }
+
+  @Get('shop-names')
+  pendingNames() {
+    return this.brands.pendingNames();
+  }
+
+  @Post('shop-names/:id')
+  @HttpCode(200)
+  reviewName(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({
+    name:z.string().min(2).max(60), approve:z.boolean(),
+  }))) dto:{name:string; approve:boolean}) {
+    return this.brands.reviewShopName(id, dto.name, dto.approve);
   }
 
   @Post(':id/approve')

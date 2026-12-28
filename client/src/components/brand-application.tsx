@@ -1,5 +1,8 @@
 "use client";
 
+import { track } from "@/lib/analytics";
+import { specializations } from "@/lib/public-name";
+
 import clsx from "clsx";
 import Link from "next/link";
 import { AvatarCropper } from "./avatar-cropper";
@@ -24,6 +27,7 @@ export interface BrandApplication {
   /** BRAND: the «Бренд» status; CATALOG: a seller of others' original items asks for the main catalogue. */
   kind: "BRAND" | "CATALOG";
   brandName: string;
+  shopSpecialization?: string | null;
   legalForm: LegalForm;
   legalName: string | null;
   unp: string | null;
@@ -61,7 +65,7 @@ interface Mine {
 
 const KINDS: Array<{ kind: Kind; seal: string; title: string; who: string }> = [
   { kind: "BRAND", seal: "銘", title: "Бренд", who: "Шьёте или производите под своим именем" },
-  { kind: "CATALOG", seal: "正", title: "Магазин оригиналов", who: "Продаёте новые оригинальные вещи других марок" },
+  { kind: "CATALOG", seal: "正", title: "Магазин", who: "Регулярно продаёте новые оригинальные вещи, винтаж или секонд-хенд" },
 ];
 
 const date = (s: string) => new Date(s).toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
@@ -198,7 +202,7 @@ function ApplicationDetails({ a }: { a: BrandApplication }) {
     <div className="flex flex-col gap-4">
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2 text-[15px]">
         <dt className="text-muted">Заявка</dt>
-        <dd>{shop ? "Магазин оригиналов" : "Бренд"} · «{a.brandName}»</dd>
+        <dd>{shop ? "Магазин" : "Бренд"} · «{a.brandName}»{shop && a.shopSpecialization && " · " + specializations[a.shopSpecialization]}</dd>
         <dt className="text-muted">Контакт</dt>
         <dd>{[a.contactName, a.email, a.phone, a.telegram].filter(Boolean).join(" · ")}</dd>
         {a.links.length > 0 && (
@@ -321,6 +325,7 @@ function DocumentPicker({ docs, setDocs, busy, saved = [] }: {
             Добавить документ
             <input
               type="file"
+              aria-label="Добавить документ"
               accept="application/pdf,image/jpeg,image/png"
               disabled={busy}
               multiple
@@ -386,6 +391,7 @@ function Form({
   // Priority: the previous application > the profile > empty. Everything stays editable.
   const [v, setV] = useState(() => ({
     kind: lockKind ? ("BRAND" as Kind) : (previous?.kind ?? initialKind),
+    shopSpecialization: previous?.shopSpecialization ?? "",
     brandName: previous?.brandName ?? (me.brandName?.trim() || me.username) ?? "",
     links: previous?.links.length ? previous.links : [""],
     email: previous?.email ?? me.notifyEmail ?? me.email ?? "",
@@ -413,6 +419,7 @@ function Form({
 
   const set = (p: Partial<typeof v>) => setV((x) => ({ ...x, ...p }));
   const shop = v.kind === "CATALOG";
+  useEffect(() => { track("seller_form_open", {kind: v.kind}); }, [v.kind]);
   const needsUnp = v.legalForm === "IP" || v.legalForm === "LLC";
   const setLink = (i: number, value: string) => set({ links: v.links.map((l, j) => (j === i ? value : l)) });
 
@@ -473,12 +480,13 @@ function Form({
     setBusy(true);
     try {
       const created = await api<{ id: string }>("/brand-application", {
-        body: { ...v, telegram: v.telegram ? "@" + v.telegram.replace(/^@+/, "") : "", links: v.links.map((l) => l.trim()).filter(Boolean), logoMediaId: logo?.id ?? null },
+        body: { ...v, shopSpecialization: shop && v.shopSpecialization ? v.shopSpecialization : null, telegram: v.telegram ? "@" + v.telegram.replace(/^@+/, "") : "", links: v.links.map((l) => l.trim()).filter(Boolean), logoMediaId: logo?.id ?? null },
       });
       const { failed, errors } = await sendDocuments(created.id, docs);
       if (errors.length) toast(`Анкета отправлена. Повторите загрузку в анкете. ${errors.join(" ")}`, { tone: "error" });
       else toast(docs.length ? "Анкета и документы отправлены — ответ придёт на почту" : "Анкета отправлена — ответ придёт на почту");
       window.scrollTo({ top: 0, behavior: "smooth" });
+      track("seller_application_sent", {kind: v.kind, specialization: shop ? v.shopSpecialization || "GENERAL" : "BRAND"});
       onSent(created.id, failed);
     } catch (e) {
       if (e instanceof ApiError) {
@@ -533,6 +541,12 @@ function Form({
         </fieldset>
       )}
 
+      {shop && (<Field label="Специализация" htmlFor="ba-specialty">
+                <select id="ba-specialty" className="w-full rounded-xl border border-line-strong bg-paper px-3 py-3 text-base text-ink" value={v.shopSpecialization} onChange={e => set({ shopSpecialization: e.target.value })}>
+                  <option value="">Магазин</option>
+                  {Object.entries(specializations).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                </select>
+              </Field>)}
       <Field label={shop ? "Название магазина" : "Название бренда"} required htmlFor="ba-name" error={errors.brandName}>
         <Input id="ba-name" value={v.brandName} onChange={(e) => set({ brandName: e.target.value })} error={errors.brandName} placeholder={shop ? "Например, ne net store" : "Например, MIRARWEAR"} maxLength={60} />
       </Field>

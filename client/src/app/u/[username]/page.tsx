@@ -1,3 +1,4 @@
+import { profileTitle } from "@/lib/public-name";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { items, plural } from "@/lib/labels";
@@ -29,13 +30,12 @@ function describe(w: WardrobeData) {
   const parts = [
     `${items(w.counts.selling)} в продаже`,
     s.rating ? `рейтинг ${s.rating.avg.toFixed(1).replace(".", ",")} по ${s.rating.count} ${plural(s.rating.count, "отзыву", "отзывам", "отзывам")}` : null,
-    s.city,
+    s.isShop ? null : s.city,
   ].filter(Boolean);
-  let text = `${s.brand ? `${s.brand} (@${s.username})` : `Гардероб @${s.username}`} на ichiba: ${parts.join(", ")}.`;
+  let text = `${profileTitle(s)} на ichiba: ${parts.join(", ")}.`;
   if (bio) text += ` ${bio}.`;
   // The longest line about the page that still fits whole: a snippet never ends on «…» because of it.
-  const tail = [" Цены, фото и замеры вещей, отзывы о продавце, доставка по Беларуси.", " Цены, фото и замеры, доставка по Беларуси.", " Доставка по Беларуси."].find((t) => text.length + t.length <= 160);
-  if (tail) text += tail;
+  // Delivery terms vary by listing and are not guaranteed at profile level.
   return truncate(text, 160);
 }
 
@@ -56,7 +56,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const path = `/u/${encodeURIComponent(w.seller.username)}`;
   const cover = w.groups.flatMap((g) => g.items).find((i) => i.cover)?.cover;
   // A brand's link, put in its own channel, previews as the brand: «MIRARWEAR (@mirarwearfck)», not «Гардероб @…».
-  const title = w.seller.brand ? `${w.seller.brand} (@${w.seller.username})` : `Гардероб @${w.seller.username}`;
+  const title = profileTitle(w.seller);
   return {
     title,
     description: describe(w),
@@ -81,12 +81,12 @@ export default async function SellerWardrobePage({ params }: Props) {
     url: `${SITE_URL}/u/${encodeURIComponent(w.seller.username)}`,
     // A brand is an organisation, as on its items' pages (item page JSON-LD); a private wardrobe is a person.
     mainEntity: {
-      "@type": w.seller.brand ? "Organization" : "Person",
-      name: w.seller.brand || w.seller.username,
-      alternateName: w.seller.brand ? `@${w.seller.username}` : undefined,
-      logo: w.seller.brand && w.seller.avatar ? w.seller.avatar.l : undefined,
+      "@type": w.seller.brand || w.seller.isShop ? "Organization" : "Person",
+      name: w.seller.brand || w.seller.displayName || w.seller.username,
+      alternateName: w.seller.brand || w.seller.displayName ? `@${w.seller.username}` : undefined,
+      logo: (w.seller.brand || w.seller.isShop) && w.seller.avatar ? w.seller.avatar.l : undefined,
       description: w.seller.bio ?? undefined,
-      [w.seller.brand ? "location" : "homeLocation"]: w.seller.city ? { "@type": "Place", name: w.seller.city } : undefined,
+      [w.seller.brand || w.seller.isShop ? "location" : "homeLocation"]: w.seller.city ? { "@type": "Place", name: w.seller.city } : undefined,
       interactionStatistic: { "@type": "InteractionCounter", interactionType: "https://schema.org/FollowAction", userInteractionCount: w.seller.followers },
     },
   };

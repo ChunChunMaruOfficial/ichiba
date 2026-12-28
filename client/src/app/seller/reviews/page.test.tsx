@@ -27,7 +27,7 @@ test("seller sees the reviewed item and can filter without a count field", async
     .mockResolvedValueOnce({ items: [], total: 0, avg: 5, metric: null });
   render(<SWRConfig value={{ provider: () => new Map() }}><Page /></SWRConfig>);
   expect(await screen.findByText("Синяя рубашка")).toBeTruthy();
-  expect(screen.getByText("Ответить")).toBeTruthy();
+  expect(screen.getByRole("button", {name: "Ответить"})).toBeTruthy();
   fireEvent.click(screen.getByText("1–2 звезды"));
   expect(await screen.findByText("Нет отзывов по этому фильтру")).toBeTruthy();
   expect(api).toHaveBeenCalledWith("/seller/reviews?filter=low&page=1");

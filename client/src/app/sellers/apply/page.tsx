@@ -8,7 +8,7 @@ import { RequireAuth } from "@/components/require-auth";
 import { TitleWithKanji } from "@/components/sections";
 import { Spinner } from "@/components/ui";
 
-/** /sellers/apply: the brand's or the original-items shop's form; ?kind=CATALOG opens it on «Магазин оригиналов». */
+/** /sellers/apply: the brand's or the original-items shop's form; ?kind=CATALOG opens it on «Магазин». */
 export default function ApplyPage() {
   return (
     <div className="mx-auto max-w-[860px] px-4 pb-16 pt-4 md:px-6">

@@ -1,4 +1,5 @@
 "use client";
+import { usePageView } from "@/components/page-view";
 
 import { RollingNumber } from "@/components/live-count";
 import { TitleWithKanji } from "@/components/sections";
@@ -12,7 +13,8 @@ import { OfferCard } from "@/components/offer";
 import { RequireAuth } from "@/components/require-auth";
 import { Button, ButtonLink, Chip, EmptyState, ErrorState, Skeleton } from "@/components/ui";
 import { useMorePages } from "@/lib/hooks";
-import { plural } from "@/lib/labels";
+import Link from "next/link";
+import { LedgerMark } from "@/components/seller-art";
 import { useMoney } from "@/lib/money";
 import type { Deal, Offer } from "@/lib/types";
 
@@ -46,6 +48,7 @@ export default function SalesPage() {
 }
 
 function Sales() {
+  const { grid, switcher } = usePageView("sales");
   const money = useMoney();
   const router = useRouter();
   const params = useSearchParams();
@@ -58,49 +61,52 @@ function Sales() {
   const offers = useSWR<{ items: Offer[] }>(tab === "action" ? "/offers?role=seller&turn=mine" : "/offers?role=seller");
   const s = data?.summary;
   return (
-    <div className="mx-auto max-w-[1280px] px-4 py-6 md:px-6 md:py-10">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="@container mx-auto max-w-[1280px] px-4 py-6 md:px-6 md:py-10">
+      <Link className="text-sm text-ink-2 hover:underline" href="/wardrobe">← Мой гардероб</Link>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-4">
         <TitleWithKanji kanji="商い">
-          <h1 className="rise text-3xl font-bold tracking-tight md:text-4xl">Продажи</h1>
+          <h1 className="text-3xl font-bold tracking-tight md:text-4xl">Продажи</h1>
         </TitleWithKanji>
-        <ButtonLink href="/sales/shipping" size="sm">Отправления</ButtonLink>
-        <ButtonLink href="/settings#shipping" variant="secondary" size="sm">Доставка</ButtonLink>
-        <ButtonLink href="/sales/stats" variant="secondary" size="sm">
-          Статистика
-        </ButtonLink>
+        <ButtonLink href="/sales/stats" variant="secondary" size="sm">Статистика ↗</ButtonLink>
+      </div>
+      <div className="my-8 grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
+        <button onClick={() => setTab("action")} className="grid grid-cols-3 items-center divide-x divide-line rounded-3xl bg-surface py-6 shadow-[var(--shadow-paper)] transition hover:brightness-95">
+          {([["Новые запросы", s?.newRequests], ["К передаче", s?.waitingHandover], ["Торг", s?.offers]] as const).map(([title, n], i) => (
+            <span key={title} className="flex h-full flex-col items-center justify-center gap-2 px-1 sm:flex-row sm:gap-4 sm:text-left [&>svg]:w-12 sm:[&>svg]:w-16">
+              <LedgerMark index={i} />
+              <span className="text-xs text-ink-2 sm:text-sm">
+                <strong className="block text-3xl text-ink sm:text-4xl">{n == null ? "–" : <RollingNumber value={n} countUp />}</strong>
+                {title}
+              </span>
+            </span>
+          ))}
+        </button>
+        <nav aria-label="Отправка заказов" className="aizome aizome-fade-r relative flex items-center justify-between gap-3 rounded-3xl px-6 py-5">
+          <div className="grid gap-2">
+            <Link href="/sales/shipping" className="text-xl font-bold hover:underline">Отправления →</Link>
+            <Link href="/settings#shipping" className="text-sm text-ink-2 hover:underline">Настроить доставку</Link>
+          </div>
+          <Furoshiki className="h-20 [--ink:#182a46]" cloth="#c53c42" />
+        </nav>
       </div>
 
-      {s && (
-        <div className="rise mt-6 grid grid-cols-3 gap-3 md:gap-4">
-          <button onClick={() => setTab("action")} className="rounded-3xl bg-surface p-4 text-left shadow-[var(--shadow-paper)] transition duration-200 hover:brightness-95 md:p-6">
-            <p className="tabular text-2xl font-bold md:text-4xl"><RollingNumber value={s.newRequests} countUp /></p>
-            <p className="text-sm text-muted">{plural(s.newRequests, "новый запрос", "новых запроса", "новых запросов")}</p>
-          </button>
-          <button onClick={() => setTab("action")} className="rounded-3xl bg-surface p-4 text-left shadow-[var(--shadow-paper)] transition duration-200 hover:brightness-95 md:p-6">
-            <p className="tabular text-2xl font-bold md:text-4xl"><RollingNumber value={s.waitingHandover} countUp /></p>
-            <p className="text-sm text-muted">{plural(s.waitingHandover, "сделка ожидает", "сделки ожидают", "сделок ожидают")} передачи</p>
-          </button>
-          <button onClick={() => setTab("action")} className="rounded-3xl bg-surface p-4 text-left shadow-[var(--shadow-paper)] transition duration-200 hover:brightness-95 md:p-6">
-            <p className="tabular text-2xl font-bold md:text-4xl"><RollingNumber value={s.offers} countUp /></p>
-            <p className="text-sm text-muted">{plural(s.offers, "предложение цены", "предложения цены", "предложений цены")}</p>
-          </button>
+      <div className="mt-6 flex items-center gap-3">
+        <div className="no-scrollbar flex min-w-0 flex-1 gap-2 overflow-x-auto py-1" role="group" aria-label="Показать только">
+          {TABS.map(([key, label]) => (
+            <Chip className="shrink-0" key={key} active={tab === key} onClick={() => toggle(key)}>
+              {label}
+            </Chip>
+          ))}
+          <ButtonLink href="/wardrobe" variant="ghost" size="sm" className="ml-auto">
+            Мои вещи
+          </ButtonLink>
         </div>
-      )}
-
-      <div className="no-scrollbar mt-6 flex gap-2 overflow-x-auto" role="group" aria-label="Показать только">
-        {TABS.map(([key, label]) => (
-          <Chip key={key} active={tab === key} onClick={() => toggle(key)}>
-            {label}
-          </Chip>
-        ))}
-        <ButtonLink href="/wardrobe" variant="ghost" size="sm" className="ml-auto">
-          Мои вещи
-        </ButtonLink>
+        {switcher}
       </div>
 
       {tab === "sold" && data?.soldTotal != null && data.items.length > 0 && <p className="mt-4 text-ink-2">Продано на <b className="tabular text-ink">{money.format(data.soldTotal)}</b></p>}
 
-      <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2 [&>*]:min-w-0 lg:[&>*:only-child]:col-span-2">
+      <div className={grid ? "mt-6 grid grid-cols-2 gap-3 md:gap-5 @[700px]:grid-cols-3 @[1000px]:grid-cols-4 [&>*]:min-w-0 [&>*:not([data-tile])]:col-span-full" : "mt-6 grid grid-cols-1 gap-4 [&>*]:min-w-0"}>
         {error ? (
           <ErrorState message="Не удалось загрузить сделки" onRetry={() => mutate()} />
         ) : !data ? (
@@ -115,9 +121,9 @@ function Sales() {
           )
         ) : (
           <>
-            {tab !== "sold" && offers.data?.items.map((o) => <OfferCard key={o.id} offer={o} onChange={() => (void offers.mutate(), void mutate())} />)}
+            {tab !== "sold" && offers.data?.items.map((o) => <OfferCard tile={grid} key={o.id} offer={o} onChange={() => (void offers.mutate(), void mutate())} />)}
             {deals.items.map((d) => (
-              <DealCard key={d.id} deal={d} onChange={() => mutate()} />
+              <DealCard tile={grid} ledger key={d.id} deal={d} onChange={() => mutate()} />
             ))}
             {deals.hasMore && (
               <Button variant="secondary" onClick={() => void deals.loadMore()} disabled={deals.busy} className="self-center">

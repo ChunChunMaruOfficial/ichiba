@@ -205,7 +205,7 @@ export function WardrobeCards({ wardrobes, onFollowChange, grid }: { wardrobes: 
             <div className="min-w-0">
               {/* A brand by its name; «0 продано» is left out (see the wardrobe cover). */}
               <Link href={`/u/${w.username}`} className="block truncate font-semibold hover:underline">
-                {w.brand || `@${w.username}`}
+                {w.brand || w.displayName || `@${w.username}`}
               </Link>
               <p className="truncate text-xs text-muted">
                 {[itemsLabel(w.activeCount), w.soldCount > 0 && `${w.soldCount} продано`].filter(Boolean).join(" · ")}

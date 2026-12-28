@@ -7,7 +7,7 @@ import { WardrobeView } from "@/components/wardrobe-view";
 export default function MyWardrobePage() {
   return <RequireAuth reason="чтобы вести свой гардероб и продавать вещи">{(me) => (
         <Suspense>
-          <WardrobeView username={me.username} />
+          <WardrobeView privateView username={me.username} />
         </Suspense>
       )}</RequireAuth>;
 }

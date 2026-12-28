@@ -1,3 +1,4 @@
+import { identitySelect, publicIdentity } from '../users/public-name.js';
 import { Controller, Get, Param, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { AuthUser, CurrentUser, Public } from '../auth/auth.guard.js';
@@ -108,7 +109,7 @@ export class FollowingController {
       // Hidden and deleted accounts drop out of follower lists: their profile would open on «no such wardrobe».
       this.prisma.user.findMany({
         where: { id: { in: ids }, ...PUBLIC_PROFILE },
-        select: { id: true, username: true, city: true, bio: true, createdAt: true, freeShippingFrom: true, deliveryNote: true, bundleDiscounts: true, brandVerifiedAt: true, brandName: true, avatar: { select: { key: true, provider: true } } },
+        select: { id: true, username: true, ...identitySelect, city: true, bio: true, createdAt: true, freeShippingFrom: true, deliveryNote: true, bundleDiscounts: true,  avatar: { select: { key: true, provider: true } } },
       }),
       this.prisma.listing.groupBy({ by: ['sellerId', 'status'], where: { sellerId: { in: ids }, status: { in: ['PUBLISHED', 'RESERVED', 'SOLD'] } }, _count: { _all: true } }),
       this.prisma.follow.groupBy({ by: ['sellerId'], where: { sellerId: { in: ids } }, _count: { _all: true } }),
@@ -130,13 +131,13 @@ export class FollowingController {
     const followed = new Set(viewerFollows.map((f) => f.sellerId));
     return new Map(
       users.map((user) => {
-        const { bundleDiscounts, avatar, brandVerifiedAt, brandName, ...profile } = user;
+        const { bundleDiscounts, avatar, brandVerifiedAt, brandName, catalogApprovedAt, shopDisplayName, displayName, shopSpecialization, ...profile } = user;
         const rating = ratingOf.get(user.id);
         return [
           user.id,
           {
             brand: brandVerifiedAt ? (brandName ?? user.username) : null,
-            ...profile,
+            ...profile, ...publicIdentity(user),
             avatar: avatar ? photoUrls(avatar) : null,
             activeCount: active.get(user.id) ?? 0,
             soldCount: sold.get(user.id) ?? 0,

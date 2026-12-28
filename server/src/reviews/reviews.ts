@@ -1,3 +1,4 @@
+import { identitySelect, publicIdentity } from '../users/public-name.js';
 import {
   BadRequestException,
   Body,
@@ -65,7 +66,7 @@ export const reviewInclude = {
   thread: { select: { kind: true } },
   author: {
     select: {
-      username: true,
+      username: true, ...identitySelect,
       // Есть ли у автора живой гардероб (публичные объявления): только тогда его ник в отзыве — ссылка.
       _count: { select: { listings: { where: { status: 'PUBLISHED', hiddenByAdmin: false, seller: PUBLIC_PROFILE } } } },
     },
@@ -110,7 +111,7 @@ export class ReviewsService {
       // reply is the reply itself; an edit after the reply still shows (that is the one readers need to know about).
       edited:
         r.updatedAt.getTime() - r.createdAt.getTime() > 60_000 && (!r.repliedAt || r.updatedAt.getTime() - r.repliedAt.getTime() > 5_000),
-      author: r.author.username,
+      author: r.author.username, authorName: publicIdentity(r.author).displayName,
       // Ник в отзыве ведёт на гардероб только когда есть что показывать: живые публичные объявления.
       authorHasWardrobe: r.author._count.listings > 0,
       listing: r.listing ? { id: r.listing.id, title: r.listing.title } : null,
@@ -159,7 +160,7 @@ export class ReviewsService {
   async create(buyerId: string, requestId: string, dto: z.infer<typeof CreateReviewDto>, files: Express.Multer.File[] = []) {
     const request = await this.prisma.buyRequest.findUnique({
       where: { id: requestId },
-      include: { items: true, buyer: { select: { username: true } } },
+      include: { items: true, buyer: { select: { username: true, ...identitySelect } } },
     });
     if (!request || request.buyerId !== buyerId) throw new ForbiddenException('Отзыв оставляет покупатель');
     const item = dto.orderItemId
@@ -223,7 +224,7 @@ export class ReviewsService {
           listingId: item.listingId,
           title: saved.listing?.title,
           rating: saved.rating,
-          buyer: request.buyer.username,
+          buyer: request.buyer.username, actorName: publicIdentity(request.buyer).displayName,
         })
         .catch((e) => this.logger.warn(String(e)));
     return this.serialize(saved, buyerId);
@@ -325,7 +326,7 @@ export class ReviewsService {
         select: {
           id: true,
           buyerId: true,
-          seller: { select: { username: true } },
+          seller: { select: { username: true, ...identitySelect } },
           items: { take: 1, select: { listing: { select: { id: true, title: true } } } },
         },
         take: 200,
@@ -340,7 +341,7 @@ export class ReviewsService {
           requestId: r.id,
           listingId: r.items[0]?.listing.id,
           title: r.items[0]?.listing.title,
-          seller: r.seller.username,
+          seller: r.seller.username, actorName: publicIdentity(r.seller).displayName,
           reminder: true,
         });
         sent++;

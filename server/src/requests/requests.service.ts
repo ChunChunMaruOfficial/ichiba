@@ -1,3 +1,4 @@
+import { identitySelect, publicIdentity } from '../users/public-name.js';
 import { checkCapacity, finishStock, lockStock, stockCounts } from './stock.js';
 import { isDeepStrictEqual } from 'node:util';
 import { profilePhone } from '../common/profile-phone.js';
@@ -39,8 +40,8 @@ function paymentFields(input: DeliveryInput, seller: { brandVerifiedAt: Date | n
 
 const requestInclude = {
   items: { include: { listing: { include: cardInclude } } },
-  buyer: { select: { id: true, username: true, phone: true } },
-  seller: { select: { id: true, username: true, phone: true, city: true } },
+  buyer: { select: { id: true, username: true, ...identitySelect, phone: true } },
+  seller: { select: { id: true, username: true, ...identitySelect, phone: true, city: true } },
   threads: { select: { id: true }, orderBy: { lastMessageAt: 'desc' }, take: 1 },
   reviews: { select: { id: true, listingId: true, orderItemId: true, replyModeration: true, rating: true, text: true, tags: true, reply: true, createdAt: true, repliedAt: true, hidden: true } },
 } satisfies Prisma.BuyRequestInclude;
@@ -181,7 +182,7 @@ export class RequestsService {
       items,
       counterpart: {
         id: counterpart.id,
-        username: counterpart.username,
+        username: counterpart.username, ...publicIdentity(counterpart),
         // Contacts are revealed only once the seller has accepted.
         phone: accepted && r.status !== 'ACCEPTED' ? (role === 'buyer' ? r.seller.phone : (r.contactPhone ?? r.buyer.phone)) : null,
       },
@@ -322,7 +323,7 @@ export class RequestsService {
     await this.rememberPhone(buyerId, input);
     await this.rememberAddress(buyerId, input);
     const title = listings.length > 1 ? `${listings[0].title} и ещё ${listings.length - 1}` : listings[0].title;
-    await this.notifications.notify(sellerId, 'request_new', { requestId: request.id, title, price: request.priceTotal, buyer: request.buyer.username, ...(measurements ? { sewn: true } : {}) });
+    await this.notifications.notify(sellerId, 'request_new', { requestId: request.id, title, price: request.priceTotal, buyer: request.buyer.username, actorName: publicIdentity(request.buyer).displayName, ...(measurements ? { sewn: true } : {}) });
     for (const l of listings) {
       await this.recs.record(buyerId, 'request', l.id);
       this.stats.track(l.id, 'requests');
@@ -476,7 +477,7 @@ export class RequestsService {
       },
     });
     await this.postComment(id, buyerId, input.buyerComment);
-    await this.notifications.notify(r.sellerId, 'request_accepted', { requestId: id, title: r.items[0]?.listing.title, buyer: r.buyer.username, confirmed: true });
+    await this.notifications.notify(r.sellerId, 'request_accepted', { requestId: id, title: r.items[0]?.listing.title, buyer: r.buyer.username, actorName: publicIdentity(r.buyer).displayName, confirmed: true });
     await this.rememberPhone(buyerId, input);
     await this.rememberAddress(buyerId, input);
     return this.get(id, buyerId);
@@ -582,7 +583,7 @@ export class RequestsService {
       });
     });
     const title = r.items[0]?.listing.title ?? '';
-    await this.notifications.notify(r.buyerId, 'request_accepted', { requestId: id, title, seller: r.seller.username });
+    await this.notifications.notify(r.buyerId, 'request_accepted', { requestId: id, title, seller: r.seller.username, actorName: publicIdentity(r.seller).displayName });
     return this.get(id, sellerId);
   }
 
@@ -708,8 +709,8 @@ export class RequestsService {
 
   /** Links the buyer to the eligible product lines in the completed deal. */
   private async askForReview(id: string) {
-    const r = await this.prisma.buyRequest.findUnique({ where: { id }, select: { buyerId: true, seller: { select: { username: true } }, items: { take: 1, select: { listing: { select: { id: true, title: true } } } } } });
-    if (r) await this.notifications.notify(r.buyerId, 'review_request', { requestId: id, listingId: r.items[0]?.listing.id, title: r.items[0]?.listing.title, seller: r.seller.username });
+    const r = await this.prisma.buyRequest.findUnique({ where: { id }, select: { buyerId: true, seller: { select: { username: true, ...identitySelect } }, items: { take: 1, select: { listing: { select: { id: true, title: true } } } } } });
+    if (r) await this.notifications.notify(r.buyerId, 'review_request', { requestId: id, listingId: r.items[0]?.listing.id, title: r.items[0]?.listing.title, seller: r.seller.username, actorName: publicIdentity(r.seller).displayName });
   }
 
   // ---------- scheduled rules (frame 14 MVP) ----------

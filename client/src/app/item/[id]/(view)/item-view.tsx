@@ -701,12 +701,12 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
             <div className="min-w-0">
             {/* A brand by its name, the nickname small beside the city; zero counts are left out (see the wardrobe cover). */}
             <Link href={`/u/${seller.username}`} className="flex items-center gap-2 text-xl font-bold hover:underline md:text-2xl">
-              <span className="truncate">{seller.brand || seller.username}</span>
+              <span className="truncate">{seller.brand || seller.displayName || seller.username}</span>
               {seller.brand && <VerifiedBrand />}
             </Link>
             <p className="text-sm text-muted [overflow-wrap:anywhere]">
               {[
-                seller.brand && `@${seller.username}`,
+                (seller.brand || seller.displayName) && `@${seller.username}`,
                 seller.city,
                 ...(hideStats.hideRegistrationDate ? [] : [`на ichiba с ${new Date(seller.createdAt).getFullYear()}`]),
               ]

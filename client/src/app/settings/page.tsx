@@ -1,4 +1,6 @@
 "use client";
+
+import { specializations } from "@/lib/public-name";
 import { EripSettings } from "@/components/erip";
 
 import { Fragment } from "react";
@@ -176,7 +178,7 @@ function Settings({ me }: { me: Me }) {
           <h1 className="rise text-4xl font-bold">Настройки</h1>
         </TitleWithKanji>
         <p className="rise mt-1 text-muted">
-          @{me.username}
+          {me.isBrand ? me.brandName : me.catalogApprovedAt ? me.shopDisplayName : me.displayName} @{me.username}
           {me.email ? ` · ${me.email}` : ""}
         </p>
       </div>
@@ -381,6 +383,10 @@ function ProfileSection({ me }: { me: Me }) {
   const { saving, fields, save } = useSave();
   const toast = useToast();
   const [username, setUsername] = useState(me.username);
+  const shop = !!me.catalogApprovedAt && !me.isBrand;
+  const oldName = (shop ? me.pendingShopName ?? me.shopDisplayName : me.displayName) ?? "";
+  const [publicName, setPublicName] = useState(oldName);
+  const [specialty, setSpecialty] = useState(me.shopSpecialization ?? "");
   const [brandName, setBrandName] = useState(me.brandName ?? "");
   const [city, setCity] = useState(me.city ?? "");
   const [bio, setBio] = useState(me.bio ?? "");
@@ -411,6 +417,8 @@ function ProfileSection({ me }: { me: Me }) {
     await save(
       {
         ...(me.isBrand && brandName.trim() !== (me.brandName ?? "") ? { brandName: brandName.trim() } : {}),
+        ...(!me.isBrand && publicName.trim() !== oldName ? (shop ? {shopDisplayName: publicName.trim()} : {displayName: publicName.trim() || null}) : {}),
+        ...(shop && specialty !== (me.shopSpecialization ?? "") ? {shopSpecialization: specialty || null} : {}),
         ...(nick !== me.username ? { username: nick } : {}),
         city: city.trim() || null,
         bio: bio.trim() || null,
@@ -418,7 +426,7 @@ function ProfileSection({ me }: { me: Me }) {
       "Профиль сохранён",
     );
   };
-  const dirty = (me.isBrand && brandName.trim() !== (me.brandName ?? "")) || username !== me.username || city !== (me.city ?? "") || bio !== (me.bio ?? "");
+  const dirty = (!me.isBrand && publicName.trim() !== oldName) || (shop && specialty !== (me.shopSpecialization ?? "")) || (me.isBrand && brandName.trim() !== (me.brandName ?? "")) || username !== me.username || city !== (me.city ?? "") || bio !== (me.bio ?? "");
   return (
     <Section
       id="profile"
@@ -465,6 +473,17 @@ function ProfileSection({ me }: { me: Me }) {
                 </Field>
               </div>
             )}
+            {!me.isBrand && (
+              <Field label={shop ? "Название магазина" : "Имя в профиле"} htmlFor="profile-display-name" hint={shop ? me.pendingShopName ? "Название на проверке. Пока видно " + (me.shopDisplayName || "@" + me.username) : "Новое название появится после проверки" : "Видно всем"} error={shop ? fields.shopDisplayName : fields.displayName}>
+                <Input id="profile-display-name" autoComplete="nickname" placeholder={shop ? me.username : "Имя или псевдоним"} value={publicName} maxLength={shop ? 60 : 50} minLength={shop ? 2 : undefined} required={shop && !!oldName} onChange={e => setPublicName(e.target.value)} />
+              </Field>
+            )}
+            {shop && (<Field label="Специализация" htmlFor="profile-specialty">
+                <select id="profile-specialty" className="w-full rounded-xl border border-line-strong bg-paper px-3 py-3 text-base text-ink" value={specialty} onChange={e => setSpecialty(e.target.value)}>
+                  <option value="">Магазин</option>
+                  {Object.entries(specializations).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                </select>
+              </Field>)}
             <Field label="Ник" htmlFor="profile-username" hint="Латиница, цифры и _" error={fields.username}>
               <Input id="profile-username" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))} maxLength={24} autoComplete="username" spellCheck={false} />
             </Field>
