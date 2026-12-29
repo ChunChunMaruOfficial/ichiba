@@ -1,6 +1,6 @@
 "use client";
 import layout from "./seller-layout.module.css";
-import { ClosetTabs } from "./closet-tabs";
+import { ClosetOverview } from "./closet-overview";
 import { SellerOverview } from "./seller-overview";
 import { shopLabel, profileTitle } from "@/lib/public-name";
 
@@ -383,7 +383,7 @@ export function WardrobeView({ username, initial, privateView }: { privateView?:
 
   return (
     <div className={clsx("mx-auto px-4 py-6 md:px-6 md:py-10", business ? layout.desk : "max-w-[1280px]")}>
-      {privateView && s && !business && <ClosetTabs active="sell" />}
+
       {/* Header */}
       {!s ? (
         <div className="flex flex-col gap-3">
@@ -503,8 +503,10 @@ export function WardrobeView({ username, initial, privateView }: { privateView?:
           {!owner && <p className="ml-auto self-end text-right text-sm text-ink-2/90 md:max-w-[42%] md:pt-16">Оплата при получении · способ получения указан у каждой вещи</p>}
         </header>
       )}
-      {s && (
-        <div className="mt-6">
+      {privateView && mine && owner && !business && tab==="items" && <ClosetOverview />}
+      {privateView && owner && !business && !empty && tab==="items" && <h2 className="mt-8 text-2xl font-semibold">Продаю</h2>}
+      {s && (!privateView || business || !empty) && (
+        <div className="mt-6 empty:hidden">
           <LookHighlights username={s.username} owner={owner} onCreate={() => setCreatingLook("look")} onCollection={s.brand ? () => setCreatingLook("collection") : undefined} />
         </div>
       )}
@@ -517,7 +519,7 @@ export function WardrobeView({ username, initial, privateView }: { privateView?:
         <h2 className="mt-8 flex items-center gap-3 text-2xl font-bold md:text-3xl">
           <KanjiLabel kanji="品々" />Каталог
         </h2>
-      ) : <div className="mt-8">{owner && <ActionRequired onChange={() => mutate()} />}</div>}
+      ) : <div className="mt-8 empty:hidden">{owner && <ActionRequired onChange={() => mutate()} />}</div>}
 
       {tab === "reviews" ? (
         <div className="mt-8">
@@ -528,7 +530,7 @@ export function WardrobeView({ username, initial, privateView }: { privateView?:
         </div>
       ) : empty ? (
         owner ? (
-          <EmptyState art={<Daruma eyes={1} className="mb-2 h-40" />} title="Гардероб пока пуст" hint="Выложите первую вещь — у Дарумы уже нарисован один глаз, второй — в день первой продажи">
+          <EmptyState art={<Daruma eyes={1} className="mb-2 h-40" />} title="Пока нет объявлений" hint="Выложите первую вещь — у Дарумы уже нарисован один глаз, второй — в день первой продажи">
             <ButtonLink href="/sell">+ Добавить первую вещь</ButtonLink>
           </EmptyState>
         ) : (

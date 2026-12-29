@@ -44,6 +44,39 @@ export class ClosetController {
     return cards.map(({ item, ...card }) => ({ ...card, price: item.price, date: item.request.completedAt }));
   }
 
+  @Get('overview')
+  @Header('Cache-Control', 'private, no-store')
+  async overview(@CurrentUser() user: AuthUser) {
+    const where = owned(user.id);
+    const [count, pieces, searches, looks, latest] = await Promise.all([
+      this.db.closetCard.count({ where }),
+      this.db.closetCard.findMany({
+        where,
+        orderBy: { item: { request: { completedAt: 'desc' } } },
+        take: 3,
+        select: { cover: true },
+      }),
+      this.db.wardrobeNote.findMany({
+        where: { userId: user.id, kind: 'search' },
+        orderBy: { created: 'desc' },
+        select: { label: true },
+      }),
+      this.db.wardrobeNote.count({ where: { userId: user.id, kind: 'look' } }),
+      this.db.wardrobeNote.findFirst({
+        where: { userId: user.id, kind: 'look' },
+        orderBy: { created: 'desc' },
+        select: { label: true, ids: true },
+      }),
+    ]);
+    const outfit = latest
+      ? await this.db.closetCard.findMany({
+          where: { ...where, id: { in: latest.ids.slice(0, 3) } },
+          select: { cover: true },
+        })
+      : [];
+    return { count, pieces, searches, looks, latest: latest?.label, outfit };
+  }
+
   @Get('card/:id')
   @Header('Cache-Control', 'private, no-store')
   card(@CurrentUser() user: AuthUser, @Param('id') id: string) {

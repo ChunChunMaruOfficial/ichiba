@@ -38,7 +38,7 @@ function BuyButton({ card, className }: { card: Card; className?: string }) {
 
 /** Round «Нравится» on the photo; the heart lands like a stamp and fills with cinnabar. */
 function HeartButton({ card, source, className }: { card: Card; source: "feed" | "search" | "wardrobe"; className?: string }) {
-  const { isFavorite, toggle } = useFavorite(card, source);
+  const { isFavorite, toggle, count } = useFavorite(card, source);
   return (
     <button
       aria-label={isFavorite ? "Убрать из избранного" : "В избранное"}
@@ -47,9 +47,10 @@ function HeartButton({ card, source, className }: { card: Card; source: "feed" |
         e.preventDefault();
         toggle();
       }}
-      className={clsx("on-photo grid size-10 place-items-center rounded-full transition duration-200 hover:brightness-95", isFavorite ? "text-heart" : "text-ink", className)}
+      className={clsx("on-photo flex h-10 min-w-10 shrink-0 items-center justify-center gap-1 px-2 rounded-full transition duration-200 hover:brightness-95", isFavorite ? "text-heart" : "text-ink", className)}
     >
       <IconHeart key={String(isFavorite)} className={clsx("size-5", isFavorite && "stamp")} filled={isFavorite} />
+      <span className="tabular text-xs font-semibold">{count}</span>
     </button>
   );
 }

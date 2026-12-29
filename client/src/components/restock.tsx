@@ -39,33 +39,30 @@ export function Restock({ id, sold }: { id: string; sold: boolean }) {
   if (!sold && !sizes.length) return null;
   return (
     <section className="rounded-2xl border border-line bg-surface p-4">
-      <h3 className="flex items-center gap-2 font-semibold">
-        <IconBell className="size-5 text-indigo" />
-        {sold ? "Нет в наличии" : "Нет вашего размера?"}
-      </h3>
-      {sold && (
-        <button disabled className="mt-3 w-full rounded-full bg-ink/5 py-2 text-muted">
-          Купить
-        </button>
-      )}
-      {sizes.some(Boolean) && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {sizes.map((s) => (
-            <button
-              key={s}
-              aria-pressed={size === s}
-              onClick={() => {
-                pick(s);
-                say("");
-              }}
-              className="min-h-10 min-w-10 rounded-xl border border-line px-3 font-semibold aria-pressed:bg-indigo aria-pressed:text-paper"
-            >
-              {s}
-              {data?.mine.includes(s) ? " ✓" : ""}
-            </button>
-          ))}
-        </div>
-      )}
+      <div className={sold ? "flex items-center justify-between gap-2" : ""}>
+        <h3 className="flex shrink-0 items-center gap-1.5 text-sm font-semibold sm:text-base">
+          <IconBell className="size-4 text-indigo" />
+          {sold ? "Нет в наличии" : "Нет вашего размера?"}
+        </h3>
+        {sizes.some(Boolean) && (
+          <div className={sold ? "flex min-w-0 flex-wrap justify-end gap-1" : "mt-3 flex flex-wrap gap-2"}>
+            {sizes.map((s) => (
+              <button
+                key={s}
+                aria-pressed={size === s}
+                onClick={() => {
+                  pick(s);
+                  say("");
+                }}
+                className="min-h-9 min-w-9 rounded-xl border border-line px-2 text-sm font-semibold aria-pressed:bg-indigo aria-pressed:text-paper"
+              >
+                {s}
+                {data?.mine.includes(s) ? " ✓" : ""}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
       {!!sizes.length && (
         <Button
           className="mt-3 w-full"
@@ -73,7 +70,7 @@ export function Restock({ id, sold }: { id: string; sold: boolean }) {
           disabled={busy || size == null}
           onClick={toggle}
         >
-          {size == null ? "Выберите размер" : on ? "Отменить уведомление" : "Сообщить о поступлении"}
+          {on ? "Отменить уведомление" : "Сообщить о поступлении"}
         </Button>
       )}
       {error && (

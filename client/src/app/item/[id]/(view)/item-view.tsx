@@ -152,7 +152,7 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
     return () => observer.disconnect();
   }, []);
   const [seller, setSeller] = useState(l.seller);
-  const { isFavorite, toggle } = useFavorite({ id: l.id, title: l.title, isFavorite: l.isFavorite }, "product");
+  const { isFavorite, toggle, count } = useFavorite(l, "product");
   const actions = useListingActions(refresh);
   const { me, refresh: refreshMe } = useSession();
   // Приватность продавца (uiPrefs): чипы и дата регистрации скрываются от посетителей, свои — видны все.
@@ -576,6 +576,7 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
               {!l.isOwner && (
                 <button aria-label={isFavorite ? "Убрать из избранного" : "В избранное"} title={isFavorite ? "Убрать из избранного" : "В избранное"} aria-pressed={isFavorite} onClick={toggle} className="grid size-10 place-items-center rounded-full text-ink-2 hover:bg-ink/5">
                   <IconHeart className={clsx("size-5", isFavorite && "text-heart")} filled={isFavorite} />
+                  <span className="tabular text-xs font-semibold leading-none">{count}</span>
                 </button>
               )}
               <button aria-label="Добавить в образ" title="Добавить в образ" onClick={() => requireAuth(() => setLookOpen(true))} className="grid size-10 place-items-center rounded-full text-ink-2 hover:bg-ink/5">
@@ -688,7 +689,7 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
             <span suppressHydrationWarning>{l.publishedAt ? `Опубликовано ${timeAgo(l.publishedAt)}` : "Не опубликовано"}</span>
             {/* Small counts say nothing good about the item, so they wait until they are worth a word. */}
             {l.viewsCount >= 10 && <> · {l.viewsCount} {plural(l.viewsCount, "просмотр", "просмотра", "просмотров")}</>}
-            {l.favoritesCount >= 3 && <> · {l.favoritesCount} {plural(l.favoritesCount, "сохранение", "сохранения", "сохранений")}</>}
+            {l.isOwner && <> · {l.favoritesCount} {plural(l.favoritesCount, "сохранение", "сохранения", "сохранений")}</>}
           </p>
         </div>
       </div>

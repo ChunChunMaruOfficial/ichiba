@@ -181,6 +181,7 @@ export interface Cover {
 }
 
 export interface Card {
+  favoritesCount?: number;
   previews?: string[];
   id: string;
   /** URL words after the id (lib/item-path.ts). */

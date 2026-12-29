@@ -2,11 +2,11 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
-import useSWR from "swr";
+import useSWR, { mutate as refreshOverview } from "swr";
 import { api } from "@/lib/api";
 import FavoritesPage from "@/app/favorites/page";
 import { WardrobeView } from "./wardrobe-view";
-import { ClosetTabs } from "./closet-tabs";
+
 import { Button, ButtonLink, Modal, IconHanger, IconSearch, IconX, Spinner, ErrorState } from "./ui";
 
 type Piece = {
@@ -39,7 +39,7 @@ export function PersonalWardrobe({ username }: { username: string }) {
     return <WardrobeView privateView username={username} />;
   return (
     <div className="mx-auto max-w-[1280px] px-4 pt-6 pb-32 md:px-6 md:pt-10">
-      <ClosetTabs active={space} />
+      <div className="mb-6 flex justify-between text-sm text-indigo"><Link href="/wardrobe">← Мой гардероб</Link><Link href="/purchases">Покупки ↗</Link></div>
       {space === "want" ? (
         <div className="-mx-4 -mt-6 md:-mx-6 md:-mt-10">
           <FavoritesPage />
@@ -71,6 +71,7 @@ function Archive({ space }: { space: string }) {
       if (id) await api("/closet/notes/" + id, { method: "DELETE" });
       else await api("/closet/look", { body: { ids, label } });
       await notes.mutate();
+      void refreshOverview("/closet/overview");
       edit(false);
       pick([]);
       name("");

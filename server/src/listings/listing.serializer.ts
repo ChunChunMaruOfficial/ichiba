@@ -64,6 +64,7 @@ export function serializeCard(l: CardListing, favoriteIds?: Set<string>) {
     isBrand: !!l.seller.brandVerifiedAt,
     /** The seals the brand chose for this item, in order; none for private sellers. */
     labels: l.seller.brandVerifiedAt ? l.labels : [],
+    favoritesCount: l.favoritesCount,
     isFavorite: favoriteIds ? favoriteIds.has(l.id) : false,
     publishedAt: l.publishedAt,
     saleType: l.saleType,

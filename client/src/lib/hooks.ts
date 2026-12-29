@@ -22,7 +22,7 @@ export function useDebounced<T>(value: T, ms = 300): T {
 }
 
 /** ♡ toggle with optimistic UI, undo toast and auth gate (frames 06/08/11). */
-export function useFavorite(card: Pick<Card, "id" | "title" | "isFavorite">, source: "feed" | "product" | "search" | "wardrobe" | "swipe" = "feed") {
+export function useFavorite(card: Pick<Card, "id" | "title" | "isFavorite" | "favoritesCount">, source: "feed" | "product" | "search" | "wardrobe" | "swipe" = "feed") {
   const { requireAuth } = useSession();
   const toast = useToast();
   const router = useRouter();
@@ -58,7 +58,8 @@ export function useFavorite(card: Pick<Card, "id" | "title" | "isFavorite">, sou
     );
   }, [requireAuth, isFavorite, set, toast, router]);
 
-  return { isFavorite, toggle };
+  const count = Math.max(0, (card.favoritesCount ?? 0) + Number(isFavorite) - Number(card.isFavorite));
+  return { isFavorite, toggle, count };
 }
 
 interface Page {
