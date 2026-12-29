@@ -1,5 +1,6 @@
 "use client";
 import layout from "./seller-layout.module.css";
+import { ClosetTabs } from "./closet-tabs";
 import { SellerOverview } from "./seller-overview";
 import { shopLabel, profileTitle } from "@/lib/public-name";
 
@@ -382,6 +383,7 @@ export function WardrobeView({ username, initial, privateView }: { privateView?:
 
   return (
     <div className={clsx("mx-auto px-4 py-6 md:px-6 md:py-10", business ? layout.desk : "max-w-[1280px]")}>
+      {privateView && s && !business && <ClosetTabs active="sell" />}
       {/* Header */}
       {!s ? (
         <div className="flex flex-col gap-3">

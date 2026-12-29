@@ -23,7 +23,7 @@ const GROUPS: Array<[string, string, (t: string) => boolean]> = [
   ["all", "Все", () => true],
   ["deals", "Сделки", (t) => t.startsWith("request_") || t.startsWith("deal_")],
   ["offers", "Предложения", (t) => t.startsWith("offer_")],
-  ["saved", "Избранное и подписки", (t) => t.startsWith("item_") || t === "price_drop" || t === "follow_new_item"],
+  ["saved", "Избранное и подписки", (t) => t.startsWith("item_") || t === "price_drop" || t === "saved_search" || t === "follow_new_item"],
 ];
 
 type NotificationPage = { items: NotificationRow[]; hasMore: boolean };

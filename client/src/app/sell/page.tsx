@@ -53,11 +53,15 @@ function DraftLoader({ me }: { me: Me }) {
   const params = useSearchParams();
   const draftParam = params.get("draft");
   const { data, error } = useSWR<ListingResponse>(draftParam ? `/listings/${encodeURIComponent(draftParam)}` : null, { revalidateOnFocus: false });
+  const owned = draftParam ? null : params.get("owned");
+  const saved = useSWR<{fields:Partial<ListingValues>}>(owned ? "/closet/card/"+encodeURIComponent(owned) : null);
+  if (owned && saved.error) return <Link href="/wardrobe?space=wear">Карточка недоступна · Вернуться в гардероб</Link>;
+  if (owned && !saved.data) return <Spinner />;
   if (draftParam && !data && !error) return <div className="flex justify-center py-24 text-muted"><Spinner /></div>;
   const own = data && !("unavailable" in data) && data.isOwner ? data : null;
   const draft = own?.status === "DRAFT" ? own : null;
   // "?new=…" remounts the form for "Добавить ещё" without a full reload.
-  return <Sell key={draft?.id ?? params.get("new") ?? "new"} me={me} draft={draft} />;
+  return <Sell initial={saved.data?.fields} key={owned ?? draft?.id ?? params.get("new") ?? "new"} me={me} draft={draft} />;
 }
 
 /** Shown on an empty /sell when an unfinished draft exists, so work isn't lost or duplicated. */
@@ -116,7 +120,7 @@ function StepIndicator({ step, onStep }: { step: Step; onStep: (s: Step) => void
   );
 }
 
-function Sell({ me, draft }: { me: Me; draft: ListingDetail | null }) {
+function Sell({ me, draft, initial }: { initial?:Partial<ListingValues>; me: Me; draft: ListingDetail | null }) {
   const meta = useMeta();
   const router = useRouter();
   const toast = useToast();
@@ -124,7 +128,7 @@ function Sell({ me, draft }: { me: Me; draft: ListingDetail | null }) {
   // A continued draft starts on the description step with its photos and fields in place.
   const [step, setStep] = useState<Step>(draft ? 2 : 1);
   const [photos, setPhotos] = useState<PhotoDraft[]>(() => (draft ? photosFromListing(draft) : []));
-  const [values, setValues] = useState<ListingValues>(() => (draft ? valuesFromListing(draft) : emptyValues(me.city)));
+  const [values, setValues] = useState<ListingValues>(() => (draft ? valuesFromListing(draft) : {...emptyValues(me.city), ...initial}));
   const [ai, setAi] = useState<AiState>(() => ((draft?.owner?.aiAttributes ?? {}) as AiState));
   const [aiModel, setAiModel] = useState<string>();
   const [aiPhase, setAiPhase] = useState<"idle" | "running" | "done" | "failed" | "disabled">(draft ? "disabled" : "idle");
@@ -439,7 +443,8 @@ function Sell({ me, draft }: { me: Me; draft: ListingDetail | null }) {
           <TitleWithKanji kanji="出品" className="mb-6">
             <h1 className="rise text-3xl font-bold tracking-tight md:text-4xl">Что продаём?</h1>
           </TitleWithKanji>
-          {!photos.length && <DraftReminder me={me} />}
+          {initial && <p className="mb-5 text-center">«{initial.title}» · Характеристики заполнены. Добавьте свои фото, укажите состояние и цену.</p>}
+          {!initial && !photos.length && <DraftReminder me={me} />}
           <PhotoManager photos={photos} onChange={updatePhotos} big error={errors.photos} />
         </section>
       )}

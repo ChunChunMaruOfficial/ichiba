@@ -34,6 +34,7 @@ import { reportZoom, useItemEngagement } from "@/lib/engagement";
 import { useFavorite, useSentinel } from "@/lib/hooks";
 import { conditionLabel, deliveryWays, listingPrice, plural, PRICE_ON_REQUEST, shownSize, timeAgo } from "@/lib/labels";
 import { useMoney } from "@/lib/money";
+import { Restock } from "@/components/restock";
 import { useListingActions } from "@/lib/listing-actions";
 import { searchHref } from "@/lib/market";
 import { Breadcrumbs, itemCrumbs } from "@/components/breadcrumbs";
@@ -466,6 +467,7 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
         </Link>
       )}
       {showAuction && auction && <AuctionPanel auction={auction} listingId={l.id} title={l.title} isOwner={false} onChange={setAuction} />}
+      {seller.brand && l.saleType==="FIXED" && (sold || canBuy) && <Restock id={l.id} sold={sold} />}
       {auctionRunning ? null : sold ? (
         <div className="grid grid-cols-2 gap-3">
           <ButtonLink href={`/item/${l.id}/similar`} variant="secondary">
@@ -553,7 +555,7 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
             <>
               {(sold || l.status === "HIDDEN" || l.status === "DRAFT" || reserved) && (
                 <span className="absolute left-3 top-3">
-                  <Badge tone={sold ? "dark" : reserved ? "warn" : "outline"}>{sold ? "Продано" : reserved ? "Зарезервировано" : l.status === "HIDDEN" ? "Скрыто" : "Черновик"}</Badge>
+                  <Badge tone={sold ? "dark" : reserved ? "warn" : "outline"}>{sold ? seller.brand ? "Нет в наличии" : "Продано" : reserved ? "Зарезервировано" : l.status === "HIDDEN" ? "Скрыто" : "Черновик"}</Badge>
                 </span>
               )}
             </>

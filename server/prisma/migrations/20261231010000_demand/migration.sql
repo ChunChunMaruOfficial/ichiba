@@ -1,0 +1,6 @@
+CREATE TABLE "SearchVisit" (
+ id UUID PRIMARY KEY, term TEXT NOT NULL, market TEXT NOT NULL,
+ results INTEGER NOT NULL, opened TEXT, found BOOLEAN,
+ at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX "SearchVisit_at_idx" ON "SearchVisit"(at);

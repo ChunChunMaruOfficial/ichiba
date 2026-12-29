@@ -31,6 +31,7 @@ import { cardInclude, CardListing, serializeCard, serializePhoto } from './listi
 import { LISTING_LABELS, type OwnerFiltersT, type FeedSort, type ListingInputT, type SearchQueryT } from './listings.dto.js';
 import { type Market, marketFor, marketOf, marketWhere } from './market.js';
 import { itemPath, SOLD_INDEXED_DAYS, seoOf } from '../seo/seo.service.js';
+import { importedOut } from '../stats/stock.js';
 import { PUBLIC_PROFILE, visibleProfile } from '../users/visibility.js';
 
 export { type Market, marketOf, marketWhere };
@@ -828,12 +829,13 @@ export class ListingsService {
     if (!article) throw new NotFoundException({ message: 'Такой вещи нет' });
     const listing = await this.prisma.listing.findUnique({
       where: { id: article },
-      include: { photos: { orderBy: { order: 'asc' } }, video: true, seller: { select: { id: true, username: true, city: true, createdAt: true, listingsHiddenAt: true, deletedAt: true } } },
+      include: { photos: { orderBy: { order: 'asc' } }, video: true, seller: { select: { id: true, username: true, city: true, createdAt: true, listingsHiddenAt: true, deletedAt: true, brandVerifiedAt:true } } },
     });
     if (!listing || listing.status === 'DELETED') throw new NotFoundException({ message: 'Такой вещи нет' });
 
     const id = listing.id;
     const isOwner = viewerId === listing.sellerId;
+    const out = !isOwner && listing.status === 'HIDDEN' && !listing.hiddenByAdmin && !listing.hiddenByBlock && !!listing.seller.brandVerifiedAt && await importedOut(this.prisma,id);
     if (!isOwner) {
       if (listing.status === 'DRAFT') throw new NotFoundException({ message: 'Такой вещи нет' });
       // An account hidden by an admin (or deleted) shows nothing to the public, sold and reserved items included: the
@@ -842,7 +844,7 @@ export class ListingsService {
         const buyer = viewerId ? await this.prisma.buyRequest.count({ where: { buyerId: viewerId, items: { some: { listingId: id } } } }) : 0;
         if (!buyer) return { unavailable: 'blocked', id: listing.id, seller: { username: listing.seller.username } } as const;
       }
-      if (listing.status === 'HIDDEN' || listing.status === 'BLOCKED') {
+      if ((listing.status === 'HIDDEN' && !out) || listing.status === 'BLOCKED') {
         return { unavailable: listing.status === 'HIDDEN' ? 'hidden' : 'blocked', id: listing.id, seller: { username: listing.seller.username } } as const;
       }
     }
@@ -900,7 +902,7 @@ export class ListingsService {
       season: listing.season,
       slug: seo.slug,
       seo,
-      status: listing.status,
+      status: out ? 'SOLD' as const : listing.status,
       title: listing.title,
       price: listing.price,
       priceNegotiable: listing.priceNegotiable,

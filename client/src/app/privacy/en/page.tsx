@@ -223,6 +223,7 @@ export default function PrivacyEnPage() {
             </p>
             <Table
               rows={[
+                ["Search analytics", "With analytics consent, we record search terms, filters, result counts, the first product opened and optional feedback. Records exclude account IDs and photos. We retain them for 90 days with daily cleanup."],
                 ["ichiba_token", "The sign-in cookie: inaccessible to scripts (httpOnly), kept for 30 days or until sign-out."],
                 ["ichiba_admin", "Moderators only: the moderation-area sign-in cookie, kept for 8 hours."],
                 ["ichiba:recent-searches", "Browser storage: recent search queries — on your device only."],

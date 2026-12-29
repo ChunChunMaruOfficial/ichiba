@@ -3,6 +3,7 @@
 import { DetectCity } from "./detect-city";
 import { PreferredSizeFields } from "./preferred-size-fields";
 import clsx from "clsx";
+import { DemandResults } from "./demand-results";
 import { SearchLoading } from "./search-loading";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -521,6 +522,9 @@ export function FeedToolbar({ children, swipeMode = false }: { children: React.R
 
 /** The results of the search in the address, in place of the page's feed; the chip row above is the page's own. */
 export function SearchResults() {
+  const {requireAuth}=useSession();
+  const [saved,setSaved]=useState("");
+  const [failed,setFailed]=useState("");
   const router = useRouter();
   const sp = useSearchParams();
   const page = useBase();
@@ -571,10 +575,14 @@ export function SearchResults() {
 
   const relax = results.pages[0]?.relax;
   const phrase = nlFrom ?? q;
+  const demandTerm = [phrase,...chips.filter(c=>c.key!=="market").map(c=>c.label)].filter(Boolean).join(" · ").slice(0,180);
 
   return (
     <>
       <h1 className="sr-only">{phrase ? `Поиск: ${phrase}` : "Поиск вещей"}</h1>
+      {!parsing && !interpreted && (phrase || chips.length>0) && <div className="mb-4 flex justify-end text-sm font-semibold text-indigo">
+        {saved===base ? <a href="/wardrobe?space=seek">Сохранено · В гардероб →</a> : <button onClick={()=>requireAuth(()=>{void api("/closet/search",{body:{query:base,label:[phrase,...chips.map(c=>c.label)].filter(Boolean).join(" · ").slice(0,160)}}).then(()=>setSaved(base)).catch(()=>setFailed(base))})}>{failed===base?"Не сохранено · Повторить":"+ Сохранить поиск"}</button>}
+      </div>}
       {shownChips.length > 0 && (
         <DragRow viewportClassName="-mx-4 md:-mx-6 lg:hidden" className="items-center gap-2 px-4 pb-4 pt-1 md:px-6">
           {/* A chosen filter is a plain chip with a cross, not a pressed one: the pressed look (indigo, the cinnabar
@@ -596,6 +604,7 @@ export function SearchResults() {
         <ErrorState message="Не удалось загрузить результаты" onRetry={() => results.mutate()} />
       ) : results.total === 0 ? (
         <>
+          <DemandResults key={demandTerm + filters.market} term={demandTerm} market={filters.market} total={results.total}></DemandResults>
           <section className="flex min-h-svh flex-col items-center justify-center px-4 pb-[16svh] text-center">
             <IconHanger className="mb-5 size-10 text-shu" />
             <h2 className="font-display text-3xl font-semibold text-ink">Вещей не найдено</h2>
@@ -631,7 +640,7 @@ export function SearchResults() {
         </>
       ) : (
         <div className={clsx("transition-opacity", results.isValidating && !results.loadingMore && "opacity-50")}>
-          <Masonry items={results.items} source="search" pending={results.loadingMore ? "row" : 0} />
+          <DemandResults key={demandTerm + filters.market} term={demandTerm} market={filters.market} total={results.total}><Masonry items={results.items} source="search" pending={results.loadingMore ? "row" : 0} /></DemandResults>
           <div ref={sentinel} className="flex h-24 flex-col items-center justify-center gap-2 text-sm text-muted">
             {!results.loadingMore && `Показано ${results.items.length} из ${results.total}`}
           </div>
@@ -688,6 +697,7 @@ export function PhotoResults({ id }: { id: string }) {
   const zone: Zone = filters.market === "resale" ? "resale" : "brands";
   const shown = result?.other && result.other.market === zone && filters.market !== "all" ? result.other.ids : result?.ids;
   const ids = shown?.join(",") ?? "";
+  const photoTerm = ["По фото",q,...activeChips(filters,meta).map(c=>c.label)].filter(Boolean).join(" · ").slice(0,180);
   const scope = useMemo(() => ({ ids, sort }), [ids, sort]);
 
   const navigate = (f: Filters, extra: { q?: string; sort?: string } = {}) => {
@@ -795,14 +805,14 @@ export function PhotoResults({ id }: { id: string }) {
         ) : !results.data ? (
           <MasonrySkeleton />
         ) : results.total === 0 ? (
-          <EmptyState title={q ? `Среди похожих нет «${q}»` : "Среди похожих ничего не нашли"} hint="Попробуйте другие слова или фильтры">
+          <><DemandResults key={photoTerm + filters.market} term={photoTerm} market={filters.market} total={results.total}></DemandResults><EmptyState title={q ? `Среди похожих нет «${q}»` : "Среди похожих ничего не нашли"} hint="Попробуйте другие слова или фильтры">
             {refined && <Button onClick={() => navigate(cleared(filters), { q: "" })}>Показать все похожие</Button>}
-          </EmptyState>
+          </EmptyState></>
         ) : (
           <>
             {result.notClothing && !refined && <p className="mb-4 text-sm text-muted">Не получилось точно понять, что за вещь, — показываем похожие по виду. Лучше всего работает фото вещи целиком при хорошем свете.</p>}
             <div className={clsx("transition-opacity", results.isValidating && !results.loadingMore && "opacity-50")}>
-              <Masonry items={results.items} source="search" pending={results.loadingMore ? "row" : 0} />
+              <DemandResults key={photoTerm + filters.market} term={photoTerm} market={filters.market} total={results.total}><Masonry items={results.items} source="search" pending={results.loadingMore ? "row" : 0} /></DemandResults>
               <div ref={sentinel} className="flex h-24 flex-col items-center justify-center gap-2 text-sm text-muted">
                 {!results.loadingMore && `Показано ${results.items.length} из ${results.total}`}
               </div>

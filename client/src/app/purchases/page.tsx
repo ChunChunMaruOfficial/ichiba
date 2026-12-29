@@ -68,6 +68,7 @@ function Purchases() {
       <TitleWithKanji kanji="買物">
         <h1 className="rise text-3xl font-bold tracking-tight md:text-4xl">Мои покупки</h1>
       </TitleWithKanji>
+      <ButtonLink variant="secondary" href="/wardrobe?space=wear">Мои вещи →</ButtonLink>
       {counts.data && (counts.data.counts.active > 0 || counts.data.counts.completed > 0) && (
         <PurchaseOverview active={counts.data.counts.active} completed={counts.data.counts.completed}
           transit={counts.data.items.filter(d => d.status === "IN_TRANSIT" && d.deliveryMethod === "DELIVERY").slice(0, 2)}

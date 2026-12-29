@@ -97,6 +97,8 @@ enum CodePurpose {
 }
 
 model User {
+  restockWatches RestockWatch[]
+  wardrobeNotes WardrobeNote[]
   brandPresence BrandPresence[]
   shippingProfile ShippingProfile?
   id                String    @id @default(uuid())
@@ -267,6 +269,8 @@ model ListingRedirect {
 }
 
 model Listing {
+  restockWatches RestockWatch[]
+  stockHistory StockPoint[]
   importKey String?
   sellerSku String?
   /// The article is the only listing key. Stored as decimal text for existing foreign keys.
@@ -602,7 +606,17 @@ model BuyRequest {
   @@index([status, expiresAt])
 }
 
+model ClosetCard {
+  id String @id
+  item BuyRequestItem @relation(fields: [id], references: [id], onDelete: Cascade)
+  fields Json
+  cover String?
+  source Json?
+  attempts Int @default(0)
+}
+
 model BuyRequestItem {
+  closetCard ClosetCard?
   id String @unique @default(dbgenerated("(gen_random_uuid())::text"))
   variantId String @default("")
   review Review?
@@ -1269,6 +1283,7 @@ model ShopSource {
 
 /// One product of the shop: its listing, and the state last copied to it, so a sync only changes what changed.
 model ShopProduct {
+  catalogSizes String[] @default([])
   id          String     @id @default(uuid())
   sourceId    String
   source      ShopSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
@@ -1520,4 +1535,50 @@ model BrandPresence {
   lastAt DateTime @db.Timestamptz(3)
   days Json
   @@id([userId,channel])
+}
+
+model WardrobeNote {
+  id String @id @default(uuid())
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind String
+  label String
+  query String
+  ids String[]
+  checked DateTime @default(now())
+  created DateTime @default(now())
+  @@unique([userId,kind,query])
+  @@index([kind,checked])
+}
+
+model SearchVisit {
+  id String @id @db.Uuid
+  term String
+  market String
+  results Int
+  opened String?
+  found Boolean?
+  at DateTime @default(now())
+  @@index([at])
+}
+
+model RestockWatch {
+  listingId String
+  listing Listing @relation(fields:[listingId],references:[id],onDelete:Cascade)
+  userId String
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  size String
+  createdAt DateTime @default(now())
+  @@id([listingId,userId,size])
+  @@index([userId])
+}
+
+model StockPoint {
+  id Int @id @default(autoincrement())
+  listingId String
+  listing Listing @relation(fields:[listingId],references:[id],onDelete:Cascade)
+  at DateTime @default(now())
+  quantity Int?
+  sizes String[]
+  @@index([listingId,at])
 }

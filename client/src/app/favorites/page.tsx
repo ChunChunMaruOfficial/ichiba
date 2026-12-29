@@ -50,7 +50,7 @@ function Favorites() {
     const next = new URLSearchParams(window.location.search);
     if (value) next.set(key, value);
     else next.delete(key);
-    window.history.replaceState(null, "", next.size ? `/favorites?${next}` : "/favorites");
+    window.history.replaceState(null, "", window.location.pathname + (next.size ? "?"+next : ""));
   };
   const setTab = (t: Tab) => change("tab", t === "items" ? "" : t);
   const { data } = useSWR<{ total: number; priceDropped?: number; reserved?: number }>("/favorites?sort=recent");
@@ -63,11 +63,11 @@ function Favorites() {
 
   return (
     <div className="mx-auto max-w-[1280px] px-4 py-6 md:px-6 md:py-10">
-      <TitleWithKanji kanji="好み">
+      {params.get("space")!=="want" && <TitleWithKanji kanji="好み">
         <h1 className="text-3xl font-bold tracking-tight md:text-4xl">
           Избранное{data && <span className="ml-2 text-xl font-normal text-muted">· {data.total}</span>}
         </h1>
-      </TitleWithKanji>
+      </TitleWithKanji>}
       {tab === "items" && <CollectionShelf query={query} openAll={() => setTab("collections")} />}
       <div className="mt-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
         <div className="flex min-w-0 items-center gap-2">

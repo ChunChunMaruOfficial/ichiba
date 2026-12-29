@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandStock } from "@/components/restock";
 import { Merchant } from "@/components/seller-art";
 import { RollingNumber } from "@/components/live-count";
 import { TitleWithKanji } from "@/components/sections";
@@ -153,6 +154,7 @@ function Stats({ brand }: { brand: boolean }) {
             )}
           </div>
 
+          {brand && <BrandStock days={days} />}
           {data.tips.length > 0 && (
             <section className="mt-8 rounded-3xl bg-surface p-5">
               <h2 className="font-semibold">Что можно улучшить</h2>

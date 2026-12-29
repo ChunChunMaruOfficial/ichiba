@@ -138,11 +138,12 @@ export class ShopImportService implements OnApplicationBootstrap {
     const rows = new Map((await this.prisma.shopProduct.findMany({ where: { sourceId: source.id } })).map((r) => [r.productId, r]));
     await this.adoptMoved(cfg, products, rows);
     const stats = { listed: 0, updated: 0, hidden: 0, shown: 0, removed: 0, skipped: 0, failed: 0 };
+    const catalogSizes = new Map(products.map(p=>[String(p.id), [...new Set((p.stock??[]).map(s=>s.size?.trim()?tidySize(s.size):"").filter(s=>s && s.length<=SIZE_MAX))].slice(0,MAX_SIZES)]));
     const save = async (productId: string, data: { status: string; reason?: string | null; listingId?: string | null; fingerprint?: string | null }) => {
       const row = await this.prisma.shopProduct.upsert({
         where: { sourceId_productId: { sourceId: source.id, productId } },
-        create: { sourceId: source.id, productId, reason: null, ...data },
-        update: { reason: null, ...data },
+        create: { sourceId: source.id, productId, catalogSizes:catalogSizes.get(productId), reason: null, ...data },
+        update: { catalogSizes:catalogSizes.get(productId), reason: null, ...data },
       });
       rows.set(productId, row);
     };
@@ -206,7 +207,7 @@ export class ShopImportService implements OnApplicationBootstrap {
             }
           }
         }
-        const note = photosNote ? { reason: photosNote } : {};
+        const note = !offer.available && row?.status === 'OUT' ? { reason: product.hidden ? 'скрыт в магазине' : 'нет в наличии' } : photosNote ? { reason: photosNote } : {};
         // What the listing is known to show; differs from the offer's when a small price move was left out.
         let fingerprint = offer.fingerprint;
         if (row!.fingerprint !== offer.fingerprint && live.status !== 'RESERVED') {

@@ -70,7 +70,7 @@ export const categoryOf = (type: string): TgCategory => {
   if (type.startsWith('offer_')) return 'offers';
   if (type.startsWith('auction_')) return 'auctions';
   if (/^(request_|deal_|dispute_|review_)/.test(type)) return 'deals';
-  if (['price_drop', 'item_reserved', 'item_sold', 'item_available', 'follow_new_item'].includes(type)) return 'favorites';
+  if (['price_drop', 'item_reserved', 'item_sold', 'item_available', 'saved_search', 'follow_new_item'].includes(type)) return 'favorites';
   return 'account';
 };
 
@@ -115,6 +115,7 @@ const TEXT: Record<string, (p: P) => [string, string, string]> = {
   offer_reminder: (p) => ['⏰', 'Предложение ждёт ответа', `Предложение ${byn(p.amount)} за ${t(p)} ждёт ответа — осталось ${remindHours(p)}`],
   offer_likers: (p) => ['🎁', 'Цена для вас', `@${s(p.seller)} снизил цену для вас: ${t(p)} за <b>${byn(p.amount)}</b> вместо ${s(p.price)} — 48 часов`],
   offer_auto_accepted: (p) => ['🤝', 'Предложение принято автоматически', `Предложение @${s(p.buyer)} ${byn(p.amount)} за ${t(p)} принято автоматически — сделка открыта`],
+  saved_search: (p) => ['🔎', 'Нашлось в гардеробе', t(p)],
   follow_new_item: (p) => ['✨', 'Новая вещь', `@${s(p.seller)} выставил ${t(p)}`],
   listing_blocked: (p) => ['🚫', 'Вещь снята', `${t(p)} снята модератором${p.reason ? `: ${s(p.reason)}` : ''}`],
   listing_unblocked: (p) => ['✅', 'Снова опубликована', `${t(p)} снова опубликована`],

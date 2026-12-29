@@ -374,7 +374,7 @@ export function MobileCatalog() {
               {telegram && <nav aria-label="Меню магазина" className="grid shrink-0 grid-cols-2 gap-2 border-b border-line p-3">
                 {[
                   ["/wardrobe","Мой гардероб"], ["/telegram","Сводка магазина"],
-                  ["/purchases","Покупки"], ["/favorites","Избранное"],
+                  ["/wardrobe?space=wear","Мои вещи"], ["/purchases","Покупки"], ["/favorites","Избранное"],
                   ["/?mode=swipe","Подбор свайпами"], ["/sales/stats","Статистика"],
                   ["/settings#telegram","Настройки Telegram"], ["/resale","Вторичный рынок"],
                 ].map(([href,label]) => <Link key={href} href={href} onClick={close} className="rounded-xl bg-surface px-3 py-2 text-sm">{label}</Link>)}

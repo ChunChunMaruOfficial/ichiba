@@ -29,6 +29,7 @@ export type NotificationType =
   | 'offer_declined'
   | 'offer_expired'
   | 'offer_reminder'
+  | 'saved_search'
   | 'follow_new_item'
   | 'listing_blocked'
   | 'listing_unblocked'

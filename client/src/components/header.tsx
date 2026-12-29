@@ -324,6 +324,7 @@ function AccountMenu() {
   // Seller tools appear once something is listed; the admin area is reached by URL only; sign-out is in settings.
   const links: Array<[string, string, typeof IconHome, number?]> = [
     ["/wardrobe", "Мой гардероб", IconHanger],
+    ["/wardrobe?space=wear", "Мои вещи", IconTag],
     ["/purchases", "Мои покупки", IconReceipt],
     ...(me.isSeller ? ([["/sales", "Продажи и статистика", IconChart, me.pendingSales + me.pendingOffers]] as Array<[string, string, typeof IconHome, number]>) : []),
     ["/following", "Подписки", IconUsers],

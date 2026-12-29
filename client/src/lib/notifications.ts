@@ -80,6 +80,7 @@ const NOTIFICATION_TEXT: Record<string, (p: NotificationRow["payload"]) => strin
   offer_declined: (p) => (p.auto ? `Продавец не готов продать «${p.title}» за ${p.amount} BYN` : `Предложение ${p.amount} BYN за «${p.title}» отклонено`),
   offer_expired: (p) => `Предложение ${p.amount} BYN за «${p.title}» истекло`,
   offer_reminder: (p) => `Предложение ${p.amount} BYN за «${p.title}» ждёт ответа — осталось ${p.hours ?? 24} ч`,
+  saved_search: p => "Новые вещи по поиску «" + p.title + "»",
   follow_new_item: (p) => `${p.actorName || "@" + p.seller} выставил «${p.title}»`,
   listing_blocked: (p) => `«${p.title}» снята модератором${p.reason ? `: ${p.reason}` : ""}`,
   listing_unblocked: (p) => `«${p.title}» снова опубликована`,
