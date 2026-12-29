@@ -109,10 +109,10 @@ export function composeReply(s: Settings, listing: Listing, questions: Topic[], 
           const payer = delivery.payer ?? delivery.dispatch?.payer;
           const carriers = delivery.dispatch?.carriers;
           if (carriers) lines.push('Службы доставки — ' + carriers.map(c => names[c]).join(', ') + '.');
-          if (payer === 'SELLER') lines.push('Доставку оплачиваем мы.');
+          if (payer === 'SELLER') lines.push('Доставка за наш счёт.');
           else if (delivery.freeFrom) lines.push('Бесплатная доставка от ' + delivery.freeFrom + ' BYN.');
-          else if (payer === 'BUYER') lines.push('Доставку оплачивает покупатель.');
-          else lines.push('Кто платит за доставку, можно выбрать при оформлении.');
+          else if (payer === 'BUYER') lines.push('Доставка за счёт покупателя.');
+          else lines.push('При оформлении можно выбрать, кто несёт расходы на доставку.');
         }
         break;
       }

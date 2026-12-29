@@ -2,7 +2,7 @@
 
 import { BackHeading } from "@/components/back-heading";
 import { BrandStock } from "@/components/restock";
-import { Merchant } from "@/components/seller-art";
+import { Merchant, MetricMark } from "@/components/seller-art";
 import { RollingNumber } from "@/components/live-count";
 import { TitleWithKanji } from "@/components/sections";
 import { Daruma } from "@/components/shop/daruma";
@@ -41,7 +41,7 @@ function Stats({ brand }: { brand: boolean }) {
 
   const funnelMax = Math.max(1, ...(data?.funnel.map(stage => stage.value) ?? []));
   return (
-    <div className="page-wide py-6 md:py-10">
+    <div className="page-standard py-6 md:py-10">
       <BackHeading href="/sales" label="Продажи" action={
         <div className="flex items-center gap-2" role="group" aria-label="Период">
           <label className="relative flex h-11 items-center gap-1 rounded-full px-1 text-sm font-semibold text-indigo focus-within:ring-2 sm:hidden">
@@ -95,9 +95,14 @@ function Stats({ brand }: { brand: boolean }) {
                 ["Просмотры", "views"], ["В избранное", "favorites"], ["В корзину", "carts"],
                 ["Обращения", "contacts"], ["Запросы", "requests"], ["Продажи", "sales"],
               ] as const).map(([label, key]) => (
-                <div key={key} className="pl-3 odd:max-sm:pl-0 even:max-sm:border-l border-line sm:[&:nth-child(3n+1)]:pl-0 sm:[&:not(:nth-child(3n+1))]:border-l">
-                  <dt className="text-sm text-ink-2">{label}</dt>
-                  <dd className="flex flex-wrap items-baseline gap-x-2 text-2xl font-bold">
+                <div key={key} className="relative min-w-0 pl-3 odd:max-sm:pl-0 even:max-sm:border-l border-line sm:[&:nth-child(3n+1)]:pl-0 sm:[&:not(:nth-child(3n+1))]:border-l">
+                  <dt className="text-sm text-ink-2">
+                    {label}
+                    <span className="pointer-events-none absolute right-1 top-6 w-8 sm:right-2 sm:w-10 xl:top-1 xl:w-14">
+                      <MetricMark metric={key} />
+                    </span>
+                  </dt>
+                  <dd className="flex flex-wrap items-baseline gap-x-2 pr-10 text-2xl font-bold sm:pr-12 xl:pr-16">
                     <RollingNumber value={data.totals[key]} countUp />
                     <Delta now={data.totals[key]} prev={data.previous[key]} />
                   </dd>

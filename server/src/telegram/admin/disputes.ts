@@ -41,7 +41,7 @@ function card(d: Dispute) {
     lines.push(`⏱ Ждёт решения: ${age(d.dispute.at)}`);
   }
   if (d.decisions.length) lines.push('', '<b>Решения</b>', ...d.decisions.map((x) => `${DECISION[x.action] ?? h(x.action)} · ${dt(x.at)}${x.reason ? `\n<i>${h(clip(x.reason, 300))}</i>` : ''}`));
-  lines.push('', '<i>Ichiba не двигает деньги: возврат, если нужен, — между сторонами.</i>');
+  lines.push('', '<i>При необходимости деньги покупателю возвращает продавец.</i>');
   return lines.join('\n');
 }
 

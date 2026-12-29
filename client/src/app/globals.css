@@ -596,9 +596,6 @@ body:has(#order-step) .mini-chat { display: none; }
 }
 /* Keep only the conversation scrollable. Follow the OS keyboard frame for
    frame, without a second CSS transition or a transformed portal ancestor. */
-[data-chrome="thread-layout"] {
-  grid-template-rows: minmax(0, 1fr);
-}
 @media (max-width: 1023px) {
   html:has([data-chrome="thread-layout"]) {
     overflow: hidden;

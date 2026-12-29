@@ -11,28 +11,11 @@ import { KanjiLabel } from "./sections";
 import { HeadingAction, Skeleton } from "./ui";
 
 const stages = [
-  ["WAITING_HANDOVER", "К отправке", "M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10 M7.5 5l9 4v4"],
-  ["IN_TRANSIT", "В пути", "M5 17H2V5h12v12H9m5-9h4l4 5v4h-2m-4 0h-2 M5 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0 M16 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0 M15 13h6"],
-  ["RETURNS", "Возвраты", "M9 4L3 10l6 6 M3 10h12a6 6 0 0 1 0 12h-3"],
+  ["WAITING_HANDOVER", "К отправке"],
+  ["IN_TRANSIT", "В пути"],
+  ["RETURNS", "Возвраты"],
 ] as const;
-export type Stage = typeof stages[number][0];
-
-export function ShippingStages({ value, totals, disabled, onChange }: {
-  value: string; totals?: Record<string, number>; disabled?: boolean; onChange: (stage: Stage) => void;
-}) {
-  return (
-    <div role="group" aria-label="Статус доставки" className="grid grid-flow-col auto-cols-fr gap-2 md:gap-4">
-      {stages.filter(([key]) => key !== "RETURNS" || !!totals?.RETURNS).map(([key, label, path]) => (
-        <button key={key} disabled={disabled} aria-pressed={value === key} onClick={() => onChange(key)}
-          className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-line bg-surface px-1 py-3 text-xs font-semibold transition-colors hover:border-indigo aria-pressed:border-transparent aria-pressed:bg-indigo aria-pressed:text-paper sm:flex-row sm:gap-3 sm:px-4 sm:text-base">
-          <svg className="size-5" aria-hidden viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={path} /></svg>
-          {label}
-          <span className="tabular text-lg font-bold sm:ml-auto sm:text-2xl">{totals?.[key] ?? "–"}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
+type Stage = typeof stages[number][0];
 
 type Shipment = {
   id: string; number: number; recipient: Recipient | null; trackingNumber: string | null;
@@ -48,9 +31,11 @@ export function ShippingOverview({ userId }: { userId: string }) {
     { keepPreviousData: true },
   );
   const totals = data?.totals;
-  if (!error && (!totals || !stages.some(([key]) => totals[key] > 0))) return null;
-  if (!isLoading && !error && totals && stage === "RETURNS" && !totals.RETURNS) {
-    select(totals.WAITING_HANDOVER ? "WAITING_HANDOVER" : "IN_TRANSIT");
+  const visibleStages = stages.filter(([key]) => (totals?.[key] ?? 0) > 0);
+  const first = visibleStages[0]?.[0];
+  if (!error && !first) return null;
+  if (!isLoading && !error && first && !visibleStages.some(([key]) => key === stage)) {
+    select(first);
     return null;
   }
   return (
@@ -58,13 +43,13 @@ export function ShippingOverview({ userId }: { userId: string }) {
       <div className={layout.shippingTitle}>
         <h2 className="flex items-center gap-3 text-xl font-bold md:text-3xl"><KanjiLabel kanji="送り" />Доставки</h2>
         <div role="group" aria-label="Статус доставки" className={layout.filters}>
-          {stages.filter(([key]) => key !== "RETURNS" || !!totals?.RETURNS).map(([key, label]) => (
+          {visibleStages.map(([key, label]) => (
             <button key={key} aria-pressed={stage === key} onClick={() => select(key)}>
               {label} <b>{data?.totals[key] ?? "–"}</b>
             </button>
           ))}
         </div>
-        <HeadingAction className="ml-auto" href={`/sales/shipping?tab=${stage}`} icon="shipping" label="Все отправления" />
+        <HeadingAction className="ml-auto" href="/settings#shipping" icon="shipping" label="Настройки доставки" />
       </div>
       {error ? <button className="mt-4 underline" onClick={() => void mutate()}>Загрузить доставки ещё раз</button>
         : isLoading || !data ? <Skeleton className="h-36 rounded-2xl" />

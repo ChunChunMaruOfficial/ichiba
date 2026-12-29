@@ -1621,11 +1621,15 @@ export class ListingsService {
     const orderBy: Prisma.ListingOrderByWithRelationInput =
       sort === 'old' ? { createdAt: 'asc' } : sort === 'cheap' ? { price: 'asc' } : sort === 'expensive' ? { price: 'desc' } : { createdAt: 'desc' };
 
-    const f = isOwner ? filters : {};
+    // A storefront can narrow the public inventory, never request private statuses or search internal SKUs.
+    const f = isOwner ? filters : {
+      ...filters,
+      state: filters.state && statuses.includes(filters.state as ListingStatus) ? filters.state : undefined,
+    };
     const match: Prisma.ListingWhereInput = {};
     if (f.term) {
       const contains = { contains: f.term.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' as const };
-      match.OR = [{ title: contains }, { sellerSku: contains }, { id: f.term.replace(/^№\s*/, '') }];
+      match.OR = [{ title: contains }, ...(isOwner ? [{ sellerSku: contains }] : []), { id: f.term.replace(/^№\s*/, '') }];
     }
     if (f.brand) match.brand = { contains: f.brand.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' };
     if (f.size) match.AND = [{ OR: [{ sizeValue: { equals: f.size, mode: 'insensitive' } }, { sizes: { has: f.size.toUpperCase() } }] }];

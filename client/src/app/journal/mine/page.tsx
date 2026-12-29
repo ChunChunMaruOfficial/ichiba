@@ -76,12 +76,12 @@ function List({ admin }: { admin: boolean }) {
               const href = a.status === "PUBLISHED" ? `/journal/${a.slug}` : `/journal/write?id=${a.id}`;
               return (
                 <li key={a.id} className="flex flex-col gap-4 rounded-3xl sm:flex-row sm:items-start bg-surface p-4 shadow-[var(--shadow-paper)] md:p-5">
-                  <Link href={href} className="w-full shrink-0 sm:w-24 overflow-hidden rounded-2xl bg-surface md:w-32" style={{ aspectRatio: "3 / 2" }} aria-hidden tabIndex={-1}>
+                  <Link href={href} className="w-full shrink-0 self-start sm:w-24 overflow-hidden rounded-2xl md:w-32" aria-hidden tabIndex={-1}>
                     {a.cover ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={a.cover.urls.s} alt="" className="size-full object-contain" />
+                      <img src={a.cover.urls.s} alt="" className="block h-auto w-full" />
                     ) : (
-                      <span className="grid size-full place-items-center font-brush text-2xl text-shu/70">{rubricOrOwn(a.rubric)?.kanji ?? "読"}</span>
+                      <span className="grid aspect-[3/2] bg-surface place-items-center font-brush text-2xl text-shu/70">{rubricOrOwn(a.rubric)?.kanji ?? "読"}</span>
                     )}
                   </Link>
                   <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">

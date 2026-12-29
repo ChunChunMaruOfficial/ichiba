@@ -220,7 +220,7 @@ export class RequestsService {
         if (free) a.payer = 'SELLER';
         const policy = free || options?.payer === 'SELLER' ? 'SELLER' : threshold != null ? 'BUYER' : options?.payer ?? 'CHOICE';
         if (policy !== 'CHOICE') a.payer ??= policy;
-        if (policy !== 'CHOICE' && a.payer !== policy) throw new BadRequestException({ message: 'Условия оплаты доставки изменились. Обновите заказ.' });
+        if (policy !== 'CHOICE' && a.payer !== policy) throw new BadRequestException({ message: 'Условия распределения расходов на доставку изменились. Обновите заказ.' });
         a.payer ??= 'BUYER';
         input.deliveryPoint = [a.city, a.address, a.postalCode].filter(Boolean).join(', ');
         input.contactPhone = a.phone;

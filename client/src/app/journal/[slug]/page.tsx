@@ -210,7 +210,7 @@ async function ArticlePage({ a }: { a: Article }) {
           </header>
           {a.cover && (
             <figure className="mt-8">
-              <Cover a={a} sizes="(min-width: 1024px) 672px, 100vw" priority className="aspect-[3/2] rounded-3xl" />
+              <Cover a={a} sizes="(min-width: 1024px) 672px, 100vw" priority className="rounded-3xl" />
               {a.coverAlt && <figcaption className="mt-2 text-sm text-muted">{a.coverAlt}</figcaption>}
             </figure>
           )}

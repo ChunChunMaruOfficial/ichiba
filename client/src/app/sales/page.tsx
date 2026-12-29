@@ -14,7 +14,6 @@ import { OfferCard } from "@/components/offer";
 import { RequireAuth } from "@/components/require-auth";
 import { HeadingAction, Button, ButtonLink, Chip, EmptyState, ErrorState, Skeleton } from "@/components/ui";
 import { useMorePages } from "@/lib/hooks";
-import Link from "next/link";
 import { LedgerMark } from "@/components/seller-art";
 import { useMoney } from "@/lib/money";
 import type { Deal, Offer } from "@/lib/types";
@@ -62,7 +61,7 @@ function Sales() {
   const offers = useSWR<{ items: Offer[] }>(tab === "action" ? "/offers?role=seller&turn=mine" : "/offers?role=seller");
   const s = data?.summary;
   return (
-    <div className="page-wide @container py-6 md:py-10">
+    <div className="page-standard @container py-6 md:py-10">
       <BackHeading
         href="/wardrobe"
         label="Мой гардероб"
@@ -86,7 +85,7 @@ function Sales() {
         </button>
         <nav aria-label="Отправка заказов" className="aizome aizome-fade-r relative flex items-center justify-between gap-3 rounded-3xl px-6 py-5">
           <div className="grid gap-2">
-            <Link href="/sales/shipping" className="text-xl font-bold hover:underline">Отправления →</Link>
+            <h2 className="text-xl font-bold">Доставка</h2>
             <ButtonLink href="/settings#shipping" size="sm" variant="secondary" className="w-fit">Службы доставки</ButtonLink>
           </div>
           <Furoshiki className="h-20 [--ink:#182a46]" cloth="#c53c42" />

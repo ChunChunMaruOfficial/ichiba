@@ -64,10 +64,10 @@ test("checkout defaults to the profile phone without replacing a saved recipient
 test("a fixed delivery payer replaces the checkout switch", () => {
   const { result } = renderHook(() => useCheckoutShipping("buyer", sellers, ""));
   const view = render(result.current.render("privateSeller"));
-  expect(view.queryByText("Доставку оплатит")).toBeNull();
-  expect(view.getByText("Доставку оплачивает продавец")).toBeTruthy();
+  expect(view.queryByText("Кто несёт расходы")).toBeNull();
+  expect(view.getByText("Доставка за счёт продавца")).toBeTruthy();
   view.rerender(result.current.render("brand"));
-  expect(view.queryByText("Доставку оплатит")).toBeNull();
-  expect(view.getByText("Доставку оплачиваете вы")).toBeTruthy();
+  expect(view.queryByText("Кто несёт расходы")).toBeNull();
+  expect(view.getByText("Доставка за ваш счёт")).toBeTruthy();
   view.unmount();
 });

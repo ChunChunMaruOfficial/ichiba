@@ -416,6 +416,20 @@ export function MobileCatalog() {
                   );
                 })}
                 <li>
+                  <button
+                    type="button"
+                    aria-expanded={expanded === BRANDS}
+                    onClick={() => setExpanded(expanded === BRANDS ? null : BRANDS)}
+                    className="flex w-full items-center justify-between px-3 py-3.5 text-left text-[16px]"
+                  >
+                    Поиск по брендам
+                    <IconChevronDown className={clsx("size-5 text-muted", expanded === BRANDS && "rotate-180")} />
+                  </button>
+                  {expanded === BRANDS && (
+                    <div className="px-3 pb-3">
+                      <BrandDirectory meta={meta} audience={audience} onNavigate={close} />
+                    </div>
+                  )}
                   <Link href={directoryHref(zone)} onClick={close} className="flex items-center justify-between px-3 py-3.5 text-[16px] font-medium">
                     Бренды
                     <IconChevronRight className="size-5 text-muted" />

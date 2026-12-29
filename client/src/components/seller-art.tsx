@@ -2,10 +2,49 @@ import { useId, useState } from "react";
 import type { StatsOverview } from "@/lib/types";
 import layout from "./seller-layout.module.css";
 
-export function LedgerMark({ index }: { index: number }) {
+function MarkFrame({ children }: { children: React.ReactNode }) {
   return (
     <svg aria-hidden viewBox="0 0 76 64" fill="none" stroke="var(--indigo)" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round">
       <circle cx="50" cy="23" r="19" fill="var(--shu)" stroke="none" opacity=".86" />
+      {children}
+    </svg>
+  );
+}
+
+export function MetricMark({ metric }: { metric: "views" | "favorites" | "carts" | "contacts" | "requests" | "sales" }) {
+  if (metric === "requests") return <LedgerMark index={0} />;
+  if (metric === "sales") return <LedgerMark index={1} />;
+  return (
+    <MarkFrame>
+      <g transform="rotate(-8 36 34)" fill="var(--surface)">
+        {metric === "views" ? <>
+          <path d="M5 34Q35-4 67 34Q35 72 5 34Z" />
+          <circle cx="36" cy="34" r="14" fill="var(--paper)" />
+          <circle cx="36" cy="34" r="7" fill="var(--indigo)" />
+          <circle cx="39" cy="31" r="2.5" stroke="none" />
+          <path d="M36 9V4M21 13l-3-5M51 13l3-5" />
+        </> : metric === "favorites" ? <>
+          <path d="M36 57C28 51 8 37 8 24C8 9 26 5 36 19C46 5 64 9 64 24C64 37 44 51 36 57Z" />
+          <path d="M36 48C29 43 16 32 16 24C16 16 27 13 36 29C45 13 56 16 56 24C56 32 43 43 36 48Z" fill="var(--shu)" stroke="none" />
+          <path d="M20 25q0-4 4-4" stroke="var(--surface)" />
+        </> : metric === "carts" ? <>
+          <path d="M18 21h47l-7 22H24Z" />
+          <path d="M6 11h9l10 36h33M31 27l2 10m9-10v10m11-10-2 10M20 32h41" fill="none" />
+          <circle cx="30" cy="53" r="4" /><circle cx="53" cy="53" r="4" />
+        </> : <>
+          <path d="M26 24h39v24H55l3 9-14-9H26Z" fill="var(--paper)" />
+          <path d="M8 11h45v30H29L14 51l3-10H8Z" />
+          <path d="M17 21h27M17 28h18" />
+          <circle cx="44" cy="31" r="4" fill="var(--shu)" stroke="none" />
+        </>}
+      </g>
+    </MarkFrame>
+  );
+}
+
+export function LedgerMark({ index }: { index: number }) {
+  return (
+    <MarkFrame>
       {index === 0 ? <g transform="rotate(-10 36 38)">
         <path fill="var(--surface)" d="M10 26 36 9l26 17v28H10Z" />
         <path fill="var(--paper)" d="M17 37V15h38v22L36 47Z" />
@@ -24,7 +63,7 @@ export function LedgerMark({ index }: { index: number }) {
         <circle cx="46" cy="23" r="3.5" />
         <path d="M46 23C57-3 75 7 62 18L48 23M22 35l10 10m-5-14 10 10" />
       </g>}
-    </svg>
+    </MarkFrame>
   );
 }
 

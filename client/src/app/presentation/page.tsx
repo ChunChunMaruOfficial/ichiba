@@ -5,7 +5,7 @@ import { SLIDES, slideId, slideSrc } from "@/lib/presentation";
 
 export const metadata: Metadata = {
   title: "Презентация ichiba",
-  description: "Презентация ichiba — маркетплейса одежды Беларуси: какую проблему решаем, что видим на рынке локальных брендов, как устроены поиск, пошив по меркам, сделка и монетизация.",
+  description: "Презентация ichiba — маркетплейса одежды Беларуси: какую проблему решаем, что видим на рынке локальных брендов, как устроены поиск, пошив по меркам, сделка и передача вещи.",
   alternates: { canonical: "/presentation" },
   openGraph: og("/presentation", {
     title: "Презентация ichiba",

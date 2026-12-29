@@ -1098,6 +1098,12 @@ test('owner wardrobe filters combine status, search and attributes without expos
   const drafts = await listings.wardrobe(seller.username,seller.id,'all','new',0,{term:'ABC-12'});
   assert.equal(drafts.drafts.length,1);
   assert.equal(drafts.items.length,0);
+  const filtered = await listings.wardrobe(seller.username,visitor.id,'all','new',0,{state:'RESERVED',brand:'nike',min:70,max:80,size:'XL'});
+  assert.deepEqual(filtered.items.map(x=>x.id),[reserved.id]);
+  const anonymous = await listings.wardrobe(seller.username,undefined,'all','new',0,{max:71});
+  assert.ok(!anonymous.items.some(x=>x.id===reserved.id));
+  const internal = await listings.wardrobe(seller.username,undefined,'all','new',0,{term:'ABC-12',state:'DRAFT'});
+  assert.equal(internal.items.length + internal.drafts.length,0);
   const other = await listings.wardrobe(seller.username,visitor.id,'all','new',0,{state:'HIDDEN'});
   assert.equal(other.items.length,2);
   assert.equal(other.drafts.length,0);

@@ -15,10 +15,10 @@ export type Origin = { name: string; phone: string; city: string; address: strin
 export type Payer = "BUYER" | "SELLER";
 export function paymentLabel(p?: Payer | null) {
   return p === "SELLER"
-    ? "Доставку оплачивает продавец"
+    ? "Доставка за счёт продавца"
     : p === "BUYER"
-      ? "Доставку оплачивает покупатель"
-      : "Оплату доставки уточните в чате";
+      ? "Доставка за счёт покупателя"
+      : "Уточните в чате, за чей счёт доставка";
 }
 export type Recipient = Origin & {
   payer?: Payer;
@@ -326,10 +326,10 @@ export function useCheckoutShipping(
           )}
           <div className="space-y-1">
             {remaining[s] === 0 ? (
-              <p className="text-sm font-semibold text-indigo">Бесплатно для вас · доставку оплачивает бренд</p>
+              <p className="text-sm font-semibold text-indigo">Доставка за счёт продавца</p>
             ) : remaining[s] == null && (options.data[s]?.payer ?? "CHOICE") === "CHOICE" ? (
               <div className="flex flex-wrap items-center justify-between gap-1 text-sm">
-                <span>Доставку оплатит</span>
+                <span>Кто несёт расходы</span>
                 <div className="flex rounded-xl bg-ink/5 p-1">
                   {(["BUYER", "SELLER"] as const).map((v) => (
                     <button
@@ -346,9 +346,10 @@ export function useCheckoutShipping(
               </div>
             ) : (
               <p className="text-sm text-ink-2">
-                {payer(s) === "SELLER" ? "Доставку оплачивает продавец" : "Доставку оплачиваете вы"}
+                {payer(s) === "SELLER" ? "Доставка за счёт продавца" : "Доставка за ваш счёт"}
               </p>
             )}
+            <p className="text-xs text-muted">Доставка оплачивается отдельно. Кто рассчитается с перевозчиком, согласуйте с продавцом.</p>
             {payer(s) === "BUYER" && remaining[s] > 0 && (
               <p className="text-sm text-ink-2">До бесплатной доставки ещё {remaining[s]} BYN</p>
             )}

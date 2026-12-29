@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { ConnectionInfo } from "@/components/shipping-services";
-import { HeadingAction, Button, Spinner, ErrorState, Modal, IconCheck, IconChevronRight } from "@/components/ui";
+import { Button, Spinner, ErrorState, Modal, IconCheck, IconChevronRight } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { api, ApiError } from "@/lib/api";
 import type { Me } from "@/lib/types";
@@ -186,7 +186,7 @@ function Book({
       </section>}
       {part !== "receiving" && <section className={part === "both" ? "space-y-4 border-t border-line pt-6" : "space-y-4"}>
         <fieldset className="min-w-0 space-y-2">
-          <legend className="text-lg font-bold">Кто оплачивает доставку</legend>
+          <legend className="text-lg font-bold">Кто несёт расходы на доставку</legend>
           <div className="grid auto-cols-fr grid-flow-col rounded-2xl bg-ink/5 p-1 sm:max-w-md">
             {(["BUYER", "SELLER", "CHOICE"] as const)
               .filter(value => threshold == null || value !== "CHOICE")
@@ -202,13 +202,10 @@ function Book({
               ))}
           </div>
           {threshold != null && effectivePayer !== "SELLER" && (
-            <p className="text-sm text-muted">До {threshold} BYN платит покупатель, от {threshold} BYN — вы.</p>
+            <p className="text-sm text-muted">До {threshold} BYN доставка за счёт покупателя, от {threshold} BYN — за ваш счёт.</p>
           )}
         </fieldset>
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-lg font-bold">Службы доставки</h3>
-          <HeadingAction href="/sales/shipping" icon="shipping" label="Отправления" />
-        </div>
+        <h3 className="text-lg font-bold">Службы доставки</h3>
         <div className="divide-y divide-line overflow-hidden rounded-3xl border border-line bg-surface">
           {codes.map(code => {
             const on = d?.carriers.includes(code);

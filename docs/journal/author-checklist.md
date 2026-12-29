@@ -12,7 +12,7 @@
    ```yaml
    ---
    title: "Где продать одежду в Беларуси в 2026"        # ≤ 56 символов: это <title> и H1
-   description: "Куфар, комиссионки, ресейл-платформы и ichiba: комиссии, сроки, выплаты в одной таблице."  # ≤ 158
+   description: "Куфар, комиссионки, ресейл-платформы и ichiba: размещение, сроки и доставка в одной таблице."  # ≤ 158
    rubric: sell                                          # sell | buy | brands-by | vintage | care | data
    slug: where-to-sell-clothes-belarus                   # совпадает с именем файла
    publishedAt: 2026-11-10                               # день публикации

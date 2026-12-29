@@ -11,7 +11,7 @@ import useSWR from "swr";
 import { useMoney } from "@/lib/money";
 import type { Deal, SellerSummary, StatsOverview } from "@/lib/types";
 import { Avatar } from "./avatar";
-import { HeadingAction, IconSettings, IconShare, Skeleton, VerifiedBrand } from "./ui";
+import { HeadingAction, IconSettings, IconShare, IconUsers, Skeleton, VerifiedBrand } from "./ui";
 
 type Sales = {
   items: Deal[];
@@ -74,7 +74,9 @@ function ActiveSales() {
   );
 }
 
-function Week() {
+type FollowersProps = { followers: number; onFollowers: () => void };
+
+function Week({ followers, onFollowers }: FollowersProps) {
   const { data, error, mutate } = useSWR<StatsOverview>("/stats/overview?days=7");
   const money = useMoney();
   return (
@@ -96,6 +98,11 @@ function Week() {
         </div>
         <ViewsChart series={data.series} total={data.totals.views} />
       </> : error ? <button className="mt-6 underline" onClick={() => void mutate()}>Загрузить статистику ещё раз</button> : <Skeleton className="mt-5 h-60" />}
+      <button type="button" onClick={onFollowers} className="mt-4 flex min-h-11 w-full items-center gap-2 border-t border-line pt-3 text-sm text-ink-2 hover:text-indigo">
+        <IconUsers className="size-5" />
+        Всего подписчиков
+        <b className="tabular ml-auto text-lg text-ink">{followers}</b>
+      </button>
     </section>
   );
 }
@@ -103,7 +110,7 @@ function Week() {
 // Zero is the narrow rail. Otherwise the value is the percentage reserved for statistics.
 const limit = (n: number) => Math.min(50, Math.max(18, n));
 
-function Panels() {
+function Panels(props: FollowersProps) {
   const [share, setShare] = useState(() => {
     try {
       const stored = localStorage.getItem("seller-stats-share");
@@ -148,7 +155,7 @@ function Panels() {
           <span>Статистика</span>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="m14 6-6 6 6 6" /></svg>
         </div>
-        <Week />
+        <Week {...props} />
       </div>
     </div>
   );
@@ -159,7 +166,7 @@ export function SellerOverview({ seller, onShare, onFollowers }: { seller: Selle
   return (
     <>
       <header className="mb-7 flex items-center gap-1 sm:gap-3">
-        <Link href={`/u/${seller.username}`} className="flex min-w-0 flex-1 items-center gap-3 hover:underline">
+        <Link href={`/u/${seller.username}`} title="Открыть витрину" className="flex min-w-0 flex-1 items-center gap-3 hover:underline">
           <Avatar username={seller.username} avatar={seller.avatar} className="size-11 shrink-0" />
           <span className="flex min-w-0 items-center gap-1 text-xl font-bold"><span className="truncate">{seller.brand || seller.displayName || seller.username}</span>{seller.brand && <VerifiedBrand />}</span>
         </Link>
@@ -167,15 +174,8 @@ export function SellerOverview({ seller, onShare, onFollowers }: { seller: Selle
         <Link href="/settings#profile" aria-label="Настройки" className="grid size-10 place-items-center rounded-full hover:bg-ink/10"><IconSettings className="size-5" /></Link>
         <HeadingAction href="/sell" icon="add" label="Добавить вещь" variant="shu" />
       </header>
-      <Panels />
+      <Panels followers={seller.followers} onFollowers={onFollowers} />
       <ShippingOverview userId={seller.id} />
-      <nav className="mt-7 flex flex-wrap gap-x-6 gap-y-4 border-b border-line pb-6 text-sm font-medium [&>*:hover]:underline">
-        <Link href="/settings#shipping">Настройки доставки</Link>
-        <Link href="/messages">Сообщения</Link>
-        <Link href="/seller/reviews">Отзывы {seller.rating && `· ★ ${seller.rating.avg.toFixed(1)} (${seller.rating.count})`}</Link>
-        <button onClick={onFollowers}>Подписчики · {seller.followers}</button>
-        <Link href={`/u/${seller.username}`} className="md:ml-auto">Открыть витрину ↗</Link>
-      </nav>
     </>
   );
 }

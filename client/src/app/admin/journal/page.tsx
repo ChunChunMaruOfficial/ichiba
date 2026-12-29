@@ -150,7 +150,7 @@ function Queue() {
                 <div className="flex gap-4">
                   {r.cover && (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={r.cover.urls.s} alt="" className="hidden aspect-[3/2] w-32 shrink-0 rounded-xl object-contain sm:block" />
+                    <img src={r.cover.urls.s} alt="" className="hidden h-auto w-32 shrink-0 self-start rounded-xl sm:block" />
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
@@ -184,7 +184,7 @@ function Queue() {
                   <div className="mt-5 border-t border-line pt-5">
                     {r.cover && (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={r.cover.urls.l} alt="" className="mb-5 aspect-[3/2] w-full max-w-2xl rounded-2xl object-cover" />
+                      <img src={r.cover.urls.l} alt="" className="mb-5 h-auto w-full max-w-2xl rounded-2xl" />
                     )}
                     <div className="max-w-2xl">
                       <MdPreview source={r.body} />

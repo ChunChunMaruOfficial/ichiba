@@ -32,6 +32,8 @@ export interface ArticleMeta {
   updatedAt: string;
   /** Under public/, e.g. /journal/<slug>/cover.jpg. */
   cover: string | null;
+  coverWidth?: number;
+  coverHeight?: number;
   coverAlt: string | null;
   tags: string[];
   /** Catalogue pages the article is about (c/jeans, brands/mirarwear): the pages show it under their items. */
@@ -210,6 +212,8 @@ function fromCommunity(r: CommunityRow): Article | null {
     publishedAt,
     updatedAt: Date.parse(updatedAt) < Date.parse(publishedAt) ? publishedAt : updatedAt,
     cover: r.cover?.urls.l ?? null,
+    coverWidth: r.cover?.width,
+    coverHeight: r.cover?.height,
     coverAlt: null,
     tags: [],
     catalog: [],

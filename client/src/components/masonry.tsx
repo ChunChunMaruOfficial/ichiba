@@ -65,6 +65,7 @@ function dealColumns(items: Card[], cols: number, extra: number, pending: number
 export function Masonry({
   items,
   source,
+  hideOwnerActions,
   breakpoints = DEFAULT_BREAKPOINTS,
   gap = 16,
   overlay,
@@ -73,6 +74,7 @@ export function Masonry({
   pending = 0,
 }: {
   items: Card[];
+  hideOwnerActions?: boolean;
   source?: "feed" | "search" | "wardrobe";
   breakpoints?: [number, number][];
   gap?: number;
@@ -126,14 +128,14 @@ export function Masonry({
 
   const card = (item: Card, eager: boolean) =>
     overlay && overlayPos === "row" ? (
-      <ItemCard card={item} source={source} eager={eager} photoControls={overlay(item)} />
+      <ItemCard hideOwnerActions={hideOwnerActions} card={item} source={source} eager={eager} photoControls={overlay(item)} />
     ) : overlay ? (
       <div className="relative">
-        <ItemCard card={item} source={source} eager={eager} />
+        <ItemCard hideOwnerActions={hideOwnerActions} card={item} source={source} eager={eager} />
         <div className={clsx("absolute", overlayPos === "tl" ? "left-2.5 top-2.5" : "right-2.5 top-2.5")}>{overlay(item)}</div>
       </div>
     ) : (
-      <ItemCard card={item} source={source} eager={eager} />
+      <ItemCard hideOwnerActions={hideOwnerActions} card={item} source={source} eager={eager} />
     );
   return (
     <div ref={ref} className="@container relative">

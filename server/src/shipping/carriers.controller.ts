@@ -74,7 +74,7 @@ export class CarriersController {
   async register(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(approve)) b: z.infer<typeof approve>) {
     const { row, api, a, d } = await this.load(u.id, id);
     if (row.eripStatus && row.eripStatus !== 'paid') throw new BadRequestException('Сначала подтвердите оплату по ЕРИП');
-    if (a.payer === 'BUYER') throw new BadRequestException('Оплату получателем оформите в кабинете службы');
+    if (a.payer === 'BUYER') throw new BadRequestException('При доставке за счёт покупателя оформите отправку вручную и согласуйте расчёт с перевозчиком');
     if (!api.cfg.live || !api.cfg.allowOrders || d.mode !== 'MANUAL' || d.preparedAt !== b.preparedAt || row.status !== 'WAITING_HANDOVER')
       throw new ConflictException('Регистрация недоступна. Обновите сделку');
     const route = await api.route(a);

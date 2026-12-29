@@ -6,7 +6,7 @@ import { guestCart, useGuestCart } from "@/lib/guest-cart";
 import clsx from "clsx";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import useSWR from "swr";
 import { fetchItem } from "@/lib/item-navigation";
 import { carriers } from "@/components/shipping";
@@ -153,8 +153,23 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
   }, []);
   const [seller, setSeller] = useState(l.seller);
   const { isFavorite, toggle, count } = useFavorite(l, "product");
+  const countBubble = useRef<HTMLSpanElement>(null);
   const actions = useListingActions(refresh);
   const { me, refresh: refreshMe } = useSession();
+  function toggleFavorite() {
+    toggle();
+    const bubble = countBubble.current;
+    if (!me || !bubble) return;
+    bubble.getAnimations().forEach(animation => animation.cancel());
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    bubble.animate([
+      { opacity: 0, transform: still ? "none" : "translateX(12px) scale(.65)" },
+      { opacity: 1, transform: still ? "none" : "translateX(-3px) scale(1.1)", offset: 0.14 },
+      { opacity: 1, transform: "none", offset: 0.24 },
+      { opacity: 1, transform: "none", offset: 0.78 },
+      { opacity: 0, transform: still ? "none" : "translateY(-8px) scale(.95)" },
+    ], { duration: 1350, easing: "linear" });
+  }
   // Приватность продавца (uiPrefs): чипы и дата регистрации скрываются от посетителей, свои — видны все.
   // Hook unconditional: isOwnItem flips when the session arrives, and a hook appearing/disappearing between
   // renders crashes the whole page ("Rendered more/fewer hooks").
@@ -574,9 +589,15 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
                 <IconShare />
               </button>
               {!l.isOwner && (
-                <button aria-label={isFavorite ? "Убрать из избранного" : "В избранное"} title={isFavorite ? "Убрать из избранного" : "В избранное"} aria-pressed={isFavorite} onClick={toggle} className="grid size-10 place-items-center rounded-full text-ink-2 hover:bg-ink/5">
+                <button aria-label={isFavorite ? "Убрать из избранного" : "В избранное"} title={isFavorite ? "Убрать из избранного" : "В избранное"} aria-pressed={isFavorite} onClick={toggleFavorite} className="relative grid size-10 place-items-center rounded-full text-ink-2 hover:bg-ink/5">
                   <IconHeart className={clsx("size-5", isFavorite && "text-heart")} filled={isFavorite} />
-                  <span className="tabular text-xs font-semibold leading-none">{count}</span>
+                  <span
+                    ref={countBubble}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-full z-10 mr-1 min-w-7 origin-right rounded-full bg-surface px-2 py-1 text-center text-sm font-semibold tabular text-heart opacity-0 shadow-md"
+                  >
+                    {count}
+                  </span>
                 </button>
               )}
               <button aria-label="Добавить в образ" title="Добавить в образ" onClick={() => requireAuth(() => setLookOpen(true))} className="grid size-10 place-items-center rounded-full text-ink-2 hover:bg-ink/5">

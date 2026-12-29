@@ -75,7 +75,7 @@ function Purchases() {
   const empty = !loading && (!showDeals || !data?.items.length) && (!showOffers || !offers.data?.items.length) && (!showBids || !bids.data?.items.length);
 
   return (
-    <div className="page-wide @container py-6 md:py-10">
+    <div className="page-standard @container py-6 md:py-10">
       <TitleWithKanji kanji="買物">
         <h1 className="rise text-3xl font-bold tracking-tight md:text-4xl">Мои заказы</h1>
       </TitleWithKanji>

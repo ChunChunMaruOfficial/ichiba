@@ -92,12 +92,12 @@ function Row({ card, owner, menu, checkbox }: { checkbox?: (card:Card)=>React.Re
   return (
     <li className="relative flex gap-4 py-4 md:gap-6">
       {checkbox?.(card)}
-      <Link href={href} className="relative block size-24 shrink-0 overflow-hidden rounded-2xl bg-skeleton md:size-32">
+      <Link href={href} className="relative block w-24 shrink-0 self-start overflow-hidden rounded-2xl md:w-32">
         {card.cover ? (
           // eslint-disable-next-line @next/next/no-img-element -- pre-sized WebP from our own storage
-          <img src={card.cover.urls.s} alt={card.title} loading="lazy" className={clsx("size-full object-cover", card.status === "SOLD" && "opacity-60 grayscale-[30%]")} />
+          <img src={card.cover.urls.s} alt={card.title} loading="lazy" className={clsx("block h-auto w-full", card.status === "SOLD" && "opacity-60 grayscale-[30%]")} />
         ) : (
-          <span className="grid size-full place-items-center text-xs text-ink-2">Нет фото</span>
+          <span className="grid aspect-square place-items-center bg-skeleton text-xs text-ink-2">Нет фото</span>
         )}
         {owner && card.stats && card.stats.photos > 1 && <span className="absolute bottom-1.5 left-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-black/55 px-1.5 text-[11px] font-semibold text-white">{card.stats.photos}</span>}
       </Link>

@@ -366,7 +366,7 @@ export function PriceFields({
       {/* The price is written on the shop's paper tag itself; how it's sold is chosen beside it. */}
       <div className="grid grid-cols-1 items-start gap-8 md:grid-cols-2">
         <div className="flex flex-col gap-3" data-error={errors.price ? "" : undefined}>
-          <label className={clsx("block pl-8 text-[56px] font-bold md:text-[64px]", (locked || auctionLocked) && "opacity-60")}>
+          <label className={clsx("block pl-8 text-[56px] font-bold md:mt-5 md:text-[64px]", (locked || auctionLocked) && "opacity-60")}>
             <Nefuda className={clsx("tabular w-full [&>span:last-child]:flex-1", errors.price && "[&>span:last-child]:shadow-[inset_0_0_0_2px_var(--danger)]")}>
               <span className="flex w-full flex-col gap-1.5 py-[0.28em]">
                 <span hidden={!negotiable} className="text-[13px] font-semibold uppercase tracking-[0.18em] opacity-60">

@@ -241,7 +241,12 @@ function Editor({ listing, onSaved }: { listing: ListingDetail; onSaved: () => v
         )}
       </div>
 
-      <div data-chrome="action-bar" className="fixed inset-x-0 bottom-0 z-40 flex gap-3 border-t border-line bg-surface px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:sticky md:bottom-4 md:mt-10 md:justify-end md:rounded-2xl md:border md:shadow-lg">
+      <div
+        data-chrome="action-bar"
+        className={draft
+          ? "fixed inset-x-0 bottom-0 z-40 flex gap-3 border-t border-line bg-surface px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:sticky md:bottom-4 md:mt-10 md:justify-end md:rounded-2xl md:border md:shadow-lg"
+          : "fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 ml-auto w-fit md:sticky md:right-auto md:bottom-4 md:mt-10"}
+      >
         {draft ? (
           <>
             <Button variant="secondary" loading={saving} disabled={!dirty} onClick={() => save(false)}>
@@ -253,7 +258,7 @@ function Editor({ listing, onSaved }: { listing: ListingDetail; onSaved: () => v
             </Button>
           </>
         ) : (
-          <Button className="flex-1 md:flex-none md:px-10" size="lg" loading={saving} disabled={!dirty || photos.some((p) => p.status === "uploading")} onClick={() => save(false)}>
+          <Button className="px-10" size="lg" loading={saving} disabled={!dirty || photos.some((p) => p.status === "uploading")} onClick={() => save(false)}>
             {saving ? "Сохранение…" : "Сохранить"}
           </Button>
         )}

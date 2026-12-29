@@ -25,7 +25,7 @@ export function assertApiPath(path: string) {
   }
 }
 
-export async function api<T>(path: string, init: { method?: string; body?: Body; signal?: AbortSignal } = {}): Promise<T> {
+export async function api<T>(path: string, init: { method?: string; body?: Body; signal?: AbortSignal; anonymous?: boolean } = {}): Promise<T> {
   assertApiPath(path);
   const isForm = init.body instanceof FormData;
   let res: Response;
@@ -34,7 +34,7 @@ export async function api<T>(path: string, init: { method?: string; body?: Body;
       method: init.method ?? (init.body ? "POST" : "GET"),
       headers: init.body && !isForm ? { "content-type": "application/json" } : undefined,
       body: isForm ? (init.body as FormData) : init.body ? JSON.stringify(init.body) : undefined,
-      credentials: "same-origin",
+      credentials: init.anonymous ? "omit" : "same-origin",
       signal: init.signal,
     });
   } catch (e) {

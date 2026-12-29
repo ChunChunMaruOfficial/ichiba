@@ -45,7 +45,7 @@ const fixtures = {
       }
       console.log(path, "OK");
     }
-    for (const [path, label] of [["/sales/shipping", "Службы доставки"], ["/journal/mine", "Написать статью"], ["/wardrobes", "Мои подписки"]]) {
+    for (const [path, label] of [["/journal/mine", "Написать статью"], ["/wardrobes", "Мои подписки"]]) {
       await page.goto("http://localhost:3786" + path, { waitUntil: "domcontentloaded" });
       const heading = page.locator("#main h1").first();
       const action = page.locator("#main").getByRole("link", { name: label, exact: true }).first();

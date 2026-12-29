@@ -23,7 +23,7 @@ import { CatalogButton, MobileCatalog } from "./catalog-nav";
 import { Wordmark } from "./logo";
 import { PhotoSearchButton, usePhotoSearch } from "./photo-search-button";
 import { useMeta, useSession } from "./session";
-import { IconBag, IconBell, IconChart, IconChevronLeft, IconHanger, IconHeart, IconHome, IconMessage, IconPlus, IconReceipt, IconSearch, IconSettings, IconTag, IconTruck, IconUsers, IconX } from "./ui";
+import { IconBag, IconBell, IconChart, IconChevronLeft, IconHanger, IconHeart, IconHome, IconMessage, IconPlus, IconReceipt, IconSearch, IconSettings, IconTag, IconUsers, IconX } from "./ui";
 
 function Logo({ className }: { className?: string }) {
   // The wave (globals.css · .wm-wave) plays once per hover on desktop and per tap on phones.
@@ -60,7 +60,7 @@ function Logo({ className }: { className?: string }) {
       onTouchStart={play}
     >
       <span key={wave} className={clsx("pointer-events-none flex", wave > 0 && "wm-wave")}>
-        <Wordmark className="h-[26px] w-auto md:h-[30px]" />
+        <Wordmark className="h-[26px] w-auto max-[360px]:h-[19px] md:h-[30px]" />
       </span>
     </Link>
   );
@@ -327,7 +327,6 @@ function AccountMenu() {
       ["/wardrobe", "Кабинет бренда", IconHome],
       ["/sales", "Продажи", IconTag, attention],
       ["/sales/stats", "Аналитика", IconChart],
-      ["/sales/shipping", "Отправления", IconTruck],
       ["/seller/reviews", "Отзывы", IconMessage],
       ["/settings", "Настройки", IconSettings],
     ],
@@ -362,7 +361,7 @@ function AccountMenu() {
             <div key={group[0][0]}>
               {index > 0 && <hr className="mx-3 my-2 border-line" />}
               {group.map(([href, label, Icon, badge]) => (
-                <Link key={href} href={href} onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm hover:bg-ink/5">
+                <Link key={href} href={href} onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm hover:bg-ink/5 max-md:min-h-11">
                   <Icon className="size-[18px] shrink-0 text-ink-2" />
                   <span className="flex-1">{label}</span>
                   {!!badge && <span className="rounded-full bg-shu px-1.5 text-xs font-semibold text-on-shu">{badge}</span>}
@@ -445,8 +444,8 @@ export function Header() {
       {/* Desktop: three columns with equal sides, so the search box stands in the very middle of the page whatever
           sits left and right of it. A side never gets narrower than what it holds: on a tight screen the search box
           gives way instead of sliding over the logo. Phones: one row. */}
-      <div className="page-wide flex h-14 items-center gap-3 md:grid md:h-16 md:grid-cols-[minmax(max-content,1fr)_minmax(0,560px)_minmax(max-content,1fr)] md:gap-4">
-        <div className="flex min-w-0 items-center gap-3 md:gap-4">
+      <div className="page-wide flex h-14 items-center gap-3 max-[360px]:gap-1 md:grid md:h-16 md:grid-cols-[minmax(max-content,1fr)_minmax(0,560px)_minmax(max-content,1fr)] md:gap-4">
+        <div className="flex min-w-0 items-center gap-3 max-[360px]:gap-1 md:gap-4">
         <MobileCatalog />
         <Logo />
         <CatalogButton anchor={header} />
@@ -470,7 +469,7 @@ export function Header() {
         <Suspense fallback={<div className="hidden md:block" />}>
           <SearchBox className="hidden w-full min-w-0 md:block" />
         </Suspense>
-        <div className="ml-auto flex shrink-0 items-center gap-1 md:ml-0 md:justify-self-end">
+        <div className="ml-auto flex shrink-0 items-center gap-1 max-[360px]:gap-0 md:ml-0 md:justify-self-end">
           {/* «Продать вещь» is the second-hand market's call; the brands' showcase doesn't sell people's closets — there
               the header has no call: «Открыть лавку» (/sellers) is in the sign-in popup, the footer and the phone's
               catalogue drawer, «Как работает сделка» in the footer. */}
@@ -500,7 +499,7 @@ export function Header() {
                 {me.unreadMessages > 0 && <span className="absolute right-1.5 top-1.5 grid min-w-4.5 place-items-center rounded-full bg-shu px-1 text-[11px] font-semibold leading-[18px] text-on-shu">{me.unreadMessages}</span>}
               </Link>
               <NotificationsMenu unread={me.unreadNotifications} />
-              <div className="hidden md:block">
+              <div className="max-md:order-last">
                 <AccountMenu />
               </div>
               {statsLink || <Link href="/cart" aria-label={me.cartCount ? `Корзина, вещей: ${me.cartCount}` : "Корзина"} className="relative grid size-11 place-items-center rounded-full hover:bg-ink/5">
@@ -535,6 +534,7 @@ export function Header() {
 
 /** Mobile bottom navigation, 5 items (frame 05). Hidden on flows that pin their own bottom bar. */
 /** A conversation fills the screen like a messenger: no bottom tabs, and no room kept for them. */
+const isMessages = (pathname: string) => pathname === "/messages" || isThread(pathname);
 const isThread = (pathname: string) => /^\/messages\/.+/.test(pathname);
 /** Focused flows pin their own bottom bar (or need the whole screen): no tab bar and no footer there. */
 export const focusedFlow = (pathname: string) =>
@@ -552,7 +552,7 @@ export function Main({ children }: { children: React.ReactNode }) {
   useLayoutEffect(() => {
     const from = prev.current;
     prev.current = pathname;
-    if (from === pathname || (isThread(from) && isThread(pathname)) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (from === pathname || (isMessages(from) && isMessages(pathname)) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     if ((from === "/" && pathname === "/resale") || (from === "/resale" && pathname === "/")) {
       return;
     }

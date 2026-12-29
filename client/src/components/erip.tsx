@@ -119,7 +119,7 @@ export function EripCard({ deal, threadId, update }: { deal: Deal; threadId: str
         <Button disabled={busy} variant="secondary" onClick={() => void submit("reject")}>Платёж не найден</Button>
       </> : buyer && (payment.url || payment.tree || payment.status === "rejected") ? <>
         {payment.status === "rejected" ? <p className="text-shu">Магазин не нашёл платёж. Сверьте чек в чате, не платите повторно.</p> : <>
-          <p>Сверьте получателя и сумму в ЕРИП.{payment.url && payment.tree ? " Выберите один способ оплаты." : ""}</p>
+          <p>Сверьте получателя и сумму в ЕРИП. Перед отправкой чека скройте лишние персональные данные.{payment.url && payment.tree ? " Выберите один способ оплаты." : ""}</p>
           <div className={payment.url && payment.tree ? "grid items-center gap-5 @min-[32rem]:grid-cols-2" : ""}>
             {payment.url && <PaymentLink url={payment.url} />}
             {payment.tree && <PaymentTree tree={payment.tree} />}

@@ -1,25 +1,30 @@
 "use client";
 
 import { useSelectedLayoutSegment } from "next/navigation";
-import { useSession } from "@/components/session";
+import { RequireAuth } from "@/components/require-auth";
+import { TitleWithKanji } from "@/components/sections";
 import { ThreadList } from "@/components/thread-list";
 
-/**
- * Open conversation: on wide screens all conversations stay on the left, like a messenger. The shell lives in
- * the layout, so switching chats keeps the list (and its scroll) in place; only the chat column reloads.
- */
 export default function MessagesLayout({ children }: { children: React.ReactNode }) {
   const id = useSelectedLayoutSegment();
-  const { me } = useSession();
-  if (!id) return children;
   return (
-    <div data-chrome="thread-layout" className="page-standard grid h-dvh grid-cols-[minmax(0,1fr)] max-lg:pt-[env(safe-area-inset-top)] lg:h-[calc(100dvh-65px)] lg:grid-cols-[360px_minmax(0,1fr)] lg:gap-6 lg:py-4 max-lg:px-0">
-      {me && (
-        <aside className="hidden min-h-0 overflow-y-auto overscroll-contain pr-1 lg:block">
-          <ThreadList activeId={id} compact />
-        </aside>
+    <RequireAuth reason="чтобы открыть сообщения">
+      {() => (
+        <div
+          data-chrome={id ? "thread-layout" : undefined}
+          className={`page-standard flex flex-col lg:h-[calc(100dvh-var(--header-h,65px))] lg:pt-10 lg:pb-4 ${id ? "max-lg:px-0" : "max-lg:py-6 md:max-lg:py-10"}`}
+        >
+          <TitleWithKanji kanji="便り" className={id ? "mb-6 shrink-0 max-lg:hidden" : "mb-6 shrink-0"}>
+            <h1 className="rise text-3xl font-bold tracking-tight md:text-4xl">Сообщения</h1>
+          </TitleWithKanji>
+          <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] lg:grid-cols-[380px_minmax(0,1fr)] lg:gap-6">
+            <aside className={`min-h-0 lg:overflow-y-auto lg:overscroll-contain ${id ? "max-lg:hidden" : ""}`}>
+              <ThreadList activeId={id ?? undefined} />
+            </aside>
+            {children}
+          </div>
+        </div>
       )}
-      {children}
-    </div>
+    </RequireAuth>
   );
 }

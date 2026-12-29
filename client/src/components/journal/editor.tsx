@@ -83,7 +83,8 @@ function Editor({ me, editorial }: { me: Me; editorial: boolean }) {
   const idParam = params.get("id");
   const revision = editorial && !!idParam && params.get("edit") === "1";
   const drafts = revision ? "/admin/journal/revisions" : editorial ? "/admin/journal/drafts" : "/journal/mine";
-  const [cropSrc, setCropSrc] = useState<string | null>(null);
+  const [crop, setCrop] = useState<{ src: string; file?: File; photo?: NonNullable<Cover> } | null>(null);
+  const cropSrc = crop?.src;
   useEffect(() => () => {
     if (cropSrc?.startsWith("blob:")) URL.revokeObjectURL(cropSrc);
   }, [cropSrc]);
@@ -253,19 +254,19 @@ function Editor({ me, editorial }: { me: Me; editorial: boolean }) {
       setUpload(0);
       try {
         const photo = await uploadPhoto(file, setUpload);
-        setCropSrc(photo.urls.l);
+        setCrop({ src: photo.urls.l, photo });
       } catch (e) {
         toast(e instanceof Error ? e.message : "Не удалось открыть фото", { tone: "error" });
       } finally {
         setUpload(null);
       }
     } else {
-      setCropSrc(URL.createObjectURL(file));
+      setCrop({ src: URL.createObjectURL(file), file });
     }
   };
 
   const uploadCover = async (file: File) => {
-    setCropSrc(null);
+    setCrop(null);
     setUpload(0);
     try {
       const photo = await uploadPhoto(file, (share) => setUpload(share));
@@ -540,7 +541,24 @@ function Editor({ me, editorial }: { me: Me; editorial: boolean }) {
 
   return (
     <div className={clsx("pb-16 pt-4", editorial ? "w-full min-w-0" : "page-standard")}>
-      {cropSrc && <AvatarCropper key={cropSrc} cover src={cropSrc} open onClose={() => setCropSrc(null)} onSave={(file) => void uploadCover(file)} />}
+      {crop && (
+        <AvatarCropper
+          key={crop.src}
+          cover
+          src={crop.src}
+          open
+          onClose={() => setCrop(null)}
+          onOriginal={() => {
+            if (crop.file) return void uploadCover(crop.file);
+            if (crop.photo) {
+              setCover(crop.photo);
+              set("coverId", crop.photo.id);
+            }
+            setCrop(null);
+          }}
+          onSave={(file) => void uploadCover(file)}
+        />
+      )}
       <nav aria-label="Хлебные крошки" className="mb-4 text-sm text-muted">
         <Link href="/journal" className="hover:text-ink">
           Журнал
@@ -587,7 +605,7 @@ function Editor({ me, editorial }: { me: Me; editorial: boolean }) {
               <p className="mt-4 text-lg leading-relaxed text-ink-2 md:text-[19px]">{f.description || "Подводка: о чём статья, в двух-трёх предложениях."}</p>
               {cover && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={cover.urls.l} alt="" className="mt-8 aspect-[3/2] w-full rounded-3xl object-contain" />
+                <img src={cover.urls.l} alt="" className="mt-8 block h-auto w-full rounded-3xl" />
               )}
               <div className="mt-8">
                 <MdPreview source={f.body} />
@@ -598,7 +616,7 @@ function Editor({ me, editorial }: { me: Me; editorial: boolean }) {
             </article>
           ) : (
             <fieldset disabled={!canEdit || submitting || upload !== null} className="flex min-w-0 flex-col gap-7 disabled:opacity-80">
-              {/* The cover: one photo, shown 3:2 at the top of the article and on its card. */}
+              {/* The cover: one photo, shown at its saved ratio at the top of the article and on its card. */}
               <div>
                 <input
                   ref={fileInput}
@@ -612,10 +630,10 @@ function Editor({ me, editorial }: { me: Me; editorial: boolean }) {
                 {cover ? (
                   <div className="group relative overflow-hidden rounded-3xl">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={cover.urls.l} alt="Обложка статьи" className="aspect-[3/2] w-full object-contain" />
+                    <img src={cover.urls.l} alt="Обложка статьи" className="block h-auto w-full" />
                     {canEdit && (
                       <div className="absolute right-3 top-3 flex flex-wrap justify-end gap-2">
-                        <button type="button" onClick={() => setCropSrc(cover.urls.l)} className="on-photo rounded-full px-3 py-1.5 text-sm font-medium text-ink">
+                        <button type="button" onClick={() => setCrop({ src: cover.urls.l, photo: cover })} className="on-photo rounded-full px-3 py-1.5 text-sm font-medium text-ink">
                           Кадрировать
                         </button>
                         <button

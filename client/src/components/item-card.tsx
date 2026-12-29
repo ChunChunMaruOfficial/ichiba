@@ -37,7 +37,7 @@ function BuyButton({ card, className }: { card: Card; className?: string }) {
 }
 
 /** Round «Нравится» on the photo; the heart lands like a stamp and fills with cinnabar. */
-function HeartButton({ card, source, className }: { card: Card; source: "feed" | "search" | "wardrobe"; className?: string }) {
+function HeartButton({ card, source, className, showCount = true }: { showCount?: boolean; card: Card; source: "feed" | "search" | "wardrobe"; className?: string }) {
   const { isFavorite, toggle, count } = useFavorite(card, source);
   return (
     <button
@@ -50,7 +50,7 @@ function HeartButton({ card, source, className }: { card: Card; source: "feed" |
       className={clsx("on-photo flex h-10 min-w-10 shrink-0 items-center justify-center gap-1 px-2 rounded-full transition duration-200 hover:brightness-95", isFavorite ? "text-heart" : "text-ink", className)}
     >
       <IconHeart key={String(isFavorite)} className={clsx("size-5", isFavorite && "stamp")} filled={isFavorite} />
-      <span className="tabular text-xs font-semibold">{count}</span>
+      {showCount && <span className="tabular text-xs font-semibold">{count}</span>}
     </button>
   );
 }
@@ -127,7 +127,7 @@ function CardMarks({ card, discount, sealsBelow }: { card: Card; discount: numbe
  * «minimal» is the photo with the price tag, the rest on hover; «detailed» has price, size, title, condition and the
  * seller under the photo. `source` says what the list is (for likes and impressions), never how the card looks.
  */
-export function ItemCard({ card, source = "search", eager, uniform, photoControls }: { photoControls?: React.ReactNode; card: Card; source?: "feed" | "search" | "wardrobe"; eager?: boolean; uniform?: number }) {
+export function ItemCard({ card, source = "search", eager, uniform, photoControls, hideOwnerActions }: { hideOwnerActions?: boolean; photoControls?: React.ReactNode; card: Card; source?: "feed" | "search" | "wardrobe"; eager?: boolean; uniform?: number }) {
   const inCart = card.cartSizes !== undefined;
   const minimal = usePrefs().prefs.cardStyle === "minimal";
   // Цена в валюте посетителя (настройки); курс не пришёл — в BYN (lib/money.ts).
@@ -179,12 +179,12 @@ export function ItemCard({ card, source = "search", eager, uniform, photoControl
             {reference && <s className="mr-2">{referenceShown}</s>}
             {[size, card.condition && conditionLabel(card.condition, card.hasTags)].filter(Boolean).join(" · ")}
           </p>
-          {inCart ? null : mine ? (
+          {inCart || (mine && hideOwnerActions) ? null : mine ? (
             <OwnerActions card={card} className="mt-2.5" />
           ) : (
             <div className="mt-2.5 flex items-center gap-2">
               <BuyButton card={card} className="flex-1" />
-              <HeartButton card={card} source={source === "search" ? "feed" : source} className="!bg-surface !shadow-[inset_0_0_0_1px_var(--line-strong)]" />
+              <HeartButton card={card} showCount={false} source={source === "search" ? "feed" : source} className="!bg-surface !shadow-[inset_0_0_0_1px_var(--line-strong)]" />
             </div>
           )}
         </div>
@@ -233,7 +233,7 @@ export function ItemCard({ card, source = "search", eager, uniform, photoControl
           </div>
         </Link>
         {/* One's own item: edit it, and its numbers under the button. */}
-        {mine && <OwnerActions card={card} className="mt-2 px-0.5" />}
+        {mine && !hideOwnerActions && <OwnerActions card={card} className="mt-2 px-0.5" />}
         {!mine && !inCart && (
           <div className="flex items-center justify-between gap-2 px-0.5">
             {/* -my-1 py-1: a 24 px tap height (WCAG 2.5.8) for these two small links, without moving the row. */}

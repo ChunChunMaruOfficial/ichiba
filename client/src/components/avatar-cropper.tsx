@@ -12,9 +12,10 @@ import { Button, Modal, Spinner } from "./ui";
 const AVATAR_SIZE = 640;
 const MAX_ZOOM = 3;
 
-export function AvatarCropper({ src, open, onClose, onSave, cover = false }: { cover?: boolean; src: string; open: boolean; onClose: () => void; onSave: (file: File) => void }) {
+export function AvatarCropper({ src, open, onClose, onSave, onOriginal, cover = false }: { onOriginal?: () => void; cover?: boolean; src: string; open: boolean; onClose: () => void; onSave: (file: File) => void }) {
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const [cropToCard, setCropToCard] = useState(false);
   const [zoom, setZoom] = useState(1);
   /** The photo's shift from the centre, in window pixels. */
   const [offset, setOffset] = useState({ x: 0, y: 0 });
@@ -48,9 +49,10 @@ export function AvatarCropper({ src, open, onClose, onSave, cover = false }: { c
 
   if (!open) return null;
 
-  // Covers start with the entire image visible. The exported frame matches both card and article.
-  const height = cover ? side * 2 / 3 : side;
-  const base = img ? (cover ? Math.min : Math.max)(side / img.naturalWidth, height / img.naturalHeight) : 1;
+  // Use the photo's own frame unless the author explicitly chooses a 3:2 crop.
+  const ratio = cover && img ? (cropToCard ? 1.5 : img.naturalWidth / img.naturalHeight) : 1;
+  const height = side / ratio;
+  const base = img ? Math.max(side / img.naturalWidth, height / img.naturalHeight) : 1;
   const scale = base * zoom;
   const shown = img ? { w: img.naturalWidth * scale, h: img.naturalHeight * scale } : { w: side, h: side };
   const clampOffset = (o: { x: number; y: number }, z = zoom) => {
@@ -61,7 +63,7 @@ export function AvatarCropper({ src, open, onClose, onSave, cover = false }: { c
     return { x: Math.min(mx, Math.max(-mx, o.x)), y: Math.min(my, Math.max(-my, o.y)) };
   };
   const position = clampOffset(offset);
-  const maxZoom = cover && img ? Math.max(MAX_ZOOM, Math.max(side / img.naturalWidth, height / img.naturalHeight) / base) : MAX_ZOOM;
+  const maxZoom = MAX_ZOOM;
   const setZoomAt = (z: number) => {
     const next = Math.min(maxZoom, Math.max(1, z));
     // Zooming keeps the point under the window's centre where it is.
@@ -87,20 +89,22 @@ export function AvatarCropper({ src, open, onClose, onSave, cover = false }: { c
 
   const save = async () => {
     if (!img) return;
+    if (cover && !cropToCard && zoom === 1 && onOriginal) return onOriginal();
     setSaving(true);
     const out = document.createElement("canvas");
     try {
-      out.width = cover ? 1500 : AVATAR_SIZE;
-      out.height = cover ? 1000 : AVATAR_SIZE;
+      const sourceWidth = Math.min(img.naturalWidth, side / scale);
+      const sourceHeight = Math.min(img.naturalHeight, height / scale);
+      const shrink = Math.min(1, 1500 / Math.max(sourceWidth, sourceHeight));
+      out.width = cover ? Math.max(1, Math.round(sourceWidth * shrink)) : AVATAR_SIZE;
+      out.height = cover ? Math.max(1, Math.round(sourceHeight * shrink)) : AVATAR_SIZE;
       const ctx = out.getContext("2d");
       if (!ctx) throw new Error("Не хватает памяти для обработки фото. Закройте другие вкладки и попробуйте снова");
-      const k = out.width / side;
-      if (cover) {
-        ctx.fillStyle = "#f4efe6";
-        ctx.fillRect(0, 0, out.width, out.height);
-      }
       ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(img, (out.width - shown.w * k) / 2 + position.x * k, (out.height - shown.h * k) / 2 + position.y * k, shown.w * k, shown.h * k);
+      ctx.drawImage(img,
+        (img.naturalWidth - sourceWidth) / 2 - position.x / scale,
+        (img.naturalHeight - sourceHeight) / 2 - position.y / scale,
+        sourceWidth, sourceHeight, 0, 0, out.width, out.height);
       const blob = await new Promise<Blob>((resolve, reject) => out.toBlob((b) => (b ? resolve(b) : reject(new Error("toBlob"))), "image/jpeg", 0.9));
       onSave(new File([blob], cover ? "cover.jpg" : "avatar.jpg", { type: "image/jpeg" }));
     } catch (err) {
@@ -121,7 +125,7 @@ export function AvatarCropper({ src, open, onClose, onSave, cover = false }: { c
         ) : (
           <div
             ref={frame}
-            style={{ aspectRatio: cover ? "3 / 2" : "1", backgroundColor: cover ? "#f4efe6" : undefined }}
+            style={{ aspectRatio: ratio, maxWidth: cover ? `${ratio * 52}dvh` : undefined }}
             className="relative w-full cursor-grab touch-none select-none overflow-hidden rounded-[22px] bg-skeleton active:cursor-grabbing"
             onPointerDown={img ? onDown : undefined}
             onPointerMove={onMove}
@@ -150,8 +154,8 @@ export function AvatarCropper({ src, open, onClose, onSave, cover = false }: { c
         )}
         {cover && img && !failed && (
           <div className="flex flex-wrap justify-center gap-3 text-sm text-indigo">
-            <button type="button" onClick={() => setZoomAt(1)}>Вписать целиком</button>
-            <button type="button" onClick={() => setZoomAt(Math.max(side / img.naturalWidth, height / img.naturalHeight) / base)}>Заполнить кадр</button>
+            <button type="button" aria-pressed={!cropToCard && zoom === 1} onClick={() => { setCropToCard(false); setZoomAt(1); }}>Вписать целиком</button>
+            <button type="button" aria-pressed={cropToCard} onClick={() => { setCropToCard(true); setZoomAt(1); }}>Обрезать до 3:2</button>
           </div>
         )}
         {!failed && <input type="range" aria-label="Масштаб" min={1} max={maxZoom} step={0.01} value={zoom} disabled={!img} onChange={(e) => setZoomAt(Number(e.target.value))} className="w-full accent-[var(--shu)]" />}

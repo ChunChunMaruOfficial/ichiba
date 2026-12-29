@@ -13,7 +13,7 @@ import { Daruma } from "@/components/shop/daruma";
 import clsx from "clsx";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { ItemPhoto } from "./item-photo";
 import { editHref } from "./owner-stats";
@@ -23,7 +23,6 @@ import { usePrefsLive } from "@/lib/prefs";
 import { api, ApiError } from "@/lib/api";
 import { useListingActions } from "@/lib/listing-actions";
 import { usePresence } from "@/lib/presence";
-import { usePageScrollLock } from "@/lib/scroll-lock";
 import type { Card, Deal, Meta, Offer, SellerSummary } from "@/lib/types";
 import { DealCard } from "./deal-actions";
 import { LookEditor, LookHighlights } from "./looks";
@@ -37,7 +36,7 @@ import { FollowButton, KanjiLabel } from "./sections";
 import { useSession } from "./session";
 import { useToast } from "./toast";
 import { IconTrash } from "./chat/icons";
-import { HeadingAction, IconPencil, IconCheckCircle, IconEye, IconEyeOff, VerifiedBrand, Button, ButtonLink, Chip, EmptyState, ErrorState, IconMore, IconPlus, IconSettings, IconShare, IconX, Modal, SheetHandle, Skeleton, Spinner, useSheetDrag } from "./ui";
+import { HeadingAction, IconPencil, IconCheckCircle, IconEye, IconEyeOff, VerifiedBrand, Button, ButtonLink, Chip, EmptyState, ErrorState, IconMore, IconPlus, IconSettings, IconShare, IconX, Modal, Skeleton, Spinner } from "./ui";
 import { SortSelect } from "./select";
 
 export interface WardrobeData {
@@ -227,7 +226,7 @@ function DraftCards({ items, view, onDone, checkbox }: { checkbox?: (card:Card)=
 function Grid({ items, owner, onDone, view, checkbox }: { checkbox?: (card:Card)=>React.ReactNode; items: Card[]; owner: boolean; onDone: () => void; view: WardrobeView }) {
   const menu = owner ? (c: Card) => <OwnerMenu card={c} onDone={onDone} /> : undefined;
   if (view === "list") return <WardrobeList checkbox={checkbox} items={items} owner={owner} menu={menu} />;
-  return <Masonry items={items} source="wardrobe" overlay={menu} />;
+  return <Masonry items={items} source="wardrobe" hideOwnerActions={!owner} overlay={menu} />;
 }
 
 function ActionRequired({ onChange }: { onChange: () => void }) {
@@ -278,7 +277,7 @@ export function WardrobeView({ username, initial, privateView }: { privateView?:
   const section = (FILTERS.find(([k]) => k === params.get("section"))?.[0] ?? "all") as (typeof FILTERS)[number][0];
   const sort = SORTS.find(([k]) => k === params.get("sort"))?.[0] ?? "new";
   const tab = params.get("tab") === "reviews" ? "reviews" : "items";
-  const { me } = useSession();
+  const { me, loading } = useSession();
   const toast = useToast();
   const router = useRouter();
   const [people, setPeople] = useState<"followers" | "following" | null>(null);
@@ -287,11 +286,14 @@ export function WardrobeView({ username, initial, privateView }: { privateView?:
   /** The mobile sections sheet (like the main catalog's filters). */
   const [filterOpen, setFilterOpen] = useState(false);
   const { mutate: globalMutate } = useSWRConfig();
-  const mine = me?.username === username;
+  const self = !!me && me.username.toLowerCase() === username.toLowerCase();
+  const storefront = !privateView && self && !!me?.isBrand;
+  const mine = self && !storefront;
   const values = {...blankFilters};
   const extra = new URLSearchParams();
-  const offset = mine && /^\d{1,6}$/.test(params.get("pageFrom") ?? "") ? Math.min(100000, Number(params.get("pageFrom"))) : 0;
-  if(mine) for(const k of ownerKeys){
+  const offset = /^\d{1,6}$/.test(params.get("pageFrom") ?? "") ? Math.min(100000, Number(params.get("pageFrom"))) : 0;
+  for(const k of filterKeys){
+    if (k === "state" && !mine && !publicStates.some(([value]) => value === params.get("f_state"))) continue;
     values[k]=params.get("f_"+k) ?? "";
     if(values[k])extra.set(k,values[k]);
   }
@@ -307,16 +309,20 @@ export function WardrobeView({ username, initial, privateView }: { privateView?:
     const q = sp.toString();
     router.replace(q ? `?${q}` : "?", { scroll: false });
   };
-  const apply = (filters:OwnerValues,group:string) => {
-    setQuery({section:group,...Object.fromEntries(ownerKeys.map(k=>["f_"+k,filters[k].trim()]))});
+  const apply = (filters:FilterValues,group:string) => {
+    setQuery({section:group,...Object.fromEntries(filterKeys.map(k=>["f_"+k,filters[k].trim()]))});
     setFilterOpen(false);
   };
   const setSection = (s: string) => setQuery({ section: s });
   const setSort = (s: string) => setQuery({ sort: s });
   // Server-rendered first page (default section and sort) makes the wardrobe indexable and paints instantly.
-  // The server copy is anonymous (no owner tools), so the session request is always sent and replaces it.
   const prefs = usePrefsLive();
-  const live = useSWR<WardrobeData>(`/wardrobes/${username}?section=${section}&sort=${sort}${extra.size?"&"+extra.toString():""}`);
+  const path = `/wardrobes/${username}?section=${section}&sort=${sort}${extra.size?"&"+extra.toString():""}`;
+  // Never share the dashboard cache or request drafts when previewing our own brand.
+  const live = useSWR<WardrobeData>(
+    loading ? null : storefront ? [path, "storefront"] : path,
+    () => api<WardrobeData>(path, { anonymous: storefront }),
+  );
   const { error, mutate } = live;
   const data = live.data ?? (!extra.size && section === "all" && sort === "new" ? (initial ?? undefined) : undefined);
 
@@ -332,7 +338,7 @@ export function WardrobeView({ username, initial, privateView }: { privateView?:
       );
     }
     // Your own wardrobe never greets you with an error screen: the main action stays one tap away.
-    if (me?.username === username) {
+    if (mine) {
       return (
         <EmptyState art={<Noren className="mb-2 w-64" />} title="Мой гардероб" hint="Выставьте первую вещь — это займёт около минуты">
           <ButtonLink href="/sell">
@@ -350,8 +356,8 @@ export function WardrobeView({ username, initial, privateView }: { privateView?:
   const s = data?.seller;
   // A «Бренд» account goes by its brand name everywhere on its page; everyone else by the nickname.
   const name = s?.brand || s?.displayName || s?.username || username;
-  const owner = !!data?.isOwner;
-  const business = privateView && mine && owner && (s?.brand || s?.isShop);
+  const owner = mine && !!data?.isOwner;
+  const business = privateView && owner && (me?.isBrand || s?.brand || s?.isShop);
   const reviewsLink = owner && me?.username === s?.username && (s?.rating?.count ?? 0) > 0 && (
     <Link href="/seller/reviews" aria-label="Кабинет отзывов" title="Кабинет отзывов"
       className="grid size-11 shrink-0 place-items-center rounded-full text-ink-2 transition-colors hover:bg-ink/10 hover:text-ink max-md:bg-surface max-md:flex-none! max-md:shadow-[inset_0_0_0_1px_var(--line-strong)] md:size-10">
@@ -498,7 +504,7 @@ export function WardrobeView({ username, initial, privateView }: { privateView?:
               </>
             ) : null}
           </div>
-          {!owner && <p className="ml-auto self-end text-right text-sm text-ink-2/90 md:max-w-[42%] md:pt-16">Оплата при получении · способ получения указан у каждой вещи</p>}
+          {!owner && <p className="ml-auto self-end text-right text-sm text-ink-2/90 md:max-w-[42%] md:pt-16">Оплата продавцу · способы получения указаны у каждой вещи</p>}
         </header>
       )}
       {privateView && mine && owner && !business && tab==="items" && <ClosetOverview />}
@@ -534,44 +540,22 @@ export function WardrobeView({ username, initial, privateView }: { privateView?:
             <ButtonLink href="/sell">+ Добавить первую вещь</ButtonLink>
           </EmptyState>
         ) : (
-          <EmptyState title={`У ${s?.brand || s?.displayName || `@${username}`} пока нет вещей`} hint="Подпишитесь, чтобы узнать о первой вещи" />
+          <EmptyState title={`У ${s?.brand || s?.displayName || `@${username}`} пока нет вещей`} hint={storefront ? undefined : "Подпишитесь, чтобы узнать о первой вещи"} />
         )
       ) : (
         <>
           <div ref={markStuck} className="under-header under-header-still z-20 -mx-4 flex items-center gap-2 px-4 py-3 md:-mx-6 md:px-6">
             {bulk.toolbar || <>
-            {mine ? <div className="flex min-w-0 flex-1 items-center gap-2">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
               <Chip active={active>0} onClick={()=>setFilterOpen(true)}>Фильтры{active ? " · "+active : ""}</Chip>
               {active>0 && <button type="button" aria-label="Сбросить фильтры" className="grid size-10 place-items-center rounded-full hover:bg-paper" onClick={()=>apply(blankFilters,"all")}><IconX className="size-4"/></button>}
               <div className="hidden min-w-0 flex-1 md:block">
                 <DragRow viewportClassName="-my-1.5 min-w-0 flex-1" className="gap-2 py-1.5">
-                  {FILTERS.slice(0,5).filter(([k])=>k==="all"||section===k||data?.counts[k]).map(([k,label])=>
+                  {FILTERS.slice(0,mine ? 5 : 6).filter(([k])=>k==="all"||section===k||data?.counts[k]).map(([k,label])=>
                     <Chip key={k} active={section===k} onClick={()=>setSection(k)}>{label}</Chip>)}
                 </DragRow>
               </div>
-            </div> : <>
-            {/* Phones: a «Фильтры» chip that opens the sections sheet, as in the main catalog — the row stays one
-                line on a narrow screen. Desktop keeps the sections spread out as chips. */}
-            <div className="flex min-w-0 flex-1 items-center gap-2 md:hidden">
-              <Chip onClick={() => setFilterOpen(true)}>
-                Фильтры{section !== "all" ? " · 1" : ""}
-              </Chip>
-              {section !== "all" && (
-                <Chip active onClick={() => setSection("all")} aria-label="Убрать раздел">
-                  {FILTERS.find(([k]) => k === section)?.[1]} <IconX className="size-3.5 text-ink-2" />
-                </Chip>
-              )}
             </div>
-            <div className="hidden min-w-0 flex-1 md:block">
-              <DragRow viewportClassName="-my-1.5 min-w-0 flex-1" className="gap-2 py-1.5">
-                {FILTERS.filter(([key]) => key === "all" || key === section || !data || data.counts[key] > 0).map(([key, label]) => (
-                  <Chip key={key} active={section === key} onClick={() => setSection(key)}>
-                    {label}
-                  </Chip>
-                ))}
-              </DragRow>
-            </div>
-            </>}
             {owner && view==="list" && bulk.start && <button type="button" className="min-h-10 px-1 text-sm font-medium text-indigo" onClick={bulk.start}>Выбрать</button>}
             <ViewSwitch view={view} onChange={setView} />
             <SortSelect value={sort} defaultValue="new" onChange={setSort} options={SORTS.map(([v, l]) => ({ value: v, label: l }))} />
@@ -579,24 +563,15 @@ export function WardrobeView({ username, initial, privateView }: { privateView?:
           </div>
           {bulk.report}
 
-          {filterOpen && mine && <OwnerFilters counts={data?.filterCounts ?? data?.counts} statusCounts={data?.statusCounts} close={()=>setFilterOpen(false)} apply={apply}
+          {filterOpen && <WardrobeFilters owner={mine} counts={data?.filterCounts ?? data?.counts} statusCounts={data?.statusCounts} close={()=>setFilterOpen(false)} apply={apply}
             values={{...values,state:section==="selling"?"PUBLISHED":section==="sold"?"SOLD":values.state}}
             section={section==="selling"||section==="sold"?"all":section}/>}
-          {filterOpen && !mine && (
-            <SectionSheet
-              open
-              onClose={() => setFilterOpen(false)}
-              value={section}
-              onChange={(k) => (setSection(k), setFilterOpen(false))}
-              counts={data?.counts}
-            />
-          )}
 
           {!data ? (
             <div className="mt-4">
               <MasonrySkeleton count={10} />
             </div>
-          ) : mine && !totalShown && !data.drafts.length ? (
+          ) : (mine || active > 0 || offset > 0) && !totalShown && !data.drafts.length ? (
             <EmptyState title="Ничего не найдено"><Button variant="secondary" onClick={()=>apply(blankFilters,"all")}>Сбросить фильтры</Button></EmptyState>
           ) : section === "all" || owner ? (
             <div className="mt-4 flex flex-col gap-14">
@@ -619,7 +594,7 @@ export function WardrobeView({ username, initial, privateView }: { privateView?:
           )}
         </>
       )}
-      {mine && !bulk.toolbar && tab==="items" && data && (!!offset || data.nextOffset!=null) && <div className="mt-6 flex justify-center gap-2">
+      {!bulk.toolbar && tab==="items" && data && (!!offset || data.nextOffset!=null) && <div className="mt-6 flex justify-center gap-2">
         {!!offset&&<Button variant="secondary" onClick={()=>setQuery({pageFrom:String(Math.max(0,offset-200))})}>Назад</Button>}
         {data.nextOffset!=null&&<Button onClick={()=>setQuery({pageFrom:String(data.nextOffset)})}>Далее</Button>}
       </div>}
@@ -627,20 +602,24 @@ export function WardrobeView({ username, initial, privateView }: { privateView?:
   );
 }
 
-const ownerKeys = ["term","state","brand","size","min","max","format","condition","color"] as const;
-type OwnerValues = Record<typeof ownerKeys[number], string>;
-const blankFilters: OwnerValues = {term:"", state:"", brand:"", size:"", min:"", max:"", format:"", condition:"", color:""};
+const filterKeys = ["term","state","brand","size","min","max","format","condition","color"] as const;
+type FilterValues = Record<typeof filterKeys[number], string>;
+const blankFilters: FilterValues = {term:"", state:"", brand:"", size:"", min:"", max:"", format:"", condition:"", color:""};
 
-function OwnerFilters({values,section,close,apply,counts,statusCounts}:{
+const publicStates = [["","Все"],["PUBLISHED","Продаётся"],["RESERVED","В резерве"],["SOLD","Продано"]] as const;
+const ownerStates = [...publicStates,["DRAFT","Черновики"],["SCHEDULED","По расписанию"],["HIDDEN","Скрыто"],["BLOCKED","Заблокировано"]] as const;
+
+function WardrobeFilters({owner,values,section,close,apply,counts,statusCounts}:{
+  owner: boolean;
   counts?:WardrobeData["counts"]; statusCounts?:Record<string,number>;
-  values:OwnerValues; section:string; close:()=>void; apply:(values:OwnerValues,section:string)=>void;
+  values:FilterValues; section:string; close:()=>void; apply:(values:FilterValues,section:string)=>void;
 }){
   const {data:meta}=useSWR<Meta>("/meta");
   const [draft,setDraft]=useState(values);
   const [group,setGroup]=useState(section);
   const invalid=!!draft.min && !!draft.max && Number(draft.min)>Number(draft.max);
   const field="w-full min-w-0 rounded-2xl border border-line bg-paper px-3 py-2.5 text-base";
-  function bind(key:keyof OwnerValues){
+  function bind(key:keyof FilterValues){
     return {value:draft[key],onChange:(event:React.ChangeEvent<HTMLInputElement|HTMLSelectElement>)=>setDraft({...draft,[key]:event.target.value})};
   }
   function choices(label:string, options:readonly (readonly string[])[],value:string,select:(v:string)=>void,totals?:Record<string,number>){
@@ -652,10 +631,10 @@ function OwnerFilters({values,section,close,apply,counts,statusCounts}:{
       )}</div>
     </fieldset>;
   }
-  return <Modal open title="Фильтры" onClose={close}>
+  return <Modal open title={owner ? "Фильтры" : "Фильтры продавца"} onClose={close}>
     <form className="flex flex-col gap-4" onSubmit={e=>{e.preventDefault();if(!invalid)apply(draft,group)}}>
-      <input className={field} type="search" maxLength={100} aria-label="Поиск в гардеробе" placeholder="Название, артикул или код продавца" {...bind("term")}/>
-      {choices("Статус",[["","Все"],["PUBLISHED","Продаётся"],["RESERVED","В резерве"],["SOLD","Продано"],["DRAFT","Черновики"],["SCHEDULED","По расписанию"],["HIDDEN","Скрыто"],["BLOCKED","Заблокировано"]],draft.state,v=>{
+      <input className={field} type="search" maxLength={100} aria-label="Поиск в гардеробе" placeholder={owner ? "Название, артикул или код продавца" : "Название или артикул вещи"} {...bind("term")}/>
+      {choices("Статус",owner ? ownerStates : publicStates,draft.state,v=>{
         setDraft({...draft,state:v}); if(group==="new"&&["DRAFT","SCHEDULED"].includes(v))setGroup("all");
       },statusCounts)}
       {choices("Раздел",FILTERS.slice(0,6),group,v=>{
@@ -681,63 +660,6 @@ function OwnerFilters({values,section,close,apply,counts,statusCounts}:{
       </div>
     </form>
   </Modal>;
-}
-
-/** The mobile sections sheet, like the main catalog's filters drawer: only the sections this wardrobe has things
-    in (plus the chosen one), each with its count. A choice lands at once; «Сбросить» is back to «Все».
-    Разделы гардероба: телефонная шторка с тянущейся физикой (свайп вниз закрывает со скоростью пальца). */
-function SectionSheet({ open, onClose, value, onChange, counts }: { open: boolean; onClose: () => void; value: string; onChange: (key: string) => void; counts?: WardrobeData["counts"] }) {
-  const { panel, grab } = useSheetDrag(onClose, open);
-  usePageScrollLock(open);
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-  if (!open) return null;
-  const options = FILTERS.filter(([key]) => key === "all" || key === value || (counts?.[key] ?? 0) > 0);
-  return (
-    <div className="fade-in fixed inset-0 z-[60] flex items-end md:hidden" onMouseDown={onClose}>
-      <div aria-hidden className="pointer-events-none absolute inset-0 bg-black/40 transition-opacity duration-300 ease-out" style={{ opacity: "calc(1 - var(--veil, 0) * 0.6)" }} />
-      <div ref={panel} role="dialog" aria-modal="true" aria-label="Разделы гардероба" onMouseDown={(e) => e.stopPropagation()} className="sheet-up relative w-full rounded-t-3xl bg-surface pb-[calc(1rem+env(safe-area-inset-bottom))]">
-        <div {...grab} className="touch-none px-5 pt-4">
-          <SheetHandle />
-          <div className="flex items-center justify-between pb-3">
-            <h2 className="text-lg font-semibold">Разделы</h2>
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-2 px-5 py-4">
-          {options.map(([key, label]) => {
-            const n = key === "all" ? (counts?.all ?? 0) : (counts?.[key] ?? 0);
-            return (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={value === key}
-                onClick={() => onChange(key)}
-                className={clsx(
-                  "flex items-baseline justify-between gap-2 rounded-2xl px-4 py-3 text-[15px] transition-colors",
-                  value === key ? "ink-choice text-accent-ink" : "ink-choice bg-paper text-ink hover:bg-ink/5",
-                )}
-              >
-                <span className="truncate font-medium">{label}</span>
-                {n > 0 && <span className={clsx("tabular text-sm", value === key ? "opacity-70" : "text-muted")}><RollingNumber value={n} /></span>}
-              </button>
-            );
-          })}
-        </div>
-        <div className="flex gap-3 border-t border-line px-5 pt-4">
-          <Button variant="secondary" onClick={() => onChange("all")}>
-            Сбросить
-          </Button>
-          <Button block onClick={onClose}>
-            Показать
-          </Button>
-        </div>
-      </div>
-    </div>
-  );
 }
 
 /** Followers / following list (frame 16). */

@@ -29,7 +29,7 @@ export interface MessageRisk {
 const CATEGORIES: FraudCategory[] = ['phishing_link', 'sms_code', 'fake_delivery', 'prepayment', 'card_data', 'impersonation', 'off_platform', 'pressure', 'other'];
 
 const WARNING: Record<FraudCategory, string> = {
-  phishing_link: 'Ссылка может быть мошеннической. Не вводите данные карты на сторонних сайтах — «безопасной сделки по ссылке» у нас нет',
+  phishing_link: 'Ссылка может быть мошеннической. Не вводите данные карты по ссылке из сообщения. ichiba не принимает платежи',
   sms_code: 'Никому не сообщайте коды из SMS, CVV и срок действия карты — так крадут деньги',
   card_data: 'Никому не сообщайте данные карты, CVV и коды из SMS',
   fake_delivery: 'Доставку оформляйте сами — не переходите по ссылкам «курьерских служб» из чата',

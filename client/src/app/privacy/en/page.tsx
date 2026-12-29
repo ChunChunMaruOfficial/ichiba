@@ -60,8 +60,8 @@ export default function PrivacyEnPage() {
       <aside className="mt-8 max-w-3xl rounded-3xl bg-surface p-5 md:p-6">
         <h2 className="font-semibold">The short version</h2>
         <ul className="mt-3 flex list-disc flex-col gap-1.5 pl-5 text-[15px] leading-relaxed text-ink-2">
-          <li>An account needs only a nickname and an e-mail address. We do not collect passport data; card details are entered on the bank&apos;s page — we never see them.</li>
-          <li>A phone number is optional. If you give one, only the other side of a deal sees it — and only after the seller confirms the deal.</li>
+          <li>You pay the seller directly. For ERIP orders the seller reviews the receipt you send.</li>
+          <li>Delivery requires contact details and an address or pickup point. The seller and carrier may receive these details.</li>
           <li>Listing photos and texts are checked by AI (Google, Mistral, Z.ai) — for autofill, hints and fraud protection.</li>
           <li>We do not sell your data and we do not run advertising trackers.</li>
           <li>
@@ -69,7 +69,7 @@ export default function PrivacyEnPage() {
             <Link href="/settings#danger" className="font-medium text-ink underline underline-offset-4">
               settings
             </Link>{" "}
-            — contacts and profile are erased immediately.
+            once active deals and auctions with your bids are over. See section 8 for records that remain.
           </li>
         </ul>
       </aside>
@@ -95,17 +95,17 @@ export default function PrivacyEnPage() {
                 ["Account", "Nickname; e-mail; contact phone number — if you gave one; password — only as an irreversible hash, if you set one; a Google or Telegram identifier if you sign in with them; the date and version of your consent."],
                 ["Profile", "City, the «about me» text, your clothing sizes and body measurements (optional — for «does it fit» hints), bundle-discount settings."],
                 ["Listings", "Photos and descriptions of items, prices, hand-over options, auction terms. When a photo is uploaded its service metadata (EXIF), including geolocation, is removed."],
-                ["Deals", "Contents, prices and statuses of deals; delivery method; the recipient's name, delivery address and phone number; a note to the seller; tracking number."],
-                ["Payments and payouts", "Amount, status and number of the payment, payment method and the last digits of the card — reported by the bank or payment service; refunds. For sellers — the details needed to pay out proceeds under the consignment agreement (name, UNP, account or card), payout history and consignment reports."],
-                ["Communication", "Chat messages (before a deal is confirmed — with contacts already masked and the kind of masked contact noted: phone, e-mail, link or nickname; the masked contact itself is not stored), price offers, bids and auto-bid limits (only you see the limit), reviews and replies to them, complaints."],
+                ["Orders and shipping", "Items, price, status, comments, tailoring measurements, sender and recipient details, phones, addresses, pickup points, parcel details, shipping cost allocation, tracking number and history. Addresses are also saved in the shipping profile."],
+                ["ERIP", "Seller link or service path, receipt image in chat, review status and seller response. Receipts may show names, amounts, dates, transaction references and bank details. Hide unnecessary details before sending."],
+                ["Communication", "Attachments, shared locations, assistant conversations, private wardrobe notes, brand applications and supporting files. Chat messages (before a deal is confirmed — with contacts already masked and the kind of masked contact noted: phone, e-mail, link or nickname; the masked contact itself is not stored), price offers, bids and auto-bid limits (only you see the limit), reviews and replies to them, complaints."],
                 ["Activity", "Favourites, follows, collections, cart, item views and swipes, photo zooms, time spent on an item page, which items the feed showed you — for recommendations and for the seller's anonymised statistics (how many times an item was viewed, without saying by whom)."],
                 ["Enquiries", "Name, e-mail and the text of a complaint or enquiry sent through the site's form, its subject and our reply."],
-                ["Technical data", "Session cookies; IP address — kept only in RAM to protect against password and code guessing, never written to the database; a log of AI requests (which model and what it answered, without contacts)."],
+                ["Technical data", "Session cookies, device identifiers, IP address for abuse prevention, AI request and output logs."],
                 ["Visit statistics — only with your permission", "Which pages you open, clicks and scrolling, interaction recordings in the catalogue with text and images masked, device and browser, approximate city from your IP address. Collected by Yandex Metrica, Google Analytics and Microsoft Clarity through their cookies — only if you pressed «Allow» in cookie settings."],
               ]}
             />
             <p>
-              <b>We do not collect:</b> passport details, full card numbers or CVV codes (they are entered on the bank&apos;s page; if a card number is written in chat it is masked automatically), special categories of personal data (health, beliefs, etc.).
+              Keep passwords, full card numbers, security codes, passport and health data out of chats and attachments. Text filtering cannot reliably hide such details in images.
             </p>
           </Section>
 
@@ -116,9 +116,10 @@ export default function PrivacyEnPage() {
                 ["Visit statistics", "Understand which pages and features work well and where people get stuck, so we can improve the site. Basis — your consent to analytics cookies; you can withdraw it at any time in «Cookie settings» at the bottom of the page."],
                 ["Running the platform", "Publish listings, carry out deals and auctions, run the chat, show notifications on the site. E-mails are sent with sign-in and password-reset codes and, if you linked an e-mail in the settings, with deal notifications. Basis — the contract (terms of service)."],
                 ["Handling enquiries", "Register a complaint or enquiry, e-mail you its copy with a number and our reply, look into a seller or a deal. Basis — legislation on enquiries and on consumer protection."],
-                ["Payment, delivery and accounting", "Take payment under the sale agreement, hold it until the item is received, pay the item's owner under the consignment agreement or refund the buyer; arrange delivery; keep accounting and tax records and prepare consignment reports. Basis — the contract (terms of service and consignment agreement) and the requirements of the law."],
+                ["Order fulfilment", "Under the user agreement we share order details and tailoring measurements with the seller, display the receipt and review status to the parties, save addresses and assist with shipping quotes, registration and tracking. ichiba does not collect payments."],
                 ["Safety", "Listing moderation, fraud protection in chat, automatic masking of contacts in messages before a deal is confirmed, handling complaints and disputes. Basis — the contract (the «Deals» and «Moderation» sections of the terms of service)."],
                 ["Hints and recommendations", "The «for you» picks, price and size hints, bargaining advice, seller statistics. Basis — the contract (terms of service): this is part of the service you use."],
+                ["Seller verification", "Review brand and shop documents to process applications and meet statutory and contractual duties."],
                 ["Legal requirements", "Answering requests from state bodies in the cases and under the procedure established by law."],
               ]}
             />
@@ -157,25 +158,28 @@ export default function PrivacyEnPage() {
               <li>suspicious chat messages together with a few previous ones — to warn about fraud.</li>
             </ul>
             <p>
-              Besides that, every chat message is checked automatically, before a deal is confirmed, against the rules (no AI and no people involved) for phone numbers, e-mails, nicknames and links. What is found is removed from the text before it is even saved: the original contact is not stored and is seen neither by the other person nor by us. If five such messages from one user pile up in a week, a moderator gets a flag with the number of messages; a human decides on any measures.
+              Besides that, every chat message is checked automatically, before a deal is confirmed, for phone numbers, e-mails, nicknames and links. What is found is removed from the text before it is even saved: the original contact is not stored and is seen neither by the other person nor by us. If five such messages from one user pile up in a week, a moderator gets a flag with the number of messages; a human decides on any measures.
             </p>
-            <p>We do not pass your phone number, e-mail or password to the models. But a listing or message text may contain things you wrote yourself — keep that in mind.</p>
+            <p>Assistant queries, messages and images can contain personal information. Avoid unnecessary details. Photo search processes images and their vector representations.</p>
             <p>Automated moderation may refuse to publish a listing if it breaks the rules (for example, contacts in the description, or the photo does not look like the item). You will see the reason, can fix the listing and submit it again. Takedowns of published listings and account blocks are decided by a human moderator and can be appealed.</p>
           </Section>
 
           <Section id="sharing" n={6} title="Who the data is shared with">
             <ul>
               <li>
-                <b>Other users.</b> Everyone sees your nickname, wardrobe, listings, reviews and rating. The phone number and delivery address are seen only by the other side of a deal, after it is confirmed.
+                <b>Users.</b> Nicknames, published listings, reviews and ratings may be public. Private wardrobe entries are not published. Sellers receive order details including measurements for tailoring. Contact and delivery details become available for handover after confirmation.
               </li>
               <li>
-                <b>Processors</b> that help us operate under contract and only to the extent needed: OOO «Nadyozhnye Programmy» (hoster.by, Belarus) — hosting of the site, application server, database and photo storage, sending confirmation codes and service e-mails; Cloudflare — backups of the database and photos; Google — sign-in with Google and the Gemini models; Telegram — sign-in with Telegram (your Telegram ID, name and nickname) and, if you connected the bot, notifications in it (texts of deal, price-offer and message notifications); Mistral AI and Z.ai — AI models; OOO «Yandex» (Yandex Metrica), Google (Google Analytics) and Microsoft (Clarity) — visit statistics, only if you allowed it.
+                <b>Service providers</b> depending on the features used: OOO «Nadyozhnye Programmy» (hoster.by, Belarus) — hosting of the site, application server, database and photo storage, sending confirmation codes and service e-mails; Cloudinary — media storage and delivery if enabled; Cloudflare — backups of the database and photos; Google — sign-in with Google and the Gemini models; Telegram — sign-in with Telegram (your Telegram ID, name and nickname) and, if you connected the bot, notifications in it (texts of deal, price-offer and message notifications); Mistral AI and Z.ai — AI models; OOO «Yandex» (Yandex Metrica), Google (Google Analytics) and Microsoft (Clarity) — visit statistics, only if you allowed it.
               </li>
               <li>
-                <b>The bank or payment service</b> — payment and refund data, to take payment and settle with the item&apos;s owner.
+                <b>Seller and reviewers.</b> Your ERIP receipt appears in the order chat. Moderators may access the conversation in a dispute. You pay through your bank using the seller’s details.
               </li>
               <li>
-                <b>Delivery services</b> (Belpochta, Evropochta, CDEK — as they are connected) — the recipient&apos;s and sender&apos;s name, phone number and address, for that one shipment only.
+                <b>Carriers.</b> CDEK may receive route and parcel details before checkout for pickup searches and quotes. Shipment registration sends names and phone numbers of both parties, service points, courier destination address where applicable, order and item details, values, weight and dimensions. Tracking uses the shipment ID. For manual shipping the seller supplies the necessary details to the chosen carrier, such as Belpochta or Evropochta.
+              </li>
+              <li>
+                <b>Maps.</b> When a map loads, the tile provider (OpenStreetMap by default) receives the IP address and requested map area. A location you share is stored in the chat and shown to the recipient.
               </li>
               <li>
                 <b>State bodies</b> — only on a lawful request, plus the information we must report under tax and accounting law.
@@ -189,14 +193,14 @@ export default function PrivacyEnPage() {
               rows={[
                 ["European Union", "Cloudflare, Inc. (USA) — backups of the database and photos in the R2 storage («West Europe» region). The site itself, the application server, the database and the photos are hosted in Belarus."],
                 ["USA", "Google LLC — sign-in with Google, the Gemini models, Google Analytics. Microsoft Corporation — Clarity. Statistics only with your consent."],
-                ["Russia", "OOO «Yandex» — Yandex Metrica, only with your consent to analytics cookies."],
+                ["Russia", "CDEK — shipping quotes, registration and tracking. OOO «Yandex» — Yandex Metrica, only with your consent to analytics cookies."],
                 ["France (EU)", "Mistral AI — AI models."],
                 ["UAE", "Telegram FZ-LLC — sign-in with Telegram (Telegram ID, name, nickname and profile photo) and notifications in the bot, if you connected it."],
                 ["Singapore, China", "Z.ai (Zhipu AI) — the GLM models."],
               ]}
             />
             <p>
-              An adequate level of protection for the rights of personal data subjects is ensured in the member states of the European Union and in Russia (the list is approved by the order of the National Centre for Personal Data Protection of 15 November 2021 No. 14) and is not ensured in the USA, the UAE, Singapore or China. This means that if something goes wrong it can be harder to defend your rights there, and state bodies&apos; access to data is regulated differently than in Belarus. We transfer the minimum of data and do so on the basis of your consent, which you give when creating an account. You can withdraw it at any time by writing to us or deleting your account; without these processors the platform cannot work, so after a withdrawal the account is deleted.
+              Access rules and remedies may differ abroad. Transfers to countries without adequate protection require a legal basis under Belarusian law. Where consent is requested it can be withdrawn as described in section 10. Analytics cookies are controlled separately.
             </p>
           </Section>
 
@@ -204,17 +208,17 @@ export default function PrivacyEnPage() {
             <Table
               rows={[
                 ["Account and profile", "As long as the account exists."],
-                ["After an account is deleted", "Nickname, e-mail, phone number, password, profile, measurements, favourites, follows, notifications, looks, journal articles and brand questionnaires are deleted immediately. Photos and videos — all of them, including photos of sold items, the avatar and chat media — are unpublished immediately, and the files and the photo-search data built from them are deleted from the server within 24 hours. Deals, correspondence and reviews stay with the other party in anonymised form: the nickname becomes «deleted_…», contacts and addresses are erased, item photos are gone."],
+                ["Account deletion", "We clear the profile, address book, measurements, shared coordinates and recipient contact fields in orders. A technical alias replaces the nickname. Media are unpublished and queued for cleanup. Deal history, ERIP status, reviews and chat text may remain, including details you typed. Deletion does not remove seller or carrier copies."],
                 ["Backups", "Database backups are kept for 14 days; photo and video backups — while the file exists on the server plus 13 days after its deletion. So across all backups deleted data is gone within 15 days."],
                 ["Confirmation codes", "Up to 24 hours."],
                 ["AI request log", "90 days."],
                 ["Read notifications", "180 days."],
                 ["Views and swipes for recommendations", "12 months."],
                 ["Which items the feed showed (without opening)", "14 days."],
-                ["Payments, payouts and consignment reports", "As long as accounting and tax law requires — including after the account is deleted."],
+                ["Service email queue", "Sent and failed entries are scheduled for deletion 30 days after creation."],
               ]}
             />
-            <p>Deletion on these timelines runs automatically every day.</p>
+            <p>Technical cleanup runs daily. Contact {LEGAL.email} about retention of a specific order, receipt or complaint.</p>
           </Section>
 
           <Section id="cookies" n={9} title="Cookies and browser storage">
@@ -243,12 +247,12 @@ export default function PrivacyEnPage() {
             <ul>
               <li>get information about the processing of your data — we answer within 5 business days;</li>
               <li>correct your data — most of it can be changed in the settings, the rest on request, within 15 days;</li>
-              <li>withdraw consent and demand that processing stop and the data be deleted — delete the account in the settings or write to us, within 15 days;</li>
+              <li>withdraw consent and request cessation and deletion where applicable. The review period is 15 days;</li>
               <li>once a year, free of charge, get the list of whom your data was shared with — within 15 days;</li>
               <li>appeal our actions to the National Centre for Personal Data Protection of the Republic of Belarus or to a court.</li>
             </ul>
             <p>
-              To exercise a right, write to <b>{LEGAL.email}</b> from the address linked to your account, or file a written application at the operator&apos;s legal address: {LEGAL.address}. Withdrawing consent does not affect the lawfulness of processing before the withdrawal; without consent we cannot keep providing the service, so the account will be deleted.
+              For requests under Articles 10–13 of Law No. 99-З, send a signed paper application to {LEGAL.address} or an electronic document with a digital signature. Include your full name, address, date of birth, request and identification details where required by law. Contact <b>{LEGAL.email}</b> for guidance. Withdrawal does not affect past processing or processing on another lawful basis.
             </p>
           </Section>
 
@@ -257,7 +261,7 @@ export default function PrivacyEnPage() {
               <li>the connection to the site is encrypted (HTTPS);</li>
               <li>passwords are stored only as hashes, confirmation codes too; the number of input attempts is limited;</li>
               <li>the sign-in cookie is inaccessible to page scripts; sessions of blocked and deleted accounts are terminated;</li>
-              <li>EXIF data with geolocation is removed from photos; card numbers in chat are masked;</li>
+              <li>EXIF data with geolocation is removed from photos; detected card numbers in chat text are masked;</li>
               <li>staff access to data is limited to moderation and support tasks.</li>
             </ul>
           </Section>

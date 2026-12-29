@@ -169,12 +169,12 @@ function Shipment({ id, me }: { id: string; me: Me }) {
                 {manual && <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => setDraftOpen(true)}>
                   Черновик отправления
                 </Button>}
+                {carrier && manual && (
+                  <a href={sites[carrier]} target="_blank" rel="noreferrer" className="ml-auto w-fit text-sm text-indigo hover:underline">
+                    Открыть сайт службы <IconArrowUpRight />
+                  </a>
+                )}
               </div>
-              {carrier && manual && (
-                <a href={sites[carrier]} target="_blank" rel="noreferrer" className="w-fit text-sm text-indigo hover:underline">
-                  Открыть сайт службы <IconArrowUpRight />
-                </a>
-              )}
             </form>
           )}
         </section>
