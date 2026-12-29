@@ -30,7 +30,7 @@ function ToChat({ id }: { id: string }) {
   if (missing)
     return (
       <EmptyState title="Сделка не найдена">
-        <ButtonLink href="/purchases">Мои покупки</ButtonLink>
+        <ButtonLink href="/purchases">Мои заказы</ButtonLink>
       </EmptyState>
     );
   return (

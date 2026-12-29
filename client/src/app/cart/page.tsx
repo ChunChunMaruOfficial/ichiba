@@ -28,7 +28,7 @@ export default function CartPage() {
   const { me, loading } = useSession();
   if (loading) {
     return (
-      <div className="mx-auto flex max-w-[1280px] flex-col gap-10 px-4 py-6 md:px-6 md:py-10">
+      <div className="page-wide flex flex-col gap-10 py-6 md:py-10">
         <Skeleton className="h-10 w-48" />
         <Skeleton className="h-56 rounded-3xl" />
       </div>
@@ -348,7 +348,7 @@ function Cart({ me }: { me: Me | null }) {
   );
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 py-6 md:px-6 md:py-10">
+    <div className="page-wide py-6 md:py-10">
       <TitleWithKanji kanji="買物籠">
         <h1 className="rise text-3xl font-bold tracking-tight md:text-4xl">
           Корзина{cards.length > 0 && <span className="ml-2 text-xl font-normal text-muted">· {itemsLabel(cards.reduce((n, i) => n + quantity(i), 0))}</span>}
@@ -366,7 +366,7 @@ function Cart({ me }: { me: Me | null }) {
             </Link>
           ) : (
             <Link href="/purchases" className="font-semibold underline">
-              Мои покупки
+              Мои заказы
             </Link>
           )}
         </div>

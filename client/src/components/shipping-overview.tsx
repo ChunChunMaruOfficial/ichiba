@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 import { carriers, type Recipient } from "./shipping";
 import { KanjiLabel } from "./sections";
 
-import { Skeleton } from "./ui";
+import { HeadingAction, Skeleton } from "./ui";
 
 const stages = [
   ["WAITING_HANDOVER", "К отправке", "M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10 M7.5 5l9 4v4"],
@@ -64,7 +64,7 @@ export function ShippingOverview({ userId }: { userId: string }) {
             </button>
           ))}
         </div>
-        <Link className="ml-auto text-sm hover:underline" href={`/sales/shipping?tab=${stage}`}>Все отправления →</Link>
+        <HeadingAction className="ml-auto" href={`/sales/shipping?tab=${stage}`} icon="shipping" label="Все отправления" />
       </div>
       {error ? <button className="mt-4 underline" onClick={() => void mutate()}>Загрузить доставки ещё раз</button>
         : isLoading || !data ? <Skeleton className="h-36 rounded-2xl" />

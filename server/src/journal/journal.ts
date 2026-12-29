@@ -16,6 +16,7 @@ import { slugify } from '../seo/seo.js';
 import { IndexNow } from '../seo/seo.service.js';
 import { findDuplicate } from './duplicate.js';
 import { linkButton, TelegramNotifier } from '../telegram/notifier.js';
+import { linkReports } from './links.js';
 import { PUBLIC_PROFILE } from '../users/visibility.js';
 
 /**
@@ -53,6 +54,7 @@ const DraftDto = z.object({
   /** The author marked the text (or the cover) as made with AI help; shown as a note on the page (Google: AI content is fine when it is useful and reviewed). */
   aiAssisted: z.boolean().optional(),
 });
+const RevisionDto = DraftDto.required({ title: true, rubric: true, description: true, body: true }).extend({ updatedAt: z.string().datetime() });
 const ReleaseDto = z.object({ publishAt: z.string().datetime().optional() }).strict();
 const ReasonDto = z.object({ reason: z.string().trim().min(3, 'Напишите причину — её увидит автор').max(1000) });
 
@@ -187,7 +189,8 @@ export class JournalService {
 
   async mine(userId: string) {
     const rows = await this.prisma.journalArticle.findMany({ where: { authorId: userId, editorial: false }, orderBy: { updatedAt: 'desc' }, include: { cover: coverSelect } });
-    return { items: rows.map((r) => ({ ...this.serialize(r), body: undefined })) };
+    const reports = await linkReports(this.prisma, rows);
+    return { items: rows.map((r, i) => ({ ...this.serialize(r), links: reports[i], body: undefined })) };
   }
 
   async one(userId: string, id: string, editorial = false) {
@@ -388,6 +391,38 @@ export class JournalService {
 
   // ---------- the admin's queue ----------
 
+  private async revisionRow(id: string) {
+    const row = await this.prisma.journalArticle.findUnique({ where: { id }, include: { cover: coverSelect } });
+    if (!row || (row.status !== 'PUBLISHED' && row.status !== 'PENDING')) {
+      throw new NotFoundException({ message: 'Статья уже не на проверке или снята с публикации' });
+    }
+    return row;
+  }
+
+  async revision(id: string) {
+    return this.serialize(await this.revisionRow(id));
+  }
+
+  async revise(admin: AuthUser, id: string, dto: z.infer<typeof RevisionDto>) {
+    const row = await this.revisionRow(id);
+    if (dto.coverId !== undefined && dto.coverId !== row.coverId) await this.checkCover(admin.id, dto.coverId, id);
+    const fields = {
+      title: normalize(dto.title), description: normalize(dto.description), rubric: dto.rubric,
+      body: normalize(dto.body), coverId: dto.coverId,
+    };
+    this.validateArticle(fields);
+    const { count } = await this.prisma.journalArticle.updateMany({
+      where: { id, status: row.status, updatedAt: new Date(dto.updatedAt) },
+      data: fields,
+    });
+    if (!count) throw new ConflictException({ message: 'Статья уже изменилась. Скопируйте правки и обновите страницу.' });
+    await this.log(admin.id, id, 'journal_edit', fields.title);
+    if (row.publishedAt && row.publishedAt <= new Date() && row.status === 'PUBLISHED') {
+      background(this.indexNow.submit([this.urlOf(row.slug)]), 'journal-indexnow');
+    }
+    return { ok: true };
+  }
+
   async release(admin: AuthUser, id: string, publishAt?: string) {
     const row = await this.own(admin.id, id, true);
     this.validateArticle(row);
@@ -440,9 +475,10 @@ export class JournalService {
       }),
       this.prisma.journalArticle.count({ where: { status: 'PENDING' } }),
     ]);
+    const reports = await linkReports(this.prisma, rows);
     return {
       pending,
-      items: rows.map((r) => ({ ...this.serialize(r), scheduled: status === 'SCHEDULED', aiVerdict: r.aiVerdict, reviewedAt: r.reviewedAt, reviewedBy: r.reviewedBy, author: r.author })),
+      items: rows.map((r, i) => ({ ...this.serialize(r), links: reports[i], scheduled: status === 'SCHEDULED', aiVerdict: r.aiVerdict, reviewedAt: r.reviewedAt, reviewedBy: r.reviewedBy, author: r.author })),
     };
   }
 
@@ -561,6 +597,16 @@ export class AdminJournalController {
   list(@CurrentUser() admin: AuthUser, @Query('status') status = 'PENDING') {
     const allowed = ['DRAFT', 'SCHEDULED', 'PENDING', 'PUBLISHED', 'REJECTED', 'AI_REJECTED', 'all'];
     return this.journal.adminList(allowed.includes(status) ? status : 'PENDING', admin.id);
+  }
+
+  @Get('revisions/:id')
+  revision(@Param('id', ParseUUIDPipe) id: string) {
+    return this.journal.revision(id);
+  }
+
+  @Patch('revisions/:id')
+  revise(@CurrentUser() admin: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(RevisionDto)) dto: z.infer<typeof RevisionDto>) {
+    return this.journal.revise(admin, id, dto);
   }
 
   @Post('drafts')

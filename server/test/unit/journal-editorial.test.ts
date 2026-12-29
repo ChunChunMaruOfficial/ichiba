@@ -59,3 +59,23 @@ test('the article minimum is 1500 characters', async () => {
   await service.release(admin, row.id, date);
   assert.equal(row.publishedAt?.toISOString(), date);
 });
+
+test('only an admin revision can change submitted text, without republishing', async () => {
+  const { service, row } = fixture();
+  const edit = { rubric: row.rubric, title: 'Как хранить пальто', body: row.body, description: row.description, updatedAt: row.updatedAt.toISOString() };
+  await assert.rejects(service.revise(admin, row.id, edit));
+  row.editorial = false;
+  row.status = 'PENDING';
+  await assert.rejects(service.update(row.authorId, row.id, edit));
+  await assert.rejects(service.revise(admin, row.id, { ...edit, body: 'short' }));
+  await service.revise(admin, row.id, edit);
+  assert.equal(row.status, 'PENDING');
+  assert.equal(row.title, edit.title);
+  row.status = 'PUBLISHED';
+  const scheduled = new Date(Date.now() + 60000);
+  row.publishedAt = scheduled;
+  await assert.rejects(service.update(row.authorId, row.id, edit));
+  await service.revise(admin, row.id, { ...edit, title: 'Как почистить пальто' });
+  assert.equal(row.status, 'PUBLISHED');
+  assert.equal(row.publishedAt, scheduled);
+});

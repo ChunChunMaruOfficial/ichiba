@@ -65,7 +65,7 @@ export default async function BrandsPage({ searchParams }: { searchParams: Promi
   ];
 
   return (
-    <div className="mx-auto max-w-[1280px] px-4 pb-12 pt-4 md:px-6">
+    <div className="page-standard pb-12 pt-4">
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(ld)} />
       <nav aria-label="Хлебные крошки" className="mb-5 text-sm text-muted">
         <Link href={resale ? "/resale" : "/"} className="hover:text-ink">{resale ? "Вторичка" : "Главная"}</Link> / <span className="text-ink-2">Бренды</span>

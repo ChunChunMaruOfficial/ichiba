@@ -11,7 +11,7 @@ import { MdPreview } from "@/components/journal/md-preview";
 import { RequireAuth } from "@/components/require-auth";
 import { useSession } from "@/components/session";
 import { useToast } from "@/components/toast";
-import { Badge, Button, ButtonLink, IconCamera, IconChevronDown, IconPlus, IconX, Spinner } from "@/components/ui";
+import { HeadingAction, Badge, Button, ButtonLink, IconCamera, IconChevronDown, IconPlus, IconX, Spinner } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { AUTHOR_BIO_MAX, AUTHOR_BIO_MIN, AUTHOR_NAME_MAX, authorNameError, sameAsError, sameAsLabel, SAME_AS_MAX } from "@/lib/journal-author";
 import { articleErrors, ARTICLE_LIMITS, ARTICLE_STATUS, editable, type MyArticle } from "@/lib/journal-drafts";
@@ -75,13 +75,18 @@ export function JournalEditor({ editorial = false }: { editorial?: boolean }) {
 }
 
 function Editor({ me, editorial }: { me: Me; editorial: boolean }) {
-  const drafts = editorial ? "/admin/journal/drafts" : "/journal/mine";
   const [later, setLater] = useState(false);
   const [publishAt, setPublishAt] = useState("");
   const router = useRouter();
   const params = useSearchParams();
   const toast = useToast();
   const idParam = params.get("id");
+  const revision = editorial && !!idParam && params.get("edit") === "1";
+  const drafts = revision ? "/admin/journal/revisions" : editorial ? "/admin/journal/drafts" : "/journal/mine";
+  const [cropSrc, setCropSrc] = useState<string | null>(null);
+  useEffect(() => () => {
+    if (cropSrc?.startsWith("blob:")) URL.revokeObjectURL(cropSrc);
+  }, [cropSrc]);
 
   const [article, setArticle] = useState<MyArticle | null>(null);
   const [loading, setLoading] = useState(!!idParam);
@@ -140,7 +145,7 @@ function Editor({ me, editorial }: { me: Me; editorial: boolean }) {
   const fileInput = useRef<HTMLInputElement>(null);
 
   const status = article?.status ?? "DRAFT";
-  const canEdit = editable(status);
+  const canEdit = revision ? !!article : editable(status);
 
   // An article opened by its id: the fields come from the server once.
   // Loaded once per id (not cancelled on cleanup: a second effect run in development must not lose the answer).
@@ -174,6 +179,7 @@ function Editor({ me, editorial }: { me: Me; editorial: boolean }) {
    * the first save creates the article and puts its id in the address. A failed save keeps its changes for the next.
    */
   const flush = useCallback(async (): Promise<void> => {
+    if (revision) return;
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
     for (;;) {
@@ -214,13 +220,14 @@ function Editor({ me, editorial }: { me: Me; editorial: boolean }) {
       running.current = null;
       if (!ok) return;
     }
-  }, [drafts, editorial, router, toast]);
+  }, [drafts, editorial, revision, router, toast]);
 
   const set = <K extends keyof Fields>(k: K, v: Fields[K]) => {
     setF((prev) => ({ ...prev, [k]: v }));
     dirty.current = { ...dirty.current, [k]: v };
     setErrors((e) => ({ ...e, [k]: "" }));
     setSave("idle");
+    if (revision) return;
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => void flush(), SAVE_AFTER_MS);
   };
@@ -239,8 +246,26 @@ function Editor({ me, editorial }: { me: Me; editorial: boolean }) {
     };
   }, [flush]);
 
-  const pickCover = async (file: File | undefined) => {
-    if (!file) return;
+  const pickCover = async (file?: File) => {
+    if (!file || upload !== null) return;
+    // Browsers without HEIC decoding can use the JPEG returned by the media service.
+    if (/^image\/hei[cf]$/i.test(file.type) || /\.hei[cf]$/i.test(file.name)) {
+      setUpload(0);
+      try {
+        const photo = await uploadPhoto(file, setUpload);
+        setCropSrc(photo.urls.l);
+      } catch (e) {
+        toast(e instanceof Error ? e.message : "Не удалось открыть фото", { tone: "error" });
+      } finally {
+        setUpload(null);
+      }
+    } else {
+      setCropSrc(URL.createObjectURL(file));
+    }
+  };
+
+  const uploadCover = async (file: File) => {
+    setCropSrc(null);
     setUpload(0);
     try {
       const photo = await uploadPhoto(file, (share) => setUpload(share));
@@ -353,6 +378,14 @@ function Editor({ me, editorial }: { me: Me; editorial: boolean }) {
     }
     setSubmitting(true);
     try {
+      if (revision && article) {
+        await api(`${drafts}/${article.id}`, { method: "PATCH", body: { ...f, updatedAt: article.updatedAt } });
+        dirty.current = {};
+        toast("Изменения сохранены");
+        const scheduled = article.publishedAt && Date.parse(article.publishedAt) > Date.now();
+        router.replace("/admin/journal?tab=" + (scheduled ? "SCHEDULED" : status));
+        return;
+      }
       await flush();
       if (!id.current || Object.keys(dirty.current).length) {
         toast("Не удалось сохранить статью. Проверьте соединение и попробуйте снова.", { tone: "error" });
@@ -490,7 +523,6 @@ function Editor({ me, editorial }: { me: Me; editorial: boolean }) {
 
   const words = countWords(f.body);
   const rubric = rubricOrOwn(f.rubric);
-  // The switch sits under the text: the other view is read from its top, so the page goes there if that is out of sight.
   const switchMode = (m: typeof mode) => {
     if (m === mode) return;
     setMode(m);
@@ -507,14 +539,15 @@ function Editor({ me, editorial }: { me: Me; editorial: boolean }) {
   };
 
   return (
-    <div className={clsx("mx-auto max-w-[1180px] pb-16 pt-4", !editorial && "px-4 md:px-6")}>
+    <div className={clsx("pb-16 pt-4", editorial ? "w-full min-w-0" : "page-standard")}>
+      {cropSrc && <AvatarCropper key={cropSrc} cover src={cropSrc} open onClose={() => setCropSrc(null)} onSave={(file) => void uploadCover(file)} />}
       <nav aria-label="Хлебные крошки" className="mb-4 text-sm text-muted">
         <Link href="/journal" className="hover:text-ink">
           Журнал
         </Link>{" "}
         /{" "}
-        <Link href={editorial ? "/admin/journal?tab=DRAFT" : "/journal/mine"} className="hover:text-ink">
-          {editorial ? "Черновики редакции" : "Мои статьи"}
+        <Link href={revision ? "/admin/journal?tab=" + status : editorial ? "/admin/journal?tab=DRAFT" : "/journal/mine"} className="hover:text-ink">
+          {revision ? "Статьи" : editorial ? "Черновики редакции" : "Мои статьи"}
         </Link>{" "}
         / <span className="text-ink-2">{article ? "Статья" : "Новая статья"}</span>
       </nav>
@@ -522,28 +555,49 @@ function Editor({ me, editorial }: { me: Me; editorial: boolean }) {
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-12">
         <div className="min-w-0">
           <div ref={topRef} />
-          <StatusBanner article={article} onWithdraw={withdraw} />
+          {revision ? (
+            <p className="mb-4 text-sm text-indigo">Изменения применятся только после нажатия «Сохранить изменения».</p>
+          ) : <StatusBanner article={article} onWithdraw={withdraw} />}
+          <div role="radiogroup" aria-label="Вид" className="mb-5 flex w-fit max-w-full rounded-full bg-surface p-0.5 text-sm shadow-[inset_0_0_0_1px_var(--line-strong)]">
+            {(
+              [
+                ["edit", "Текст"],
+                ["preview", "Как увидят читатели"],
+              ] as const
+            ).map(([m, label]) => (
+              <button
+                key={m}
+                type="button"
+                role="radio"
+                aria-checked={mode === m}
+                onClick={() => switchMode(m)}
+                className={clsx("min-h-9 rounded-full px-3 font-medium transition-colors", mode === m ? "ink-choice is-on text-accent-ink" : "ink-choice text-ink-2 hover:text-ink")}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
 
           {mode === "preview" ? (
-            <article className="mx-auto max-w-[42rem]">
+            <article className="mx-auto max-w-[42rem] [overflow-wrap:anywhere]">
               {rubric && <p className="text-sm font-medium text-indigo">{rubric.name}</p>}
               <h1 className="mt-2 text-3xl font-semibold leading-[1.1] tracking-tight [text-wrap:balance] md:text-[2.75rem]">
                 {f.title || "Заголовок статьи"}
               </h1>
               <p className="mt-4 text-lg leading-relaxed text-ink-2 md:text-[19px]">{f.description || "Подводка: о чём статья, в двух-трёх предложениях."}</p>
-              <p className="mt-5 text-sm text-muted">
-                {editorial ? [authorPreview.name, authorPreview.role].join(" · ") : "@"+me.username} · {Math.max(1, Math.round(words / 180))} мин чтения
-              </p>
               {cover && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={cover.urls.l} alt="" className="mt-8 aspect-[3/2] w-full rounded-3xl object-cover" />
+                <img src={cover.urls.l} alt="" className="mt-8 aspect-[3/2] w-full rounded-3xl object-contain" />
               )}
               <div className="mt-8">
                 <MdPreview source={f.body} />
               </div>
+              <p className="mt-5 text-sm text-muted">
+                {revision && !article?.editorial ? "Автор статьи" : editorial ? [authorPreview.name, authorPreview.role].join(" · ") : "@"+me.username} · {Math.max(1, Math.round(words / 180))} мин чтения
+              </p>
             </article>
           ) : (
-            <fieldset disabled={!canEdit || submitting} className="flex min-w-0 flex-col gap-7 disabled:opacity-80">
+            <fieldset disabled={!canEdit || submitting || upload !== null} className="flex min-w-0 flex-col gap-7 disabled:opacity-80">
               {/* The cover: one photo, shown 3:2 at the top of the article and on its card. */}
               <div>
                 <input
@@ -551,16 +605,19 @@ function Editor({ me, editorial }: { me: Me; editorial: boolean }) {
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
                   className="sr-only"
-                  onChange={(e) => void pickCover(e.target.files?.[0])}
+                  onChange={(e) => { void pickCover(e.target.files?.[0]); e.target.value = ""; }}
                   tabIndex={-1}
                   aria-hidden
                 />
                 {cover ? (
                   <div className="group relative overflow-hidden rounded-3xl">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={cover.urls.l} alt="Обложка статьи" className="aspect-[3/2] w-full object-cover" />
+                    <img src={cover.urls.l} alt="Обложка статьи" className="aspect-[3/2] w-full object-contain" />
                     {canEdit && (
-                      <div className="absolute right-3 top-3 flex gap-2">
+                      <div className="absolute right-3 top-3 flex flex-wrap justify-end gap-2">
+                        <button type="button" onClick={() => setCropSrc(cover.urls.l)} className="on-photo rounded-full px-3 py-1.5 text-sm font-medium text-ink">
+                          Кадрировать
+                        </button>
                         <button
                           type="button"
                           onClick={() => fileInput.current?.click()}
@@ -602,7 +659,7 @@ function Editor({ me, editorial }: { me: Me; editorial: boolean }) {
                       <>
                         <IconCamera className="size-7" />
                         <span className="text-sm font-medium">Обложка — нажмите или перетащите фото</span>
-                        <span className="text-xs text-muted">Горизонтальное, от 1200 px по ширине. Можно и без обложки</span>
+                        <span className="text-xs text-muted">Фото любого формата можно вписать целиком или кадрировать</span>
                       </>
                     )}
                   </button>
@@ -727,15 +784,15 @@ function Editor({ me, editorial }: { me: Me; editorial: boolean }) {
                 </p>
                 <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
                   {errors.description ? <p id="error-description" role="alert" className="mt-2 w-fit rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{errors.description}</p> : <span />}
-                  <button
+                  {!revision && <button
                     type="button"
                     onClick={() => void suggestSeo()}
                     disabled={suggesting || !canEdit}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-ink-2 ring-1 ring-line-strong transition-colors hover:text-ink disabled:opacity-50"
+                    className="inline-flex max-w-full items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-ink-2 ring-1 ring-line-strong transition-colors hover:text-ink disabled:opacity-50"
                   >
                     {suggesting ? <Spinner className="size-3.5" /> : <span aria-hidden>✨</span>}
                     {suggesting ? "Придумываем…" : "Предложить заголовок и подводку (ИИ)"}
-                  </button>
+                  </button>}
                 </div>
               </div>
 
@@ -835,9 +892,7 @@ function Editor({ me, editorial }: { me: Me; editorial: boolean }) {
                   Автор
                 </h2>
                 {!editorial && !authorEdit && (
-                  <Button variant="ghost" size="sm" onClick={() => { setAuthor(authorFromMe(me)); setAuthorEdit(true); setAuthorError(""); }}>
-                    Изменить
-                  </Button>
+                  <HeadingAction icon="write" label="Изменить" onClick={() => { setAuthor(authorFromMe(me)); setAuthorEdit(true); setAuthorError(""); }} />
                 )}
               </div>
 
@@ -1003,11 +1058,11 @@ function Editor({ me, editorial }: { me: Me; editorial: boolean }) {
             </section>
           )}
 
-          {/* Under the text: where the article is, whether it is saved, and the two views. */}
+          {/* Save status */}
           <div className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-2">
             {status !== "DRAFT" && <Badge tone={ARTICLE_STATUS[status].tone}>{ARTICLE_STATUS[status].label}</Badge>}
             <span className="text-xs text-muted" aria-live="polite">
-              {save === "saving"
+              {revision ? "Сохранение вручную" : save === "saving"
                 ? "Сохраняем…"
                 : save === "error"
                   ? "Не сохранилось — попробуем ещё раз"
@@ -1017,30 +1072,11 @@ function Editor({ me, editorial }: { me: Me; editorial: boolean }) {
                       ? "Сохранено"
                       : null}
             </span>
-            <div role="radiogroup" aria-label="Вид" className="ml-auto flex rounded-full bg-surface p-0.5 text-sm shadow-[inset_0_0_0_1px_var(--line-strong)]">
-              {(
-                [
-                  ["edit", "Текст"],
-                  ["preview", "Как увидят читатели"],
-                ] as const
-              ).map(([m, label]) => (
-                <button
-                  key={m}
-                  type="button"
-                  role="radio"
-                  aria-checked={mode === m}
-                  onClick={() => switchMode(m)}
-                  className={clsx("h-8 rounded-full px-3.5 font-medium transition-colors", mode === m ? "ink-choice is-on text-accent-ink" : "ink-choice text-ink-2 hover:text-ink")}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
           </div>
 
           {canEdit && (
             <div className="mt-6 flex min-w-0 max-w-full flex-col items-stretch gap-3 md:items-end">
-                {editorial && (
+                {editorial && !revision && (
                   <>
                     <label className="flex items-center gap-2 text-sm">
                       <input type="checkbox" className="wa-switch" checked={later} disabled={submitting} onChange={(e) => setLater(e.target.checked)} />
@@ -1056,7 +1092,7 @@ function Editor({ me, editorial }: { me: Me; editorial: boolean }) {
                   </>
                 )}
                 <Button size="lg" loading={submitting} disabled={authorBusy || suggesting || upload !== null || (editorial && later && !publishAt)} onClick={() => void submit()}>
-                  {editorial ? (later ? "Запланировать" : "Опубликовать сейчас") : submitting ? "Отправляем…" : status === "DRAFT" ? "Отправить на проверку" : "Отправить снова"}
+                  {revision ? "Сохранить изменения" : editorial ? (later ? "Запланировать" : "Опубликовать сейчас") : submitting ? "Отправляем…" : status === "DRAFT" ? "Отправить на проверку" : "Отправить снова"}
                 </Button>
             </div>
           )}

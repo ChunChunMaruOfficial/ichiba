@@ -95,7 +95,7 @@ export default async function SellerWardrobePage({ params }: Props) {
       {ld && <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(ld)} />}
       <WardrobeClient username={username} initial={w as unknown as FullWardrobe | undefined} />
       {journal.length > 0 && (
-        <section className="mx-auto w-full max-w-[1280px] px-4 pb-12 md:px-6" aria-labelledby="journal-title">
+        <section className="page-wide pb-12" aria-labelledby="journal-title">
           <h2 id="journal-title" className="text-2xl font-bold leading-tight md:text-[28px]">
             Статьи в журнале
           </h2>

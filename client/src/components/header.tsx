@@ -23,7 +23,7 @@ import { CatalogButton, MobileCatalog } from "./catalog-nav";
 import { Wordmark } from "./logo";
 import { PhotoSearchButton, usePhotoSearch } from "./photo-search-button";
 import { useMeta, useSession } from "./session";
-import { IconBag, IconBell, IconChart, IconChevronLeft, IconHanger, IconHeart, IconHome, IconMessage, IconPlus, IconReceipt, IconSearch, IconSettings, IconTag, IconUsers, IconX } from "./ui";
+import { IconBag, IconBell, IconChart, IconChevronLeft, IconHanger, IconHeart, IconHome, IconMessage, IconPlus, IconReceipt, IconSearch, IconSettings, IconTag, IconTruck, IconUsers, IconX } from "./ui";
 
 function Logo({ className }: { className?: string }) {
   // The wave (globals.css · .wm-wave) plays once per hover on desktop and per tap on phones.
@@ -320,18 +320,30 @@ function AccountMenu() {
     return () => document.removeEventListener("pointerdown", onDoc);
   }, []);
   if (!me) return null;
-  // Brands have statistics in the header, so their cart lives in this menu.
-  // Seller tools appear once something is listed; the admin area is reached by URL only; sign-out is in settings.
-  const links: Array<[string, string, typeof IconHome, number?]> = [
+  const attention = me.pendingSales + me.pendingOffers;
+  type MenuItem = [string, string, typeof IconHome, number?];
+  const groups: MenuItem[][] = me.isBrand ? [
+    [
+      ["/wardrobe", "Кабинет бренда", IconHome],
+      ["/sales", "Продажи", IconTag, attention],
+      ["/sales/stats", "Аналитика", IconChart],
+      ["/sales/shipping", "Отправления", IconTruck],
+      ["/seller/reviews", "Отзывы", IconMessage],
+      ["/settings", "Настройки", IconSettings],
+    ],
+    [
+      ["/purchases", "Мои заказы", IconReceipt],
+      ["/favorites", "Избранное", IconHeart],
+      ["/following", "Подписки", IconUsers],
+      ["/cart", "Корзина", IconBag, me.cartCount],
+    ],
+  ] : [[
     ["/wardrobe", "Мой гардероб", IconHanger],
-    ["/wardrobe?space=wear", "Мои вещи", IconTag],
-    ["/purchases", "Мои покупки", IconReceipt],
-    ...(me.isSeller ? ([["/sales", "Продажи и статистика", IconChart, me.pendingSales + me.pendingOffers]] as Array<[string, string, typeof IconHome, number]>) : []),
+    ["/purchases", "Мои заказы", IconReceipt],
+    ...(me.isSeller ? [["/sales", "Продажи и статистика", IconChart, attention] as MenuItem] : []),
     ["/following", "Подписки", IconUsers],
     ["/settings", "Настройки", IconSettings],
-  ];
-  if (me.isBrand) links.push(["/cart", "Корзина", IconBag, me.cartCount]);
-  const attention = me.pendingSales + me.pendingOffers;
+  ]];
   return (
     <div ref={box} className="relative">
       <button
@@ -344,14 +356,19 @@ function AccountMenu() {
         {attention > 0 && <span className="absolute right-1.5 top-1.5 size-2.5 rounded-full border-2 border-surface bg-shu" aria-hidden />}
       </button>
       {pop.mounted && (
-        <div data-closing={pop.closing || undefined} className="panel fade-in absolute right-0 top-[calc(100%+10px)] z-50 w-64 rounded-3xl p-2">
-          <p className="px-3 pb-2 pt-1.5 text-sm text-muted">@{me.username}</p>
-          {links.map(([href, label, Icon, badge]) => (
-            <Link key={href} href={href} onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm hover:bg-ink/5">
-              <Icon className="size-[18px] shrink-0 text-ink-2" />
-              <span className="flex-1">{label}</span>
-              {!!badge && <span className="rounded-full bg-shu px-1.5 text-xs font-semibold text-on-shu">{badge}</span>}
-            </Link>
+        <div data-closing={pop.closing || undefined} className="panel fade-in absolute right-0 top-[calc(100%+10px)] z-50 max-h-[calc(100dvh-6rem)] w-64 overflow-y-auto overscroll-contain rounded-3xl p-2">
+          <p className="truncate px-3 pb-2 pt-1.5 text-sm text-muted">@{me.username}</p>
+          {groups.map((group, index) => (
+            <div key={group[0][0]}>
+              {index > 0 && <hr className="mx-3 my-2 border-line" />}
+              {group.map(([href, label, Icon, badge]) => (
+                <Link key={href} href={href} onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm hover:bg-ink/5">
+                  <Icon className="size-[18px] shrink-0 text-ink-2" />
+                  <span className="flex-1">{label}</span>
+                  {!!badge && <span className="rounded-full bg-shu px-1.5 text-xs font-semibold text-on-shu">{badge}</span>}
+                </Link>
+              ))}
+            </div>
           ))}
           {/* Other accounts this browser signed out of: one tap switches (the current one is remembered first). */}
           {remembered.some((a) => a.id !== me.id) && (
@@ -404,7 +421,7 @@ export function Header() {
   if (embedded) {
     if (adminArea || focusedFlow(pathname) || pathname === "/telegram" || pathname.startsWith("/telegram/")) return null;
     return <header ref={header} data-chrome="app-bar" className="bg-washi sticky top-0 z-40 border-b border-line">
-      <div className="mx-auto flex h-14 max-w-2xl items-center gap-2 px-4">
+      <div className="page-wide flex h-14 items-center gap-2">
         <Logo /><Link href="/telegram" className="font-display text-xl text-muted">pocket</Link>
         {statsLink || <Link href="/cart" aria-label="Корзина" className="relative ml-auto grid size-11 place-items-center"><IconBag/>{indicator}</Link>}
         <Link href="/notifications" aria-label="Уведомления" className="grid size-11 place-items-center"><IconBell/></Link>
@@ -428,7 +445,7 @@ export function Header() {
       {/* Desktop: three columns with equal sides, so the search box stands in the very middle of the page whatever
           sits left and right of it. A side never gets narrower than what it holds: on a tight screen the search box
           gives way instead of sliding over the logo. Phones: one row. */}
-      <div className="mx-auto flex h-14 max-w-[1440px] items-center gap-3 px-4 md:grid md:h-16 md:grid-cols-[minmax(max-content,1fr)_minmax(0,560px)_minmax(max-content,1fr)] md:gap-4 md:px-6">
+      <div className="page-wide flex h-14 items-center gap-3 md:grid md:h-16 md:grid-cols-[minmax(max-content,1fr)_minmax(0,560px)_minmax(max-content,1fr)] md:gap-4">
         <div className="flex min-w-0 items-center gap-3 md:gap-4">
         <MobileCatalog />
         <Logo />
@@ -473,9 +490,11 @@ export function Header() {
             <span className="h-11 w-24" />
           ) : me ? (
             <>
-              <Link href="/favorites" rel="nofollow" aria-label="Избранное" className="hidden size-11 place-items-center rounded-full hover:bg-ink/5 md:grid">
-                <IconHeart />
-              </Link>
+              {!me.isBrand && (
+                <Link href="/favorites" rel="nofollow" aria-label="Избранное" className="hidden size-11 place-items-center rounded-full hover:bg-ink/5 md:grid">
+                  <IconHeart />
+                </Link>
+              )}
               <Link href="/messages" aria-label={me.unreadMessages ? `Сообщения, непрочитанных: ${me.unreadMessages}` : "Сообщения"} className="relative grid size-11 place-items-center rounded-full hover:bg-ink/5">
                 <IconMessage />
                 {me.unreadMessages > 0 && <span className="absolute right-1.5 top-1.5 grid min-w-4.5 place-items-center rounded-full bg-shu px-1 text-[11px] font-semibold leading-[18px] text-on-shu">{me.unreadMessages}</span>}

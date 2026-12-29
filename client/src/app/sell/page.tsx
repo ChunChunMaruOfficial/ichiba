@@ -1,4 +1,5 @@
 "use client";
+import { BackHeading } from "@/components/back-heading";
 import { pocketHome } from "@/lib/telegram-shop";
 
 import { TitleWithKanji } from "@/components/sections";
@@ -55,7 +56,13 @@ function DraftLoader({ me }: { me: Me }) {
   const { data, error } = useSWR<ListingResponse>(draftParam ? `/listings/${encodeURIComponent(draftParam)}` : null, { revalidateOnFocus: false });
   const owned = draftParam ? null : params.get("owned");
   const saved = useSWR<{fields:Partial<ListingValues>}>(owned ? "/closet/card/"+encodeURIComponent(owned) : null);
-  if (owned && saved.error) return <Link href="/wardrobe?space=wear">Карточка недоступна · Вернуться в гардероб</Link>;
+  if (owned && saved.error) return (
+    <div className="page-standard py-8">
+      <BackHeading href="/purchases#wardrobe" label="Мой гардероб">
+        <h1 className="text-2xl font-bold">Карточка недоступна</h1>
+      </BackHeading>
+    </div>
+  );
   if (owned && !saved.data) return <Spinner />;
   if (draftParam && !data && !error) return <div className="flex justify-center py-24 text-muted"><Spinner /></div>;
   const own = data && !("unavailable" in data) && data.isOwner ? data : null;
@@ -360,7 +367,7 @@ function Sell({ me, draft, initial }: { initial?:Partial<ListingValues>; me: Me;
   if (scheduled) {
     const cover = uploaded[0];
     return (
-      <div className="mx-auto flex max-w-md flex-col items-center px-4 py-16 text-center">
+      <div className="page-narrow flex flex-col items-center py-16 text-center">
         <div className="sheet-up w-40 overflow-hidden rounded-2xl shadow-xl" style={{ aspectRatio: cover?.width ? `${cover.width} / ${cover.height}` : "4 / 5" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {cover && <img src={cover.preview} alt="" className="size-full object-contain" />}
@@ -382,7 +389,7 @@ function Sell({ me, draft, initial }: { initial?:Partial<ListingValues>; me: Me;
   if (published) {
     const cover = published.photos[0];
     return (
-      <div className="mx-auto flex max-w-md flex-col items-center px-4 py-16 text-center">
+      <div className="page-narrow flex flex-col items-center py-16 text-center">
         <div className="relative">
           <div className="rise w-48 overflow-hidden rounded-3xl shadow-[var(--shadow-float)]" style={{ aspectRatio: cover ? `${cover.width} / ${cover.height}` : "4 / 5" }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -411,7 +418,7 @@ function Sell({ me, draft, initial }: { initial?:Partial<ListingValues>; me: Me;
   const fieldProps = { values, set, ai, setAi, errors, meta, photos, setPhotos: updatePhotos, mode: "create" as const };
 
   return (
-    <div id="sell-form" className="mx-auto max-w-[1280px] px-4 pb-32 pt-2 md:px-6 md:pb-16 md:pt-8">
+    <div id="sell-form" className="page-standard pb-32 pt-2 md:pb-16 md:pt-8">
       <div className="mb-3 flex items-center justify-between gap-4 md:mb-8">
         <button onClick={exit} aria-label="Выйти" className="-ml-2 grid size-10 place-items-center rounded-full hover:bg-ink/5">
           <IconX />

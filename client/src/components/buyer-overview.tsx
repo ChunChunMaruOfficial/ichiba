@@ -34,15 +34,15 @@ export function PurchaseOverview({ active, completed, transit, choose }: {
   active: number; completed: number; transit: Deal[]; choose: (key: "active" | "completed") => void;
 }) {
   return (
-    <section className="my-7 grid gap-5 lg:grid-cols-[2fr_3fr]">
+    <section className="my-7 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <button onClick={() => choose("active")} className="aizome aizome-fade-r relative flex items-center justify-between rounded-3xl px-6 py-4 text-left">
         <span><span className="text-sm text-ink-2">Активные заказы</span><b className="block text-5xl">{active}</b></span>
         <Shopper />
       </button>
       {transit.length ? (
-        <div className="grid min-w-0 rounded-3xl bg-surface px-5 py-3 shadow-[var(--shadow-paper)] md:px-7">
+        <div className="grid min-w-0 grid-cols-1 rounded-3xl bg-surface px-5 py-3 shadow-[var(--shadow-paper)] md:px-7">
           {transit.map(d => (
-            <Link key={d.id} href={`/shipping/${encodeURIComponent(d.id)}`} className="group flex items-center gap-4 border-b border-line py-3 last:border-0">
+            <Link key={d.id} href={`/shipping/${encodeURIComponent(d.id)}`} className="group flex min-w-0 items-center gap-3 border-b border-line py-3 last:border-0 sm:gap-4">
               <svg aria-hidden viewBox="0 0 120 76" className="w-20 shrink-0 md:w-28" stroke="#1f3354" strokeLinejoin="round" strokeWidth="2.5">
                 <circle cx="72" cy="29" r="28" fill="#eb6456" stroke="none"/>
                 <path d="M14 17h60v43H14z" fill="#f5e8cf"/><path d="M74 27h21l14 20v13H74Z" fill="#648574"/>

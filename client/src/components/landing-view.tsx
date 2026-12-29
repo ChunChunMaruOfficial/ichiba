@@ -11,7 +11,7 @@ import { jsonLd, serverFetch, SITE_URL } from "@/lib/server";
 import { Avatar } from "./avatar";
 import { ArticleCard } from "./journal/article-card";
 import { Masonry } from "./masonry";
-import { ButtonLink, EmptyState } from "./ui";
+import { HeadingAction, ButtonLink, EmptyState } from "./ui";
 
 type Params = Promise<{ path: string[] }>;
 type Root = "c" | "brands";
@@ -97,7 +97,7 @@ export async function LandingPage({ root, params }: { root: Root; params: Params
   ];
 
   return (
-    <div className="mx-auto max-w-[1280px] px-4 pb-12 pt-4 md:px-6">
+    <div className="page-standard pb-12 pt-4">
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(ld)} />
       <nav aria-label="Хлебные крошки" className="mb-3 text-sm text-muted">
         <Link href="/" className="hover:text-ink">Главная</Link>
@@ -121,9 +121,7 @@ export async function LandingPage({ root, params }: { root: Root; params: Params
           )}>
             {account.name}
           </h1>
-          <ButtonLink href={`/u/${encodeURIComponent(account.username)}`} variant="secondary" className="shrink-0 max-sm:px-3 max-sm:text-sm">
-            <span>Витрина<span className="max-sm:sr-only"> бренда</span></span>
-          </ButtonLink>
+          <HeadingAction href={`/u/${encodeURIComponent(account.username)}`} icon="store" label="Витрина бренда" />
         </header>
       ) : (
         <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">
@@ -171,14 +169,12 @@ export async function LandingPage({ root, params }: { root: Root; params: Params
         </div>
       ) : d.sections.map((s) => (
         <section key={s.market} className="mt-8" aria-labelledby={`section-${s.market}`}>
-          <div className="mb-4 flex items-baseline justify-between gap-4">
+          <div className="mb-4 flex items-center justify-between gap-2">
             <h2 id={`section-${s.market}`} className="text-xl font-semibold tracking-tight">
               {SECTION_TITLE[s.market]} <span className="text-base font-normal text-muted">{s.total}</span>
             </h2>
             {s.total > s.items.length && (
-              <Link href={searchHref(d, s.market, true)} className="shrink-0 text-sm font-medium text-ink-2 underline underline-offset-4 hover:text-ink">
-                Смотреть все {s.total}
-              </Link>
+              <HeadingAction href={searchHref(d, s.market, true)} icon="more" label={`Смотреть все ${s.total}`} />
             )}
           </div>
           <Masonry items={s.items} />
@@ -187,13 +183,11 @@ export async function LandingPage({ root, params }: { root: Root; params: Params
 
       {articles.length > 0 && (
         <section className="mt-12" aria-labelledby="journal-title">
-          <div className="mb-4 flex items-baseline justify-between gap-4">
+          <div className="mb-4 flex items-center justify-between gap-2">
             <h2 id="journal-title" className="text-xl font-semibold tracking-tight">
               Почитать в журнале
             </h2>
-            <Link href="/journal" className="shrink-0 text-sm font-medium text-ink-2 underline underline-offset-4 hover:text-ink">
-              Все статьи
-            </Link>
+            <HeadingAction href="/journal" icon="journal" label="Все статьи" />
           </div>
           <div className="grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
             {articles.map((a) => (

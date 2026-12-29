@@ -89,7 +89,7 @@ function ResaleFeed() {
 
   if (swipeMode) {
     return (
-      <div className="mx-auto max-w-[1440px] px-4 md:px-6">
+      <div className="page-wide">
         <div className="flex pt-4">{modeSwitch}</div>
         <ModeSwap mode="swipe">
           <div className="py-6">
@@ -104,7 +104,7 @@ function ResaleFeed() {
   // then the rest of the feed under «Ещё вещи».
   const [first, rest] = [feed.items.slice(0, PAGE), feed.items.slice(PAGE)];
   return (
-    <div className="mx-auto max-w-[1440px] px-4 md:px-6">
+    <div className="page-wide">
       <FeedToolbar>
         <DragRow viewportClassName="-my-2 -ml-4 min-w-0 flex-1 md:-ml-6" className="items-center gap-3 px-4 py-2 md:px-6">
           {modeSwitch}

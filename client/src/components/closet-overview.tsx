@@ -2,7 +2,7 @@
 import Link from "next/link";
 import useSWR from "swr";
 import type { Card } from "@/lib/types";
-import { IconHanger, IconSearch } from "./ui";
+import { HeadingAction, IconHanger, IconSearch } from "./ui";
 import styles from "./closet-overview.module.css";
 
 type Photo = { cover: string | null };
@@ -61,15 +61,13 @@ export function ClosetOverview() {
   if (!cards.length && !personal.error && !favorites.error) return null;
   return (
     <section aria-label="Личный гардероб" className="mt-7">
-      <div className="mb-4 flex items-baseline justify-between gap-2">
+      <div className="mb-4 flex items-center justify-between gap-2">
         <h2 className="text-2xl font-semibold tracking-tight md:text-3xl">Мой гардероб</h2>
-        <Link href="/purchases" className="text-sm text-indigo hover:underline">
-          Покупки ↗
-        </Link>
+        <HeadingAction href="/purchases" icon="orders" label="Мои заказы" />
       </div>
       <nav aria-label="Мой гардероб" className={styles.shelf}>
         {cards.map((c) => (
-          <Link href={"/wardrobe?space=" + c.key} key={c.key} data-kind={c.key} className={styles.tile}>
+          <Link href={c.key === "wear" ? "/purchases#wardrobe" : "/wardrobe?space=" + c.key} key={c.key} data-kind={c.key} className={styles.tile}>
             <div className={styles.label}>
               {c.title} <span>{c.count}</span>
               <span aria-hidden className={styles.arrow}>

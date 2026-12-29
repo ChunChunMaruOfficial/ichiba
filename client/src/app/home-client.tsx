@@ -101,7 +101,7 @@ function HomeFeed({ signedIn }: { signedIn: boolean }) {
   if (photo) return <PhotoResults key={photo} id={photo} />;
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 md:px-6">
+    <div className="page-wide">
       {/* Discovery bar */}
       <FeedToolbar swipeMode={swipeMode}>
         <DragRow viewportClassName="-my-2 -ml-4 min-w-0 flex-1 md:-ml-6" className="items-center gap-3 px-4 py-2 md:px-6">

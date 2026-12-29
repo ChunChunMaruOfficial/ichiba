@@ -37,7 +37,7 @@ export default function LookPage() {
   }
   if (!data) {
     return (
-      <div className="mx-auto max-w-5xl px-4 py-8 md:px-6">
+      <div className="page-standard py-8">
         <Skeleton className="h-10 w-64" />
         <div className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-3">
           {Array.from({ length: 4 }, (_, i) => (
@@ -59,7 +59,7 @@ export default function LookPage() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 md:px-6 md:py-10">
+    <div className="page-standard py-6 md:py-10">
       <header className="flex flex-wrap items-center gap-4">
         {data.owner && (
           <Link href={`/u/${data.owner.username}`} className="flex items-center gap-2.5 text-sm text-ink-2 hover:text-ink">

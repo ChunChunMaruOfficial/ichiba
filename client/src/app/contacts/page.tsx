@@ -39,7 +39,7 @@ export default function ContactsPage() {
     },
   };
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8 md:px-6 md:py-12">
+    <div className="page-narrow py-8 md:py-12">
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(organization)} />
       <TitleWithKanji kanji="連絡">
         <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">Контакты</h1>

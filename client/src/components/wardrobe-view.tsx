@@ -1,5 +1,5 @@
 "use client";
-import layout from "./seller-layout.module.css";
+import { BackHeading } from "@/components/back-heading";
 import { ClosetOverview } from "./closet-overview";
 import { SellerOverview } from "./seller-overview";
 import { shopLabel, profileTitle } from "@/lib/public-name";
@@ -37,7 +37,7 @@ import { FollowButton, KanjiLabel } from "./sections";
 import { useSession } from "./session";
 import { useToast } from "./toast";
 import { IconTrash } from "./chat/icons";
-import { IconPencil, IconCheckCircle, IconEye, IconEyeOff, VerifiedBrand, Button, ButtonLink, Chip, EmptyState, ErrorState, IconMore, IconPlus, IconSettings, IconShare, IconX, Modal, SheetHandle, Skeleton, Spinner, useSheetDrag } from "./ui";
+import { HeadingAction, IconPencil, IconCheckCircle, IconEye, IconEyeOff, VerifiedBrand, Button, ButtonLink, Chip, EmptyState, ErrorState, IconMore, IconPlus, IconSettings, IconShare, IconX, Modal, SheetHandle, Skeleton, Spinner, useSheetDrag } from "./ui";
 import { SortSelect } from "./select";
 
 export interface WardrobeData {
@@ -257,9 +257,7 @@ function ActionRequired({ onChange }: { onChange: () => void }) {
           </span>
         </h2>
         {total > 3 && (
-          <Link href="/sales" className="text-sm font-medium hover:underline">
-            Все ({total})
-          </Link>
+          <HeadingAction href="/sales" icon="deals" label={`Все (${total})`} />
         )}
       </div>
       <ul className="mt-1 divide-y divide-line border-b border-line">
@@ -382,7 +380,7 @@ export function WardrobeView({ username, initial, privateView }: { privateView?:
   const empty = !active && !offset && data && data.counts.all === 0 && data.drafts.length === 0;
 
   return (
-    <div className={clsx("mx-auto px-4 py-6 md:px-6 md:py-10", business ? layout.desk : "max-w-[1280px]")}>
+    <div className="page-wide py-6 md:py-10">
 
       {/* Header */}
       {!s ? (
@@ -523,9 +521,11 @@ export function WardrobeView({ username, initial, privateView }: { privateView?:
 
       {tab === "reviews" ? (
         <div className="mt-8">
-          <button onClick={() => setQuery({ tab: "" })} className="mb-4 text-sm text-ink-2 hover:text-ink">
-            ← Вещи
-          </button>
+          <div className="mb-4">
+            <BackHeading label="Вещи" onBack={() => setQuery({ tab: "" })}>
+              <h2 className="text-2xl font-bold">Отзывы</h2>
+            </BackHeading>
+          </div>
           <ReviewsSection username={username} />
         </div>
       ) : empty ? (

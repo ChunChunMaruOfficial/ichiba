@@ -36,7 +36,7 @@ export default function ItemLoading() {
   }, []);
   return (
     // Taller than the screen, so the footer (and the branch over it) stays below until the page itself is in.
-    <div className="mx-auto min-h-[140dvh] max-w-[1280px] px-4 pb-8 pt-4 md:px-6 md:pb-16" aria-busy aria-label="Загружаем вещь">
+    <div className="page-standard min-h-[140dvh] pb-8 pt-4 md:pb-16" aria-busy aria-label="Загружаем вещь">
       {/* The breadcrumbs' line. */}
       <div className="mb-4 hidden h-5 md:block" />
       <div className="grid grid-cols-1 gap-8 md:grid-cols-[minmax(0,58fr)_minmax(0,42fr)] md:gap-12">

@@ -159,7 +159,7 @@ function Editor({ listing, onSaved }: { listing: ListingDetail; onSaved: () => v
   const fieldProps = { values, set, ai, setAi: setAi, errors, meta, photos, setPhotos, locked, mode: "edit" as const };
 
   return (
-    <div className="mx-auto max-w-[1280px] px-4 pb-32 pt-4 md:px-6 md:pb-16 md:pt-8">
+    <div className="page-standard pb-32 pt-4 md:pb-16 md:pt-8">
       <Breadcrumbs items={[...itemCrumbs(listing, undefined, listing.market === "resale" ? "resale" : "brands"), { label: draft ? "Черновик" : "Редактирование" }]} />
       <TitleWithKanji kanji="編集" className="mt-3">
         <h1 className="rise text-3xl font-bold tracking-tight md:text-4xl">{draft ? "Черновик" : "Редактировать вещь"}</h1>

@@ -50,7 +50,7 @@ const link = "font-semibold text-ink underline underline-offset-4";
  */
 export default function RulesPage() {
   return (
-    <div className="mx-auto max-w-[1280px] px-4 py-8 md:px-6 md:py-12">
+    <div className="page-standard py-8 md:py-12">
       <header className="max-w-3xl">
         <p className="text-sm text-muted">Действуют с {EFFECTIVE}</p>
         <TitleWithKanji kanji="掟" className="mt-1">

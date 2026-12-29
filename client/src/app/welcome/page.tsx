@@ -115,7 +115,7 @@ function Welcome({ me }: { me: Me }) {
   };
 
   return (
-    <div className="mx-auto max-w-[1280px] px-4 py-6 md:px-6 md:py-10">
+    <div className="page-standard py-6 md:py-10">
       <div className="mb-6 flex items-center justify-between">
         {/* Where you are on the way: a dot per step, the passed ones in ink. */}
         <ol className="flex items-center gap-2" aria-label="Шаги">

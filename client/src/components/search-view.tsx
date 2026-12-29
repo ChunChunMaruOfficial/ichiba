@@ -13,7 +13,7 @@ import { useBrandSuggestions } from "@/components/brand-picker";
 import { Masonry, MasonrySkeleton } from "@/components/masonry";
 import { CardRow, SectionHeader } from "@/components/sections";
 import { useMeta, useSession } from "@/components/session";
-import { Button, Chip, EmptyState, ErrorState, IconChevronLeft, IconFilter, IconHanger, IconX, Input, Modal, SheetHandle, useModalFocus, useSheetDrag } from "@/components/ui";
+import { BackControl, Button, Chip, EmptyState, ErrorState, IconFilter, IconHanger, IconX, Input, Modal, SheetHandle, useModalFocus, useSheetDrag } from "@/components/ui";
 import { brandLogo } from "@/lib/brand-logos";
 import { api, qs } from "@/lib/api";
 import { useInfiniteCards, useSentinel } from "@/lib/hooks";
@@ -713,7 +713,7 @@ export function PhotoResults({ id }: { id: string }) {
   const refined = !!q || chips.length > 0;
 
   return (
-    <div className="mx-auto max-w-[1280px] px-4 md:px-6">
+    <div className="page-wide">
       <div className="under-header z-30 -mx-4 px-4 pb-2 pt-3 md:-mx-6 md:px-6">
         <form
           role="search"
@@ -724,9 +724,7 @@ export function PhotoResults({ id }: { id: string }) {
             navigate(filters, { q: input.trim() });
           }}
         >
-          <button type="button" aria-label="Назад" onClick={() => (window.history.length > 1 ? router.back() : reset())} className="-ml-2 grid size-10 shrink-0 place-items-center rounded-full text-ink hover:bg-ink/5">
-            <IconChevronLeft className="size-6" />
-          </button>
+          <BackControl label="Из поиска" className="-ml-2" onBack={() => (window.history.length > 1 ? router.back() : reset())} />
           <label className="flex h-[52px] min-w-0 flex-1 items-center gap-2 rounded-2xl border border-line-strong bg-surface pl-1.5 pr-3 transition-colors focus-within:border-ink">
             {result && (
               <span className="flex shrink-0 items-center gap-0.5 rounded-xl bg-paper p-1 pr-0.5">

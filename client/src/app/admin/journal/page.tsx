@@ -4,11 +4,12 @@ import clsx from "clsx";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
+import { LinkReport } from "@/components/journal/link-report";
 import useSWR from "swr";
 import { useDialog } from "@/components/dialog";
 import { MdPreview } from "@/components/journal/md-preview";
 import { useToast } from "@/components/toast";
-import { Badge, Button, ButtonLink, Chip, EmptyState, Spinner } from "@/components/ui";
+import { HeadingAction, Badge, Button, ButtonLink, Chip, EmptyState, Spinner } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { ARTICLE_STATUS, type MyArticle } from "@/lib/journal-drafts";
 import { rubricBySlug } from "@/lib/journal-rubrics";
@@ -52,7 +53,7 @@ function Queue() {
   // A link from Telegram (?id=) opens that article under «Все», whatever happened to it since.
   const [tab, setTab] = useState<(typeof TABS)[number][0]>(params.get("id") ? "all" : TABS.find(([key]) => key === params.get("tab"))?.[0] ?? "PENDING");
   const [open, setOpen] = useState<string | null>(params.get("id"));
-  const { data, mutate } = useSWR<{ items: Row[]; pending: number }>(`/admin/journal?status=${tab}`, { refreshInterval: tab === "SCHEDULED" ? 30000 : 0 });
+  const { data, mutate } = useSWR<{ items: Row[]; pending: number }>(`/admin/journal?status=${tab}`, { refreshInterval: (list) => list?.items.some(r => r.links?.pending) ? 5000 : tab === "SCHEDULED" ? 30000 : 0 });
   const { prompt, confirm } = useDialog();
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
@@ -123,7 +124,7 @@ function Queue() {
   return (
     <div>
       <div className="mb-6 flex flex-wrap items-center gap-2">
-        <ButtonLink href="/admin/journal/write">Написать статью</ButtonLink>
+        <HeadingAction icon="write" variant="primary" href="/admin/journal/write" label="Написать статью" />
         {TABS.map(([key, label]) => (
           <Chip key={key} active={tab === key} onClick={() => setTab(key)}>
             {label}
@@ -149,7 +150,7 @@ function Queue() {
                 <div className="flex gap-4">
                   {r.cover && (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={r.cover.urls.s} alt="" className="hidden aspect-[3/2] w-32 shrink-0 rounded-xl object-cover sm:block" />
+                    <img src={r.cover.urls.s} alt="" className="hidden aspect-[3/2] w-32 shrink-0 rounded-xl object-contain sm:block" />
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
@@ -161,6 +162,7 @@ function Queue() {
                       {!r.editorial && (r.author.blockedAt || r.author.deletedAt || r.author.listingsHiddenAt) && <Badge tone="danger">{r.author.deletedAt ? "удалён" : r.author.blockedAt ? "заблокирован" : "аккаунт скрыт"}</Badge>}
                       <span>· {r.scheduled ? "выйдет " + date(r.publishedAt) : r.status === "DRAFT" ? "изменена " + date(r.updatedAt) : r.status === "PUBLISHED" ? "вышла " + date(r.publishedAt) : "отправлена " + date(r.submittedAt)}</span>
                       <span>· {r.words} слов</span>
+                      <LinkReport links={r.links} />
                     </div>
                     <p className="mt-1.5 text-lg font-semibold leading-snug">{r.title || "Без заголовка"}</p>
                     <p className="mt-1 text-[15px] text-ink-2">{r.description}</p>
@@ -194,6 +196,7 @@ function Queue() {
                   <Button size="sm" variant="secondary" onClick={() => setOpen(expanded ? null : r.id)}>
                     {expanded ? "Свернуть текст" : "Читать текст"}
                   </Button>
+                  {(r.status === "PUBLISHED" || r.status === "PENDING") && <ButtonLink size="sm" href={`/admin/journal/write?id=${r.id}&edit=1`}>Редактировать</ButtonLink>}
                   {r.status === "DRAFT" && <ButtonLink size="sm" href={`/admin/journal/write?id=${r.id}`}>Редактировать</ButtonLink>}
                   {r.status === "DRAFT" && <Button size="sm" variant="danger" loading={busy === r.id} onClick={() => void deleteDraft(r)}>Удалить</Button>}
                   {r.scheduled && <Button size="sm" loading={busy === r.id} onClick={() => void unschedule(r)}>Вернуть в черновики</Button>}

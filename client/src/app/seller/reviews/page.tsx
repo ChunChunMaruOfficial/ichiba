@@ -1,4 +1,5 @@
 "use client";
+import { BackHeading } from "@/components/back-heading";
 import { usePageView } from "@/components/page-view";
 
 import Link from "next/link";
@@ -10,7 +11,7 @@ import { ReviewCard } from "@/components/reviews";
 import { useSession } from "@/components/session";
 import { BuyerRating, LedgerMark } from "@/components/seller-art";
 import { Stars } from "@/components/trust";
-import { Button, Chip, EmptyState, ErrorState, IconChevronLeft, Skeleton } from "@/components/ui";
+import { Button, Chip, EmptyState, ErrorState, Skeleton } from "@/components/ui";
 
 const filters = [
   ["all", "Все"],
@@ -38,13 +39,14 @@ function Loading() {
 export default function Page() {
   const { me, loading, openAuth } = useSession();
   return (
-    <section className="@container mx-auto w-full max-w-[1120px] px-4 py-6 md:px-6 md:py-10">
-      {me && (
-        <Link href="/wardrobe" className="inline-flex items-center gap-1 text-sm text-ink-2 hover:text-ink">
-          <IconChevronLeft className="size-4" /> Мой гардероб
-        </Link>
-      )}
-      <h1 className="mb-8 mt-3 text-3xl font-bold tracking-tight md:text-4xl">Отзывы покупателей</h1>
+    <section className="page-standard @container py-6 md:py-10">
+      <div className="mb-8">
+        {me ? (
+          <BackHeading href="/wardrobe" label="Мой гардероб">
+            <h1 className="text-2xl font-bold tracking-tight md:text-4xl">Отзывы покупателей</h1>
+          </BackHeading>
+        ) : <h1 className="text-3xl font-bold tracking-tight md:text-4xl">Отзывы покупателей</h1>}
+      </div>
       {me ? <Inbox key={me.id} sellerId={me.id} /> : loading ? <Loading /> : (
         <EmptyState title="Войдите, чтобы увидеть отзывы о ваших вещах" kanji="評">
           <Button onClick={() => openAuth()}>Войти</Button>

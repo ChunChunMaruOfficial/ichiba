@@ -74,6 +74,32 @@ export function ButtonLink({
   );
 }
 
+/** Header actions keep one focus target and the same accessible name at every width. */
+export function HeadingAction({ label, icon, variant = "secondary", className, ...target }: {
+  label: string;
+  icon: "orders" | "shipping" | "stats" | "following" | "write" | "read" | "add" | "deals" | "looks" | "search" | "delete" | "store" | "more" | "journal";
+  variant?: "primary" | "secondary" | "shu" | "danger";
+  className?: string;
+} & ({ href: string } | { onClick: () => void; disabled?: boolean })) {
+  const Icon = {
+    orders: IconReceipt, shipping: IconTruck, stats: IconChart, following: IconUsers,
+    write: IconPencil, read: IconCheckCircle, add: IconPlus, deals: IconHandshake,
+    looks: IconHanger, search: IconSearch, delete: IconTrash, store: IconHome, more: IconChevronRight, journal: IconBook,
+  }[icon];
+  const prominent = variant === "primary" || variant === "shu";
+  const props = {
+    title: label,
+    "aria-label": label,
+    className: clsx(buttonBase, "shrink-0 size-11 sm:size-auto sm:px-4 sm:text-sm", className,
+      prominent ? [buttonVariants[variant], "sm:h-11"] :
+        variant === "danger" ? "text-danger hover:bg-danger-soft sm:h-9" :
+        "text-indigo hover:bg-ink/5 sm:h-9 sm:border sm:border-line-strong sm:bg-surface"),
+  };
+  const content = <><Icon className="size-6 sm:hidden" /><span className="hidden sm:inline">{label}</span></>;
+  return "href" in target ? <Link {...props} href={target.href}>{content}</Link> :
+    <button type="button" {...props} {...target}>{content}</button>;
+}
+
 export function Spinner({ className }: { className?: string }) {
   return <span aria-hidden className={clsx("inline-block size-4 animate-spin rounded-full border-2 border-current border-r-transparent", className)} />;
 }
@@ -647,7 +673,7 @@ export function Modal({
           <div {...grab} className="-mx-6 touch-none bg-surface px-6 pb-4 max-md:sticky max-md:-top-3 max-md:z-10 max-md:-mt-3 max-md:pt-3 md:touch-auto">
             <SheetHandle />
             <div className="relative flex items-center justify-between gap-3">
-              {onBack && <button type="button" aria-label={backLabel} onClick={onBack} className="-m-2 grid size-12 shrink-0 place-items-center rounded-full text-2xl hover:bg-ink/5">←</button>}
+              {onBack && <BackControl label={backLabel || "Назад"} onBack={onBack} className="-ml-2" />}
               {title ? <h2 id={titleId} className="flex-1 text-[22px] font-bold leading-tight">{title}</h2> : <span />}
               {headerAction}
               <button type="button" data-modal-close aria-label="Закрыть" onClick={onClose} className="-m-2 hidden shrink-0 rounded-full p-2 text-ink-2 hover:bg-ink/5 md:block">
@@ -691,7 +717,28 @@ export const IconTruck = icon(<><path d="M2.5 6.5h11v9.5h-11Z" /><path d="M13.5 
 export const IconWallet = icon(<><path d="M17 5.5H6.5a2.5 2.5 0 0 0 0 5" /><path d="M4 8v9.5a2 2 0 0 0 2 2h14v-9H6.5" /><circle cx="16.2" cy="15" r="1.1" /></>);
 export const IconBag = icon(<><path d="M5 8h14l-1 12H6Z" /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></>);
 export const IconX = icon(<path d="M6 6l12 12M18 6 6 18" />);
+const IconBook = icon(<path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1Zm0 0v14" />);
+const IconTrash = icon(<path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7" />);
 export const IconChevronLeft = icon(<path d="m15 5-7 7 7 7" />);
+
+type Destination = { href: string; onBack?: never } | { href?: never; onBack: () => void };
+
+export type BackProps = Destination & { label: string; className?: string };
+
+export function BackControl({ label, href, onBack, className = "" }: BackProps) {
+  const hint = label === "Назад" ? label : "Назад · " + label;
+  const props = {
+    title: hint,
+    "aria-label": label,
+    className: className + " grid size-11 shrink-0 place-items-center rounded-full bg-transparent text-ink transition-colors hover:bg-ink/5 hover:text-indigo focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo",
+  };
+  return onBack ? (
+    <button type="button" {...props} onClick={onBack}><IconChevronLeft className="size-6" /></button>
+  ) : (
+    <Link {...props} href={href}><IconChevronLeft className="size-6" /></Link>
+  );
+}
+
 export const IconChevronRight = icon(<path d="m9 5 7 7-7 7" />);
 export const IconChevronDown = icon(<path d="m6 9 6 6 6-6" />);
 export const IconEye = icon(<><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></>);

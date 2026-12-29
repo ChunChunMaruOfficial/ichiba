@@ -1,10 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { WardrobeCards, TitleWithKanji } from "@/components/sections";
 import { useSession } from "@/components/session";
-import { EmptyState, ErrorState, IconSearch, IconX, Skeleton, Spinner } from "@/components/ui";
+import { HeadingAction, EmptyState, ErrorState, IconSearch, IconX, Skeleton, Spinner } from "@/components/ui";
 import { useDebounced, useInfiniteCards, useSentinel } from "@/lib/hooks";
 import { WARDROBES_PAGE, wardrobesKey } from "@/lib/wardrobes-feed";
 import type { Cover, SellerSummary } from "@/lib/types";
@@ -21,8 +20,8 @@ export default function WardrobesPage() {
   const sentinel = useSentinel(list.loadMore, !list.done);
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 py-6 md:px-6 md:py-10">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="page-wide py-6 md:py-10">
+      <div className="flex items-center justify-between gap-2">
         <div>
           <TitleWithKanji kanji="箪笥">
             <h1 className="rise text-3xl font-bold tracking-tight md:text-4xl">Гардеробы</h1>
@@ -30,9 +29,7 @@ export default function WardrobesPage() {
 
         </div>
         {me && (
-          <Link href="/following" className="text-sm font-medium text-ink-2 underline-offset-4 hover:text-ink hover:underline">
-            Мои подписки →
-          </Link>
+          <HeadingAction href="/following" icon="following" label="Мои подписки" />
         )}
       </div>
 

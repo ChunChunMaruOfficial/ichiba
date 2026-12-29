@@ -116,14 +116,21 @@ export function BrandStock({ days }: { days: number }) {
               .filter((i) => i.coverDays != null && i.coverDays <= 7 && i.left)
               .sort((a, b) => a.coverDays! - b.coverDays!);
   return (
-    <section className="mt-8 rounded-3xl bg-surface p-5 shadow-[var(--shadow-paper)] md:p-7">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-2xl font-bold">Спрос и оборачиваемость</h2>
-        <span className="flex items-center gap-2 rounded-full bg-indigo px-4 py-2 text-sm text-paper">
-          <IconBell className="size-4" />
-          Подписок на поступление · {total}
-        </span>
-      </div>
+    <details open className="group mt-8 rounded-3xl bg-surface p-5 shadow-[var(--shadow-paper)] md:p-7">
+      <summary className="cursor-pointer list-none rounded-lg focus-visible:outline-offset-4 [&::-webkit-details-marker]:hidden">
+        <h2 className="flex flex-wrap items-center justify-between gap-3">
+          <span className="flex min-w-0 items-center gap-2 text-xl font-bold sm:text-2xl">
+            Спрос и оборачиваемость
+            <svg aria-hidden="true" className="size-5 shrink-0 text-indigo group-open:rotate-180 motion-safe:transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </span>
+          <span className="flex items-center gap-2 rounded-full bg-indigo px-3 py-2 text-xs font-normal text-paper sm:px-4 sm:text-sm">
+            <IconBell className="size-4" />
+            Подписок на поступление · {total}
+          </span>
+        </h2>
+      </summary>
       <div className="my-5 flex flex-wrap gap-2">
         {["Все вещи", "Ждут размер", "Лидеры продаж", "Хватит до недели"].map((t, i) => (
           <button
@@ -141,7 +148,7 @@ export function BrandStock({ days }: { days: number }) {
       </div>
       {!rows.length && <p className="py-6 text-center text-muted">Пока нет таких вещей</p>}
       {rows.slice(0, limit).map((l) => (
-        <div key={l.id} className="grid gap-4 border-t border-line py-5 lg:grid-cols-[1fr_1.6fr]">
+        <div key={l.id} className="grid grid-cols-1 gap-4 border-t border-line py-5 [overflow-wrap:anywhere] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
           <div>
             <Link href={"/item/" + l.id} className="font-semibold hover:underline">
               {l.title} ↗
@@ -157,7 +164,7 @@ export function BrandStock({ days }: { days: number }) {
               </div>
             )}
           </div>
-          <div className="grid grid-cols-4 gap-1 text-center">
+          <div className="grid grid-cols-2 gap-x-1 gap-y-3 text-center min-[400px]:grid-cols-4">
             {[
               ["Продано", l.sold],
               ["Остаток", l.left ?? "—"],
@@ -188,6 +195,6 @@ export function BrandStock({ days }: { days: number }) {
           Подписки и остатки показаны на текущий момент. Один покупатель может ждать несколько размеров.
         </p>
       </details>
-    </section>
+    </details>
   );
 }

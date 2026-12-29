@@ -27,7 +27,7 @@ const link = "font-semibold text-ink underline underline-offset-4";
 
 export default function HowItWorksPage() {
   return (
-    <div className="mx-auto max-w-[1280px] px-4 py-8 md:px-6 md:py-12">
+    <div className="page-standard py-8 md:py-12">
       <header className="max-w-3xl">
         <TitleWithKanji kanji="渡">
           <h1 className="text-3xl font-semibold tracking-tight md:text-5xl">Как работает сделка</h1>

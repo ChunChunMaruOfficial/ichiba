@@ -47,7 +47,7 @@ function AdminLogin({ onDone }: { onDone: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   return (
-    <div className="mx-auto flex max-w-sm flex-col px-4 py-16 md:py-24">
+    <div className="page-narrow flex flex-col py-16 md:py-24">
       <h1 className="text-2xl font-semibold tracking-tight">Вход в админку</h1>
       <form
         className="mt-6 flex flex-col gap-4"
@@ -147,7 +147,7 @@ function AdminShell({ pathname, onLogout, children }: { pathname: string; onLogo
   }
 
   return (
-    <div className="mx-auto max-w-[1360px] px-4 pb-10 md:px-6 md:py-8">
+    <div className="page-wide pb-10 md:py-8">
       {/* Phone: one bar with the open section and a button for the rest of them. */}
       <div className="sticky top-0 z-30 -mx-4 mb-4 flex items-center gap-2 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur md:hidden">
         <button

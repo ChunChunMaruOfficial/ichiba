@@ -2,6 +2,8 @@ import type { PhotoUrls } from "./api";
 
 /** A reader's own article as /journal/mine gives it (server/src/journal/journal.ts). */
 export interface MyArticle {
+  editorial?: boolean;
+  links?: { total: number; valid: number; pending: number; broken: string[]; unknown: string[] };
   id: string;
   slug: string;
   rubric: string;

@@ -4,8 +4,9 @@ import { usePageView } from "@/components/page-view";
 import { TitleWithKanji } from "@/components/sections";
 import { Furoshiki } from "@/components/shop/furoshiki";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense } from "react";
-import useSWR from "swr";
+import { Suspense, useEffect, useRef } from "react";
+import useSWR, { useSWRConfig } from "swr";
+import { Archive } from "@/components/wardrobe-archive";
 import { DealCard } from "@/components/deal-actions";
 import { OfferCard } from "@/components/offer";
 import { RequireAuth } from "@/components/require-auth";
@@ -29,46 +30,55 @@ const FILTERS: Array<[Filter, string]> = [
 type DealFilter = Exclude<Filter, "offers" | "bids">;
 
 export default function PurchasesPage() {
-  return <RequireAuth reason="чтобы увидеть свои покупки">{() => (
+  return <RequireAuth reason="чтобы увидеть свои заказы">{() => (
         <Suspense>
           <Purchases />
         </Suspense>
       )}</RequireAuth>;
 }
 
-/**
- * Everything I buy in one list. The chips are filters, not tabs: none is on at first (all deals, offers and bids),
- * a tap narrows the list, a second tap on the same chip shows everything again.
- */
 function Purchases() {
   const { grid, switcher } = usePageView("purchases");
   const money = useMoney();
   const router = useRouter();
   const params = useSearchParams();
-  const filter = (FILTERS.find(([k]) => k === params.get("tab"))?.[0] ?? null) as Filter | null;
-  const toggle = (f: Filter) => router.replace(filter === f ? "?" : `?tab=${f}`, { scroll: false });
-  const dealFilter = filter === "offers" || filter === "bids" ? null : (filter as DealFilter | null);
-  const dealsPath = filter === "offers" || filter === "bids" ? null : `/purchases?tab=${dealFilter ?? "all"}`;
+  const filter = FILTERS.find(([k]) => k === params.get("tab"))?.[0] ?? "active";
+  const { mutate: refresh } = useSWRConfig();
+  const completed = useRef<number | undefined>(undefined);
+  const toggle = (f: Filter) => router.replace(filter === f || f === "active" ? "/purchases" : `?tab=${f}`, { scroll: false });
+  const dealsPath = filter === "offers" || filter === "bids" ? null : `/purchases?tab=${filter}`;
   const { data, error, mutate } = useSWR<{ items: Deal[]; hasMore?: boolean; counts: Record<DealFilter, number> }>(dealsPath);
   const deals = useMorePages<Deal>(dealsPath, data);
-  // Counts for every chip, even while another one is on.
-  const counts = useSWR<{ items: Deal[]; counts: Record<DealFilter, number> }>("/purchases?tab=active");
+  // Keep the delivery cards current even when the buyer is looking at history.
+  const counts = useSWR<{ items: Deal[]; counts: Record<DealFilter, number> }>("/purchases?tab=active", {
+    refreshInterval: 30000,
+  });
+  const completedCount = counts.data?.counts.completed;
+  useEffect(() => {
+    if (completedCount === undefined) return;
+    if (completed.current !== undefined && completed.current !== completedCount) {
+      void refresh("/closet");
+      void refresh("/closet/overview");
+      if (filter === "completed") void mutate();
+    }
+    completed.current = completedCount;
+  }, [completedCount, filter, mutate, refresh]);
+
   const bids = useSWR<{ items: Array<{ listing: Card; auction: AuctionView }> }>("/auctions/mine");
   const offers = useSWR<{ items: Offer[] }>("/offers?role=buyer");
-  const count = (k: Filter) => (k === "offers" ? offers.data?.items.length : k === "bids" ? bids.data?.items.length : (data ?? counts.data)?.counts[k]);
+  const count = (k: Filter) => (k === "offers" ? offers.data?.items.length : k === "bids" ? bids.data?.items.length : counts.data?.counts[k] ?? data?.counts[k]);
 
   const showDeals = filter !== "offers" && filter !== "bids";
-  const showOffers = filter === null || filter === "offers";
-  const showBids = filter === null || filter === "bids";
+  const showOffers = filter === "offers";
+  const showBids = filter === "bids";
   const loading = (showDeals && !data && !error) || (showOffers && !offers.data) || (showBids && !bids.data);
   const empty = !loading && (!showDeals || !data?.items.length) && (!showOffers || !offers.data?.items.length) && (!showBids || !bids.data?.items.length);
 
   return (
-    <div className="@container mx-auto max-w-[1280px] px-4 py-6 md:px-6 md:py-10">
+    <div className="page-wide @container py-6 md:py-10">
       <TitleWithKanji kanji="買物">
-        <h1 className="rise text-3xl font-bold tracking-tight md:text-4xl">Мои покупки</h1>
+        <h1 className="rise text-3xl font-bold tracking-tight md:text-4xl">Мои заказы</h1>
       </TitleWithKanji>
-      <ButtonLink variant="secondary" href="/wardrobe?space=wear">Мои вещи →</ButtonLink>
       {counts.data && (counts.data.counts.active > 0 || counts.data.counts.completed > 0) && (
         <PurchaseOverview active={counts.data.counts.active} completed={counts.data.counts.completed}
           transit={counts.data.items.filter(d => d.status === "IN_TRANSIT" && d.deliveryMethod === "DELIVERY").slice(0, 2)}
@@ -89,19 +99,25 @@ function Purchases() {
         {switcher}
       </div>
       <div className={grid ? "mt-6 grid grid-cols-2 gap-3 md:gap-5 @[700px]:grid-cols-3 @[1000px]:grid-cols-4 [&>*]:min-w-0 [&>*:not([data-tile])]:col-span-full" : "mt-6 grid grid-cols-1 gap-4 [&>*]:min-w-0"}>
-        {showDeals && error ? (
+        {showOffers && offers.error ? (
+          <ErrorState message="Не удалось загрузить предложения" onRetry={() => offers.mutate()} />
+        ) : showBids && bids.error ? (
+          <ErrorState message="Не удалось загрузить ставки" onRetry={() => bids.mutate()} />
+        ) : showDeals && error ? (
           <ErrorState message="Не удалось загрузить сделки" onRetry={() => mutate()} />
         ) : loading ? (
           [0, 1, 2].map((i) => <Skeleton key={i} className="h-32 rounded-2xl" />)
         ) : empty ? (
-          filter === "bids" ? (
+          filter === "active" ? (
+            <p className="py-3 text-ink-2">Сейчас нет активных заказов.</p>
+          ) : filter === "bids" ? (
             <EmptyState title="Здесь появятся аукционы, в которых вы участвуете">
               <ButtonLink href="/?chip=auctions">Смотреть аукционы</ButtonLink>
             </EmptyState>
           ) : filter === "offers" ? (
             <EmptyState title="Предложений пока нет" hint="Нажмите «Предложить цену» на странице вещи" />
           ) : (
-            <EmptyState art={<Furoshiki className="mb-2 h-36" />} title={filter ? "Пока пусто" : "Покупок пока нет"}>
+            <EmptyState art={<Furoshiki className="mb-2 h-36" />} title="Пока пусто">
               <ButtonLink href="/">Смотреть вещи</ButtonLink>
             </EmptyState>
           )
@@ -126,6 +142,9 @@ function Purchases() {
           </>
         )}
       </div>
+      <section id="wardrobe" className="mt-10 scroll-mt-24 border-t border-line pt-8 md:mt-14 md:pt-10">
+        <Archive space="wear" />
+      </section>
     </div>
   );
 }

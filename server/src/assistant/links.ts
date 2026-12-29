@@ -10,7 +10,7 @@ export const LINKS = {
   sales: ['Мои продажи', '/sales'],
   sales_action: ['Ждут моего ответа', '/sales?tab=action'],
   stats: ['Статистика', '/sales/stats'],
-  purchases: ['Мои покупки', '/purchases'],
+  purchases: ['Мои заказы', '/purchases'],
   purchases_offers: ['Мои предложения цены', '/purchases?tab=offers'],
   cart: ['Корзина', '/cart'],
   favorites: ['Избранное', '/favorites'],

@@ -20,9 +20,11 @@ export function RequireAuth({ children, reason }: { children: (me: Me) => React.
   if (!me) {
     const why = reason ? reason[0].toUpperCase() + reason.slice(1) : "Чтобы продолжить";
     return (
-      <EmptyState title={`${why}, войдите в аккаунт`}>
-        <Button onClick={() => openAuth(window.location.pathname + window.location.search)}>Войти или зарегистрироваться</Button>
-      </EmptyState>
+      <div className="page-narrow">
+        <EmptyState title={`${why}, войдите в аккаунт`}>
+          <Button className="h-auto! min-h-11 max-w-full whitespace-normal! py-2" onClick={() => openAuth(window.location.pathname + window.location.search)}>Войти или зарегистрироваться</Button>
+        </EmptyState>
+      </div>
     );
   }
   return <>{children(me)}</>;

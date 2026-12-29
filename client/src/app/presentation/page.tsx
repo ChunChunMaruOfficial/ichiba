@@ -20,7 +20,7 @@ export const metadata: Metadata = {
  */
 export default function PresentationPage() {
   return (
-    <div className="mx-auto max-w-[1120px] px-4 py-8 md:px-6 md:py-12">
+    <div className="page-standard py-8 md:py-12">
       <TitleWithKanji kanji="市場">
         <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">Презентация ichiba</h1>
       </TitleWithKanji>

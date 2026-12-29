@@ -7,10 +7,9 @@ import rehypeSlug from "rehype-slug";
 import remarkGfm from "remark-gfm";
 import { ArticleCard, Cover } from "@/components/journal/article-card";
 import { ArticleTracker } from "@/components/journal/article-tracker";
-import { AuthorCard, Byline } from "@/components/journal/author-card";
+import { Byline } from "@/components/journal/author-card";
 import { Brief, CatalogLinks, CtaSell, Faq } from "@/components/journal/blocks";
 import { mdxComponents } from "@/components/journal/mdx-components";
-import { Toc, TocMobile } from "@/components/journal/toc";
 import { SellBand, TitleWithKanji } from "@/components/sections";
 import { EmptyState } from "@/components/ui";
 import { allArticles, article, articleHref, articlesIn, coverUrl, formatDate, relatedTo, rubricHref, type Article } from "@/lib/journal";
@@ -120,7 +119,7 @@ async function RubricPage({ rubric }: { rubric: Rubric }) {
     crumbs([{ name: rubric.name }]),
   ];
   return (
-    <div className="mx-auto max-w-[1280px] px-4 pb-12 pt-4 md:px-6">
+    <div className="page-standard pb-12 pt-4">
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(ld)} />
       <nav aria-label="Хлебные крошки" className="mb-3 text-sm text-muted">
         <Link href="/" className="hover:text-ink">Главная</Link> / <Link href="/journal" className="hover:text-ink">Журнал</Link> / <span className="text-ink-2">{rubric.name}</span>
@@ -178,14 +177,14 @@ async function ArticlePage({ a }: { a: Article }) {
   const [{ content }, related] = await Promise.all([compileBody(a), relatedTo(a)]);
   const ld: unknown[] = [articleLd(a), crumbs(articleCrumbs(a))];
   if (a.faq.length) ld.push(faqLd(a.faq));
-  const updated = a.updatedAt !== a.publishedAt;
+  const updated = formatDate(a.updatedAt) !== formatDate(a.publishedAt);
 
   return (
-    <div className="mx-auto max-w-[1280px] px-4 pb-12 pt-4 md:px-6">
+    <div className="page-standard pb-12 pt-4">
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(ld)} />
       <ArticleTracker slug={a.slug} rubric={a.rubric.slug || "own"} />
-      <div className="lg:grid lg:grid-cols-[13rem_minmax(0,42rem)] lg:justify-center lg:gap-x-14">
-        <div className="mx-auto max-w-[42rem] lg:col-start-2 lg:mx-0 lg:max-w-none">
+      <article className="mx-auto max-w-[42rem] [overflow-wrap:anywhere]">
+        <div>
           <nav aria-label="Хлебные крошки" className="mb-4 text-sm text-muted">
             <Link href="/journal" className="hover:text-ink">Журнал</Link> /{" "}
             {a.rubric.slug ? (
@@ -208,22 +207,6 @@ async function ArticlePage({ a }: { a: Article }) {
             )}
             <h1 className="text-3xl font-semibold leading-[1.1] tracking-tight [text-wrap:balance] md:text-[2.75rem]">{a.title}</h1>
             <p className="mt-4 text-lg leading-relaxed text-ink-2 md:text-[19px]">{a.description}</p>
-            <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <Byline author={a.author} />
-              <p className="text-sm text-muted">
-                <time dateTime={a.publishedAt}>{formatDate(a.publishedAt)}</time>
-                {updated && (
-                  <>
-                    {" "}
-                    · обновлено <time dateTime={a.updatedAt}>{formatDate(a.updatedAt)}</time>
-                  </>
-                )}{" "}
-                · {a.minutes} мин чтения
-              </p>
-            </div>
-            {a.aiAssisted && (
-              <p className="mt-2 text-sm text-muted">Текст подготовлен с помощью ИИ и выверен автором.</p>
-            )}
           </header>
           {a.cover && (
             <figure className="mt-8">
@@ -233,15 +216,9 @@ async function ArticlePage({ a }: { a: Article }) {
           )}
           <div className="mt-8 flex flex-col gap-4">
             <Brief points={a.summary} />
-            <TocMobile headings={a.headings} />
           </div>
         </div>
-
-        <aside className="hidden lg:col-start-1 lg:row-start-2 lg:block">
-          <Toc headings={a.headings} className="sticky top-24 max-h-[calc(100dvh-7rem)] overflow-y-auto pr-2" />
-        </aside>
-
-        <div className="mx-auto mt-6 max-w-[42rem] lg:col-start-2 lg:row-start-2 lg:mx-0 lg:mt-8 lg:max-w-none">
+        <div className="mt-8">
           <div className="journal-body">{content}</div>
           <CtaSell />
           <Faq items={a.faq} />
@@ -250,12 +227,26 @@ async function ArticlePage({ a }: { a: Article }) {
               <CatalogLinks title="Смотреть в каталоге" links={a.catalog.map((p) => ({ path: p, name: catalogName(p) }))} />
             </div>
           )}
-          <AuthorCard author={a.author} />
-          <p className="mt-6 text-sm text-muted">
-            Нашли неточность? Напишите нам на странице <Link href="/contacts" className="text-indigo hover:underline">контактов</Link> — мы проверим и обновим статью, указав дату правки.
-          </p>
         </div>
-      </div>
+        <footer className="mt-8 border-t border-line">
+          <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <Byline author={a.author} />
+            <p className="text-sm text-muted">
+              <time dateTime={a.publishedAt}>{formatDate(a.publishedAt)}</time>
+              {updated && (
+                <>
+                  {" "}
+                  · обновлено <time dateTime={a.updatedAt}>{formatDate(a.updatedAt)}</time>
+                </>
+              )}{" "}
+              · {a.minutes} мин чтения
+            </p>
+          </div>
+          {a.aiAssisted && (
+            <p className="mt-2 text-sm text-muted">Текст подготовлен с помощью ИИ и выверен автором.</p>
+          )}
+        </footer>
+      </article>
 
       {related.length > 0 && (
         <section className="mt-16" aria-labelledby="related-title">
@@ -269,9 +260,6 @@ async function ArticlePage({ a }: { a: Article }) {
           </div>
         </section>
       )}
-      <div className="mt-14">
-        <SellBand />
-      </div>
     </div>
   );
 }

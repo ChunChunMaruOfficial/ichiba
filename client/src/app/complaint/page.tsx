@@ -18,7 +18,7 @@ export const metadata: Metadata = {
  */
 export default function ComplaintPage() {
   return (
-    <div className="mx-auto max-w-[1280px] px-4 py-8 md:px-6 md:py-12">
+    <div className="page-standard py-8 md:py-12">
       <header className="max-w-3xl">
         <TitleWithKanji kanji="申立">
           <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">Жалобы и обращения</h1>

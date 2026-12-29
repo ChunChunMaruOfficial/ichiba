@@ -137,7 +137,7 @@ export function Footer() {
       <SakuraBranch className="pointer-events-none absolute bottom-full right-0 -z-10 w-[340px] translate-y-4 md:right-6 md:w-[600px]" />
     <footer className="aizome footer-waves md:flex md:h-[100svh] md:flex-col md:overflow-hidden">
       <Kamon className="pointer-events-none absolute -right-16 top-10 size-[340px] text-ink opacity-[0.06] md:right-10 md:size-[420px]" />
-      <div className="relative mx-auto w-full max-w-[1440px] px-4 pt-14 md:px-6 md:pt-12">
+      <div className="page-wide relative pt-14 md:pt-12">
         <div className="grid grid-cols-1 gap-10 md:grid-cols-3 lg:grid-cols-[minmax(0,1.3fr)_repeat(4,minmax(0,1fr))]">
           <div className="max-w-sm">
             <p className="font-display text-3xl font-bold leading-tight text-ink">{SLOGAN}</p>

@@ -7,7 +7,7 @@ import { useState } from "react";
 import { LEGAL_FORM_LABEL, type BrandApplication } from "@/components/brand-application";
 import { useDialog } from "@/components/dialog";
 import { useToast } from "@/components/toast";
-import { Badge, Button, Chip, EmptyState, Spinner } from "@/components/ui";
+import { HeadingAction, Badge, Button, Chip, EmptyState, Spinner } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 
 type Row = BrandApplication & {
@@ -81,8 +81,10 @@ export default function AdminBrandsPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">Заявки брендов и продавцов</h1>
-        <Link className="rounded-xl border border-line px-4 py-2" href="/admin/brands/activity">Активность брендов →</Link>
+        <div className="flex w-full min-w-0 items-center justify-between gap-2">
+          <h1 className="text-xl font-bold sm:text-2xl">Заявки брендов и продавцов</h1>
+          <HeadingAction href="/admin/brands/activity" label="Активность брендов" icon="stats" />
+        </div>
         <div className="flex flex-wrap gap-2">
           {TABS.map(([k, l]) => (
             <Chip key={k} active={tab === k} onClick={() => setTab(k)}>

@@ -1,5 +1,6 @@
 "use client";
 
+import { BackHeading } from "@/components/back-heading";
 import { CollectionShelf, PriceDrops } from "@/components/buyer-overview";
 import { Omamori } from "@/components/shop/omamori";
 import clsx from "clsx";
@@ -10,7 +11,7 @@ import { AddToCollection, CollectionTile, NewCollectionModal } from "@/component
 import { Masonry, MasonrySkeleton } from "@/components/masonry";
 import { RequireAuth } from "@/components/require-auth";
 import { WardrobeCards, TitleWithKanji } from "@/components/sections";
-import { ButtonLink, Chip, EmptyState, ErrorState, IconCheck, IconCheckCircle, IconFilter, IconPlus, Modal, Skeleton } from "@/components/ui";
+import { HeadingAction, ButtonLink, Chip, EmptyState, ErrorState, IconCheck, IconCheckCircle, IconFilter, IconPlus, Modal, Skeleton } from "@/components/ui";
 import { plural } from "@/lib/labels";
 import { usePresence } from "@/lib/presence";
 import type { Card, CollectionSummary, Cover, SellerSummary } from "@/lib/types";
@@ -61,13 +62,20 @@ function Favorites() {
   if (onlyAvailable) options.set("available", "1");
   const query = options.toString();
 
-  return (
-    <div className="mx-auto max-w-[1280px] px-4 py-6 md:px-6 md:py-10">
+  const heading = (
       <TitleWithKanji kanji="好み">
-        <h1 className="text-3xl font-bold tracking-tight md:text-4xl">
-          Избранное{data && <span className="ml-2 text-xl font-normal text-muted">· {data.total}</span>}
+        <h1 className="text-[clamp(1.25rem,6.6vw,1.875rem)] font-bold tracking-tight md:text-4xl">
+          Избранное{data && <span className="ml-2 text-xl font-normal text-muted max-[420px]:hidden">· {data.total}</span>}
         </h1>
       </TitleWithKanji>
+  );
+  return (
+    <div className="page-wide py-6 md:py-10">
+      {params.get("space") === "want" ? (
+        <BackHeading href="/wardrobe" label="Мой гардероб" action={<HeadingAction href="/purchases" icon="orders" label="Мои заказы" />}>
+          {heading}
+        </BackHeading>
+      ) : heading}
       {tab === "items" && <CollectionShelf query={query} openAll={() => setTab("collections")} />}
       <div className="mt-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
         <div className="flex min-w-0 items-center gap-2">

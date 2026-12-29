@@ -47,7 +47,7 @@ const measurementLabel = (k: string) => (MEASURE_LABEL[k as keyof typeof MEASURE
 
 function ProductSkeleton() {
   return (
-    <div className="mx-auto grid grid-cols-1 max-w-[1280px] gap-10 px-4 py-6 md:grid-cols-[minmax(0,58fr)_minmax(0,42fr)] md:px-6">
+    <div className="page-standard grid grid-cols-1 gap-10 py-6 md:grid-cols-[minmax(0,58fr)_minmax(0,42fr)]">
       <Skeleton className="aspect-[4/5] rounded-3xl" />
       <div className="flex flex-col gap-4">
         <Skeleton className="h-8 w-3/4" />
@@ -539,7 +539,7 @@ function Product({ listing: l, refresh, landings }: { listing: ListingDetail; re
   );
 
   return (
-    <div className={clsx("mx-auto max-w-[1280px] px-4 pb-8 pt-4 md:px-6 md:pb-16", flightIn && "flight-in")}>
+    <div className={clsx("page-standard pb-8 pt-4 md:pb-16", flightIn && "flight-in")}>
       {/* The way here (the category pages search engines index, or a search in the item's market), the item last. */}
       <Breadcrumbs className="mb-4" items={itemCrumbs(l, landings, zone)} />
 

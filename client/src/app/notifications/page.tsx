@@ -10,7 +10,7 @@ import useSWRInfinite from "swr/infinite";
 import { RequireAuth } from "@/components/require-auth";
 import { useSession } from "@/components/session";
 import { DeleteNotification, NotificationIcon } from "@/components/notification-controls";
-import { Button, Chip, EmptyState, ErrorState, Skeleton } from "@/components/ui";
+import { HeadingAction, Button, Chip, EmptyState, ErrorState, Skeleton } from "@/components/ui";
 import { api } from "@/lib/api";
 import { timeAgo } from "@/lib/labels";
 import { notificationHref, notificationText, type NotificationRow } from "@/lib/notifications";
@@ -62,23 +62,21 @@ function Notifications() {
   }
 
   return (
-    <div className="mx-auto max-w-[1280px] px-4 py-6 md:px-6 md:py-10">
-      <div className="flex flex-wrap items-baseline justify-between gap-4">
+    <div className="page-standard py-6 md:py-10">
+      <div className="flex items-center justify-between gap-2">
         <TitleWithKanji kanji="知らせ">
-          <h1 className="rise text-3xl font-bold tracking-tight md:text-4xl">Уведомления</h1>
+          <h1 className="rise text-2xl sm:text-3xl font-bold tracking-tight md:text-4xl">Уведомления</h1>
         </TitleWithKanji>
         {unread && (
-          <Button
-            variant="ghost"
-            size="sm"
+          <HeadingAction
+            icon="read"
+            label="Прочитать все"
             onClick={async () => {
               await api("/notifications/read-all", { method: "POST" });
               await mutate();
               void refresh();
             }}
-          >
-            Прочитать все
-          </Button>
+          />
         )}
       </div>
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-10">

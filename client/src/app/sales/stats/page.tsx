@@ -1,5 +1,6 @@
 "use client";
 
+import { BackHeading } from "@/components/back-heading";
 import { BrandStock } from "@/components/restock";
 import { Merchant } from "@/components/seller-art";
 import { RollingNumber } from "@/components/live-count";
@@ -40,22 +41,30 @@ function Stats({ brand }: { brand: boolean }) {
 
   const funnelMax = Math.max(1, ...(data?.funnel.map(stage => stage.value) ?? []));
   return (
-    <div className="mx-auto max-w-[1280px] px-4 py-6 md:px-6 md:py-10">
-      <Link href="/sales" className="text-sm text-ink-2 hover:text-ink">
-        ← Мои продажи
-      </Link>
-      <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
-        <TitleWithKanji kanji="統計">
-          <h1 className="rise text-3xl font-bold tracking-tight md:text-4xl">Статистика</h1>
-        </TitleWithKanji>
-        <div className="flex gap-2" role="group" aria-label="Период">
+    <div className="page-wide py-6 md:py-10">
+      <BackHeading href="/sales" label="Продажи" action={
+        <div className="flex items-center gap-2" role="group" aria-label="Период">
+          <label className="relative flex h-11 items-center gap-1 rounded-full px-1 text-sm font-semibold text-indigo focus-within:ring-2 sm:hidden">
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+              <rect x="3" y="5" width="18" height="16" rx="3" /><path d="M7 3v4m10-4v4M3 10h18" />
+            </svg>
+            {days}
+            <select aria-label="Период в днях" value={days} onChange={e => setDays(e.target.value === "7" ? 7 : 30)} className="absolute inset-0 size-full opacity-0">
+              <option value="7">7 дней</option>
+              <option value="30">30 дней</option>
+            </select>
+          </label>
           {([7, 30] as const).map((d) => (
-            <Chip key={d} active={days === d} onClick={() => setDays(d)}>
+            <Chip className="max-sm:hidden!" key={d} active={days === d} onClick={() => setDays(d)}>
               {d} дней
             </Chip>
           ))}
         </div>
-      </div>
+      }>
+        <TitleWithKanji kanji="統計">
+          <h1 className="rise text-[clamp(1.25rem,6.6vw,1.875rem)] font-bold tracking-tight md:text-4xl">Статистика</h1>
+        </TitleWithKanji>
+      </BackHeading>
 
       {!data ? (
         <div className="mt-6 grid gap-4">
@@ -192,7 +201,7 @@ function Stats({ brand }: { brand: boolean }) {
                     </p>
                     {r.tips[0] && <p className="mt-0.5 text-xs text-ink-2">💡 {r.tips[0]}</p>}
                   </div>
-                  <dl className="tabular flex gap-4 text-center text-sm md:px-4">
+                  <dl className="tabular flex flex-wrap gap-x-3 gap-y-1 text-center text-sm md:gap-x-4 md:px-4">
                     {(
                       [
                         ["просм.", r.period.views],

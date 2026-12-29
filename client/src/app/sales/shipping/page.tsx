@@ -1,4 +1,5 @@
 "use client";
+import { BackHeading } from "@/components/back-heading";
 import { Select } from "@/components/select";
 import { paymentLabel } from "@/components/shipping";
 import Link from "next/link";
@@ -9,7 +10,7 @@ import useSWR from "swr";
 import { api, ApiError } from "@/lib/api";
 import { RequireAuth } from "@/components/require-auth";
 import { TitleWithKanji } from "@/components/sections";
-import { Button, EmptyState, ErrorState, Input, Modal, Spinner } from "@/components/ui";
+import { HeadingAction, Button, EmptyState, ErrorState, Input, Modal, Spinner } from "@/components/ui";
 import { Furoshiki } from "@/components/shop/furoshiki";
 import {
   card,
@@ -281,14 +282,16 @@ function Desk({ userId }: { userId: string }) {
       </div>
     );
   return (
-    <main className="mx-auto max-w-5xl space-y-4 px-4 py-6 md:space-y-6 md:py-8">
-      <div className="flex flex-wrap justify-between gap-2 text-sm text-indigo">
-        <Link href="/sales">← Продажи</Link>
-        <Link href="/settings#shipping">Настроить отправку →</Link>
-      </div>
-      <TitleWithKanji kanji="送り">
-        <h1 className="text-3xl font-bold md:text-4xl">Отправления</h1>
-      </TitleWithKanji>
+    <div className="page-wide space-y-4 py-6 md:space-y-6 md:py-8">
+      <BackHeading
+        href="/sales"
+        label="Продажи"
+        action={<HeadingAction href="/settings#shipping" icon="shipping" label="Службы доставки" />}
+      >
+        <TitleWithKanji kanji="送り" className="max-sm:gap-2">
+          <h1 className="text-[clamp(1.25rem,6.6vw,1.875rem)] font-bold md:text-4xl">Отправления</h1>
+        </TitleWithKanji>
+      </BackHeading>
       {!data.rows.length &&
       !pages.length &&
       !data.next &&
@@ -511,6 +514,6 @@ function Desk({ userId }: { userId: string }) {
           </div>
         </>
       )}
-    </main>
+    </div>
   );
 }

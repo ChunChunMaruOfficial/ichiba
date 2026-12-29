@@ -52,7 +52,7 @@ export default function SettingsPage() {
 function GuestSettings() {
   const { openAuth } = useSession();
   return (
-    <div className="mx-auto max-w-3xl px-4 py-6 md:px-6 md:py-10">
+    <div className="page-narrow py-6 md:py-10">
       <div className="mb-8">
         <TitleWithKanji kanji="設定">
           <h1 className="rise text-4xl font-bold">Настройки</h1>
@@ -172,7 +172,7 @@ function Settings({ me }: { me: Me }) {
     }
   }, []);
   return (
-    <div className="mx-auto max-w-[1280px] px-4 py-6 md:px-6 md:py-10">
+    <div className="page-standard py-6 md:py-10">
       <div className="mb-8">
         <TitleWithKanji kanji="設定">
           <h1 className="rise text-4xl font-bold">Настройки</h1>

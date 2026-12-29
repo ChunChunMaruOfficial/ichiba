@@ -29,7 +29,7 @@ export default function SimilarPage({ source: src }: { source: SimilarSource | n
 
   if (list.error) return <ErrorState message="Не удалось подобрать похожие" onRetry={() => list.mutate()} />;
   return (
-    <div className="mx-auto max-w-[1280px] px-4 py-6 md:px-6 md:py-10">
+    <div className="page-standard py-6 md:py-10">
       <Breadcrumbs items={[...(src ? itemCrumbs(src.item, src.landings, src.zone) : [{ label: "Главная", href: "/" }, { label: "Вещь", href: `/item/${id}` }]), { label: "Похожее" }]} />
       <TitleWithKanji kanji="類似" className="mt-3">
         <h1 className="text-3xl font-semibold tracking-tight">Похожие</h1>

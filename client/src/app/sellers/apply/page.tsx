@@ -11,7 +11,7 @@ import { Spinner } from "@/components/ui";
 /** /sellers/apply: the brand's or the original-items shop's form; ?kind=CATALOG opens it on «Магазин». */
 export default function ApplyPage() {
   return (
-    <div className="mx-auto max-w-[860px] px-4 pb-16 pt-4 md:px-6">
+    <div className="page-narrow pb-16 pt-4">
       <nav aria-label="Хлебные крошки" className="mb-4 text-sm text-muted">
         <Link href="/sellers" className="hover:text-ink">
           Открыть лавку

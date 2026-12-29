@@ -1,4 +1,5 @@
 "use client";
+import { BackHeading } from "@/components/back-heading";
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import { useParams, notFound } from "next/navigation";
@@ -32,9 +33,12 @@ function Entries({ section, userId }: { section: Section; userId: string }) {
       if (latest > Number(localStorage.getItem(key))) localStorage.setItem(key,String(latest));
     } catch { /* Storage can be disabled in the webview. */ }
   }, [data,error,section,userId]);
-  return <div className={styles.page}>
-    <Link href="/telegram">← Мой магазин</Link>
-    <h1 className="my-5 font-display text-3xl font-bold">{sections[section]}</h1>
+  return <div className={`page-narrow ${styles.page}`}>
+    <div className="mb-5">
+      <BackHeading href="/telegram" label="Мой магазин">
+        <h1 className="font-display text-2xl font-bold sm:text-3xl">{sections[section]}</h1>
+      </BackHeading>
+    </div>
     {error ? <ErrorState message="Не удалось загрузить список" onRetry={() => mutate()} /> :
       !data ? <p role="status">Загружаем…</p> :
       !data.items.length ? <p>{empty[section]}</p> :

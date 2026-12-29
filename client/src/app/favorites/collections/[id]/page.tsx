@@ -1,8 +1,8 @@
 "use client";
 
+import { BackHeading } from "@/components/back-heading";
 import { useDialog } from "@/components/dialog";
 import { Omamori } from "@/components/shop/omamori";
-import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import useSWR from "swr";
@@ -10,7 +10,7 @@ import { ItemCard } from "@/components/item-card";
 import { MasonrySkeleton } from "@/components/masonry";
 import { RequireAuth } from "@/components/require-auth";
 import { useToast } from "@/components/toast";
-import { Button, ButtonLink, EmptyState, ErrorState, IconX, Input } from "@/components/ui";
+import { HeadingAction, Button, ButtonLink, EmptyState, ErrorState, IconX, Input } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import type { Card } from "@/lib/types";
 
@@ -46,14 +46,12 @@ function Collection({ id }: { id: string }) {
   };
 
   return (
-    <div className="mx-auto max-w-[1280px] px-4 py-6 md:px-6 md:py-10">
-      <Link href={back} className="text-sm text-ink-2 hover:text-ink">
-        ← Коллекции
-      </Link>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-4">
+    <div className="page-wide py-6 md:py-10">
+      <div className="flex items-center justify-between gap-1 sm:gap-4">
+        <BackHeading href={back} label="Коллекции">
         {editing ? (
           <form
-            className="flex items-center gap-2"
+            className="flex flex-wrap items-center gap-2"
             onSubmit={(e) => {
               e.preventDefault();
               void rename();
@@ -66,25 +64,22 @@ function Collection({ id }: { id: string }) {
             </Button>
           </form>
         ) : (
-          <h1 className="text-3xl font-semibold tracking-tight">
-            <button onClick={() => (setName(data?.name ?? ""), setEditing(true))} className="text-left hover:underline" title="Переименовать">
+          <h1 className="text-xl font-semibold tracking-tight sm:text-3xl">
+            <button onClick={() => (setName(data?.name ?? ""), setEditing(true))} className="max-w-full truncate align-bottom text-left hover:underline" title="Переименовать">
               {data?.name ?? "…"}
             </button>
             {data && <span className="ml-2 text-xl font-normal text-muted">· {data.items.length}</span>}
           </h1>
         )}
-        <Button
-          variant="ghost"
-          className="text-danger"
+        </BackHeading>
+        <HeadingAction icon="delete" variant="danger" label="Удалить коллекцию"
           onClick={async () => {
             if (!(await confirm({ title: "Удалить коллекцию?", message: "Вещи останутся в избранном.", confirmLabel: "Удалить", danger: true }))) return;
             await api(`/collections/${encodeURIComponent(id)}`, { method: "DELETE" });
             toast("Коллекция удалена");
             router.push(back);
           }}
-        >
-          Удалить коллекцию
-        </Button>
+        />
       </div>
 
       <div className="mt-8">

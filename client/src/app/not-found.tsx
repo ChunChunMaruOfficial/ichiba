@@ -3,7 +3,7 @@ import { Chochin } from "@/components/shop/chochin";
 
 export default function NotFound() {
   return (
-    <div className="mx-auto max-w-[1280px] px-4 py-16 md:px-6 md:py-24">
+    <div className="page-standard py-16 md:py-24">
       <div className="waves flex flex-col items-center rounded-[32px] px-6 py-16 text-center">
         {/* Two lanterns at a shop door; 迷子 «lost» on one of them. */}
         <div className="flex items-start gap-8" aria-hidden>

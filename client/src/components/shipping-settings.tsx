@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { ConnectionInfo } from "@/components/shipping-services";
-import { Button, Spinner, ErrorState, Modal, IconCheck, IconChevronRight } from "@/components/ui";
+import { HeadingAction, Button, Spinner, ErrorState, Modal, IconCheck, IconChevronRight } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { api, ApiError } from "@/lib/api";
 import type { Me } from "@/lib/types";
@@ -207,7 +207,7 @@ function Book({
         </fieldset>
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-lg font-bold">Службы доставки</h3>
-          <a className="text-sm text-indigo hover:underline" href="/sales/shipping">Отправления →</a>
+          <HeadingAction href="/sales/shipping" icon="shipping" label="Отправления" />
         </div>
         <div className="divide-y divide-line overflow-hidden rounded-3xl border border-line bg-surface">
           {codes.map(code => {

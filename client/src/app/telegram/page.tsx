@@ -57,7 +57,7 @@ export default function MiniApp() {
       .finally(() => setSigningIn(false));
   }, [ready, loading, me, refresh]);
   return (
-    <div className={styles.page}>
+    <div className={`page-narrow ${styles.page}`}>
       <Script
         src="https://telegram.org/js/telegram-web-app.js"
         onError={() => setReady(true)}
@@ -146,7 +146,7 @@ function Pocket({me}: {me: Me}) {
       </Link>)}
       {!d && !summary.error && <p role="status">Загружаем…</p>}
       {d?.purchases.length === 0 && <p className="text-muted mb-4">Активных покупок пока нет.</p>}
-      <Link className={styles.row} href="/purchases">Все покупки <IconChevronRight/></Link>
+      <Link className={styles.row} href="/purchases">Мои заказы <IconChevronRight/></Link>
       <h2 className={styles.heading}>Мои подборки</h2>
       <Link className={styles.row} href="/favorites">В продаже из избранного <strong>{d?.favorites ?? "—"}</strong></Link>
       <Link className={styles.row} href="/following">Подписки <strong>{d?.following ?? "—"}</strong></Link>
@@ -165,7 +165,7 @@ function Pocket({me}: {me: Me}) {
       </>}
       <Link href={me.isBrand ? "/sales/stats" : "/wardrobe"} className={"aizome "+styles.report}>
         <SakuraBranch className={styles.branch}/>
-        <h2 className={styles.heading}>{me.isBrand ? "Бренд за 7 дней" : "Мои вещи"} <span aria-hidden><IconArrowUpRight /></span></h2>
+        <h2 className={styles.heading}>{me.isBrand ? "Бренд за 7 дней" : "Мои объявления"} <span aria-hidden><IconArrowUpRight /></span></h2>
         <dl className={styles.metrics}>{metrics.map(([n,label])=><div key={label}>
           <dt>{label}</dt><dd>{n ?? "—"}</dd>
         </div>)}</dl>

@@ -34,7 +34,7 @@ import {
   useSession,
 } from "@/components/session";
 import { useToast } from "@/components/toast";
-import { Button, EmptyState, ErrorState, IconChevronLeft, IconX, Modal, Skeleton, Spinner } from "@/components/ui";
+import { BackControl, Button, EmptyState, ErrorState, IconX, Modal, Skeleton, Spinner } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { } from "@/lib/labels";
 import { useMoney } from "@/lib/money";
@@ -715,9 +715,7 @@ function Thread({ id }: { id: string }) {
         </div>
       ) : (
         <div className="chat-header flex shrink-0 items-center gap-1 sm:gap-3 border-b border-line px-3 py-2 sm:px-4 sm:py-3">
-          <Link href="/messages" aria-label="Все сообщения" className="-ml-2 grid size-10 place-items-center rounded-full hover:bg-ink/5 lg:hidden">
-            <IconChevronLeft />
-          </Link>
+          <BackControl href="/messages" label="Все сообщения" className="-ml-2 lg:hidden" />
           <Link href={`/item/${t.listing.id}`} aria-label={threadTitle(t)} className="chat-cover shrink-0 [&>span]:max-w-full">
             <ThreadCover thread={t} small />
           </Link>

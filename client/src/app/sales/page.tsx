@@ -1,4 +1,5 @@
 "use client";
+import { BackHeading } from "@/components/back-heading";
 import { usePageView } from "@/components/page-view";
 
 import { RollingNumber } from "@/components/live-count";
@@ -11,7 +12,7 @@ import useSWR from "swr";
 import { DealCard } from "@/components/deal-actions";
 import { OfferCard } from "@/components/offer";
 import { RequireAuth } from "@/components/require-auth";
-import { Button, ButtonLink, Chip, EmptyState, ErrorState, Skeleton } from "@/components/ui";
+import { HeadingAction, Button, ButtonLink, Chip, EmptyState, ErrorState, Skeleton } from "@/components/ui";
 import { useMorePages } from "@/lib/hooks";
 import Link from "next/link";
 import { LedgerMark } from "@/components/seller-art";
@@ -61,14 +62,16 @@ function Sales() {
   const offers = useSWR<{ items: Offer[] }>(tab === "action" ? "/offers?role=seller&turn=mine" : "/offers?role=seller");
   const s = data?.summary;
   return (
-    <div className="@container mx-auto max-w-[1280px] px-4 py-6 md:px-6 md:py-10">
-      <Link className="text-sm text-ink-2 hover:underline" href="/wardrobe">← Мой гардероб</Link>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-4">
+    <div className="page-wide @container py-6 md:py-10">
+      <BackHeading
+        href="/wardrobe"
+        label="Мой гардероб"
+        action={<HeadingAction href="/sales/stats" icon="stats" label="Статистика" />}
+      >
         <TitleWithKanji kanji="商い">
           <h1 className="text-3xl font-bold tracking-tight md:text-4xl">Продажи</h1>
         </TitleWithKanji>
-        <ButtonLink href="/sales/stats" variant="secondary" size="sm">Статистика ↗</ButtonLink>
-      </div>
+      </BackHeading>
       <div className="my-8 grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
         <button onClick={() => setTab("action")} className="grid grid-cols-3 items-center divide-x divide-line rounded-3xl bg-surface py-6 shadow-[var(--shadow-paper)] transition hover:brightness-95">
           {([["Новые запросы", s?.newRequests], ["К передаче", s?.waitingHandover], ["Торг", s?.offers]] as const).map(([title, n], i) => (
@@ -84,7 +87,7 @@ function Sales() {
         <nav aria-label="Отправка заказов" className="aizome aizome-fade-r relative flex items-center justify-between gap-3 rounded-3xl px-6 py-5">
           <div className="grid gap-2">
             <Link href="/sales/shipping" className="text-xl font-bold hover:underline">Отправления →</Link>
-            <Link href="/settings#shipping" className="text-sm text-ink-2 hover:underline">Настроить доставку</Link>
+            <ButtonLink href="/settings#shipping" size="sm" variant="secondary" className="w-fit">Службы доставки</ButtonLink>
           </div>
           <Furoshiki className="h-20 [--ink:#182a46]" cloth="#c53c42" />
         </nav>
@@ -98,7 +101,7 @@ function Sales() {
             </Chip>
           ))}
           <ButtonLink href="/wardrobe" variant="ghost" size="sm" className="ml-auto">
-            Мои вещи
+            Мои объявления
           </ButtonLink>
         </div>
         {switcher}

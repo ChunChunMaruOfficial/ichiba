@@ -11,7 +11,7 @@ import useSWR from "swr";
 import { useMoney } from "@/lib/money";
 import type { Deal, SellerSummary, StatsOverview } from "@/lib/types";
 import { Avatar } from "./avatar";
-import { ButtonLink, IconPlus, IconSettings, IconShare, Skeleton, VerifiedBrand } from "./ui";
+import { HeadingAction, IconSettings, IconShare, Skeleton, VerifiedBrand } from "./ui";
 
 type Sales = {
   items: Deal[];
@@ -31,7 +31,7 @@ function ActiveSales() {
       <div className="flex items-center gap-2 md:gap-3">
         <KanjiLabel kanji="商い" />
         <h1 className="text-xl font-bold tracking-tight md:text-3xl">Активные продажи</h1>
-        <Link href="/sales?tab=deals" className="ml-auto shrink-0 text-sm font-medium hover:underline">Все сделки →</Link>
+        <HeadingAction href="/sales?tab=deals" icon="deals" label="Все сделки" className="ml-auto" />
       </div>
       {summary && (
         <Link href="/sales?tab=action" className={layout.summary}>
@@ -81,7 +81,7 @@ function Week() {
     <section className={`${layout.week} aizome aizome-fade-r relative flex min-w-0 flex-col rounded-3xl p-6 md:p-7`}>
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-xl font-semibold">За 7 дней</h2>
-        <Link href="/sales/stats" className="ml-auto text-sm hover:underline">Подробнее →</Link>
+        <HeadingAction href="/sales/stats" icon="stats" label="Статистика" className="ml-auto" />
 
       </div>
       {data ? <>
@@ -158,14 +158,14 @@ function Panels() {
 export function SellerOverview({ seller, onShare, onFollowers }: { seller: SellerSummary; onShare: () => void; onFollowers: () => void }) {
   return (
     <>
-      <header className="mb-7 flex flex-wrap items-center gap-3">
+      <header className="mb-7 flex items-center gap-1 sm:gap-3">
         <Link href={`/u/${seller.username}`} className="flex min-w-0 flex-1 items-center gap-3 hover:underline">
           <Avatar username={seller.username} avatar={seller.avatar} className="size-11 shrink-0" />
           <span className="flex min-w-0 items-center gap-1 text-xl font-bold"><span className="truncate">{seller.brand || seller.displayName || seller.username}</span>{seller.brand && <VerifiedBrand />}</span>
         </Link>
         <button onClick={onShare} aria-label="Поделиться" className="grid size-10 place-items-center rounded-full hover:bg-ink/10"><IconShare className="size-5" /></button>
         <Link href="/settings#profile" aria-label="Настройки" className="grid size-10 place-items-center rounded-full hover:bg-ink/10"><IconSettings className="size-5" /></Link>
-        <ButtonLink href="/sell" variant="shu" className="max-sm:w-full"><IconPlus className="size-4" /> Добавить вещь</ButtonLink>
+        <HeadingAction href="/sell" icon="add" label="Добавить вещь" variant="shu" />
       </header>
       <Panels />
       <ShippingOverview userId={seller.id} />

@@ -14,7 +14,7 @@ import { Chochin } from "./shop/chochin";
 import { Noren } from "./shop/noren";
 import { useSession } from "./session";
 import { useToast } from "./toast";
-import { Button, ButtonLink, IconChevronRight } from "./ui";
+import { HeadingAction, Button, ButtonLink } from "./ui";
 
 /** The vertical brush label in cinnabar beside a title; it only decorates and repeats the Russian title. */
 export function KanjiLabel({ kanji, className }: { kanji: string; className?: string }) {
@@ -45,7 +45,7 @@ export function TitleWithKanji({ kanji, children, className }: { kanji: string; 
  */
 export function SectionHeader({ title, count, href, linkLabel = "Все", kanji }: { title: string; count?: string; href?: string; linkLabel?: string; kanji?: string }) {
   return (
-    <div className="mb-5 flex items-end justify-between gap-4">
+    <div className="mb-5 flex items-center justify-between gap-2 sm:gap-4">
       <div className="flex min-w-0 items-center gap-3">
         {kanji && <KanjiLabel kanji={kanji} />}
         <h2 className="min-w-0 text-2xl font-bold leading-tight [overflow-wrap:anywhere] md:text-[28px]">
@@ -54,9 +54,7 @@ export function SectionHeader({ title, count, href, linkLabel = "Все", kanji 
         </h2>
       </div>
       {href && (
-        <Link href={href} className="inline-flex shrink-0 items-center gap-0.5 rounded-full px-3 py-1.5 text-sm font-medium text-ink-2 hover:bg-ink/5 hover:text-ink">
-          {linkLabel} <IconChevronRight className="size-4" />
-        </Link>
+        <HeadingAction href={href} label={linkLabel} icon={href.startsWith("/purchases") ? "orders" : href === "/wardrobes" ? "following" : "more"} />
       )}
     </div>
   );

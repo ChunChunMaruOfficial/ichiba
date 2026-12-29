@@ -1,4 +1,5 @@
 "use client";
+import { BackHeading } from "@/components/back-heading";
 import { IconArrowUpRight } from "@/components/ui";
 import { paymentLabel } from "@/components/shipping";
 import { Registration, Rate, type SavedDraft } from "@/components/shipping-services";
@@ -114,15 +115,12 @@ function Shipment({ id, me }: { id: string; me: Me }) {
       ]
     : [["Адрес", d.deliveryPoint], ["Телефон", d.counterpart.phone]];
   return (
-    <div className={"mx-auto space-y-6 px-4 py-8 " + (showRecipient ? "max-w-6xl" : "max-w-2xl")}>
-      <header className="flex items-center justify-between gap-3 text-sm">
-        <Link className="text-ink-2 hover:underline" href={"/deals/" + id}>
-          ← К сделке №{d.number}
-        </Link>
-        <TitleWithKanji className="text-right sm:text-base" kanji="便">
-          {carrier ? route(carrier) : "Доставка"}
+    <div className={"space-y-6 py-8 " + (showRecipient ? "page-standard" : "page-narrow")}>
+      <BackHeading href={"/deals/" + id} label={`Сделка №${d.number}`}>
+        <TitleWithKanji kanji="便">
+          <h1 className="text-xl font-bold sm:text-2xl">{carrier ? route(carrier) : "Доставка"}</h1>
         </TitleWithKanji>
-      </header>
+      </BackHeading>
       <div className={showRecipient ? "grid items-start gap-6 lg:grid-cols-[3fr_2fr] lg:gap-12" : ""}>
         <section className={card + " min-w-0 space-y-3 [overflow-wrap:anywhere]"}>
           <div className="flex flex-wrap items-center justify-between gap-2">

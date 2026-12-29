@@ -69,7 +69,7 @@ function BuyRequest({ id, me }: { id: string; me: Me }) {
   if (requestId && agreedError) return <ErrorState message="Не удалось загрузить сделку" onRetry={() => mutateAgreed()} />;
   if (!data || (requestId && !agreed)) {
     return (
-      <div className="mx-auto max-w-[1280px] px-4 py-8 md:px-6">
+      <div className="page-standard py-8">
         <Skeleton className="h-8 w-60" />
         <Skeleton className="mt-6 h-36 w-full rounded-2xl" />
       </div>
@@ -114,7 +114,7 @@ function BuyRequest({ id, me }: { id: string; me: Me }) {
 
   if (sent) {
     return (
-      <div className="mx-auto flex max-w-md flex-col items-center px-4 py-16 text-center">
+      <div className="page-narrow flex flex-col items-center py-16 text-center">
         <div className="relative">
           <div className="rise w-40 overflow-hidden rounded-3xl shadow-[var(--shadow-float)]" style={{ aspectRatio: "4 / 5" }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -181,7 +181,7 @@ function BuyRequest({ id, me }: { id: string; me: Me }) {
   const price = confirming ? agreed.priceTotal : l.price;
 
   return (
-    <div className="mx-auto max-w-[1280px] px-4 pb-32 pt-4 md:px-6 md:pb-16 md:pt-8">
+    <div className="page-standard pb-32 pt-4 md:pb-16 md:pt-8">
       <Breadcrumbs className="mb-4" items={[...itemCrumbs(l, undefined, l.market === "resale" ? "resale" : "brands"), { label: confirming ? "Получение" : "Покупка" }]} />
       <h1 className="rise text-3xl font-bold tracking-tight md:text-4xl">{confirming ? (agreed.source === "AUCTION" ? "Вы выиграли аукцион" : "Цена согласована") : sewn ? "Пошив по меркам" : "Запрос на покупку"}</h1>
       {confirming && <p className="rise mt-2 text-ink-2">Выберите, как её получить — после этого откроются контакты продавца.</p>}

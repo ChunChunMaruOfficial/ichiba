@@ -1,8 +1,7 @@
 "use client";
 
-import { IconArrowUpRight } from "@/components/ui";
+import { BackControl, IconArrowUpRight } from "@/components/ui";
 import clsx from "clsx";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
@@ -10,7 +9,7 @@ import { IconPushpin, IconSend, IconUnpin } from "@/components/chat/icons";
 import { RequireAuth } from "@/components/require-auth";
 import { useSession } from "@/components/session";
 import { AssistantSeal } from "@/components/thread-list";
-import { ErrorState, IconChevronLeft, Skeleton } from "@/components/ui";
+import { ErrorState, Skeleton } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
 import type { AssistantButton, AssistantMessage } from "@/lib/types";
@@ -113,9 +112,7 @@ function AssistantChat() {
   return (
     <div className={CHAT_COLUMN}>
       <div className="flex items-center gap-3 border-b border-line px-4 py-3">
-        <Link href="/messages" aria-label="Все сообщения" className="-ml-2 grid size-10 place-items-center rounded-full hover:bg-ink/5 lg:hidden">
-          <IconChevronLeft />
-        </Link>
+        <BackControl href="/messages" label="Все сообщения" className="-ml-2 lg:hidden" />
         <AssistantSeal className="size-11 text-2xl" />
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">Ichiba</p>

@@ -12,7 +12,7 @@ export default function MessagesPage() {
 /** All conversations; on wide screens the list sits on the left with room for the open chat beside it. */
 function Threads() {
   return (
-    <div className="mx-auto max-w-[1280px] px-4 py-6 md:px-6 md:py-10">
+    <div className="page-standard py-6 md:py-10">
       <TitleWithKanji kanji="便り">
         <h1 className="rise text-3xl font-bold tracking-tight md:text-4xl">Сообщения</h1>
       </TitleWithKanji>

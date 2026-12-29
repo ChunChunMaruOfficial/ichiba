@@ -11,9 +11,9 @@ import { MasonrySkeleton } from "./masonry";
  * first visit. The skeleton keeps the footer where the content will be; the feed's own skeleton then takes over
  * in place, unnoticed.
  */
-export function FeedShell({ wide = true }: { wide?: boolean }) {
+export function FeedShell() {
   return (
-    <div className={wide ? "mx-auto max-w-[1440px] px-4 md:px-6" : "mx-auto max-w-[1280px] px-4 md:px-6"}>
+    <div className="page-wide">
       {/* The discovery bar's row (chips) */}
       <div className="h-16" aria-hidden />
       <MasonrySkeleton />

@@ -132,10 +132,10 @@ export function Compare({ head, rows, caption }: { head: string[]; rows: string[
 /** The call to the shop inside the reading column: short, once, after the text has answered the question. */
 export function CtaSell({ title = "Продайте то, что не носите", text = "Сфотографируйте вещь — ИИ заполнит описание и подскажет цену. Объявление увидят покупатели по всей Беларуси.", href = "/sell", label = "Выставить вещь" }: { title?: string; text?: string; href?: string; label?: string }) {
   return (
-    <aside className="my-10 flex flex-col gap-4 rounded-3xl bg-ink p-6 text-accent-ink sm:flex-row sm:items-center sm:justify-between md:p-7">
+    <aside className="my-10 flex flex-col gap-4 rounded-3xl bg-indigo p-6 text-paper sm:flex-row sm:items-center sm:justify-between md:p-7">
       <div>
         <p className="text-xl font-semibold tracking-tight">{title}</p>
-        <p className="mt-1 max-w-md text-[15px] leading-relaxed text-accent-ink/80">{text}</p>
+        <p className="mt-1 max-w-md text-[15px] leading-relaxed text-paper/90">{text}</p>
       </div>
       <span data-track="article_cta_sell" className="shrink-0">
         <ButtonLink href={href} variant="secondary">

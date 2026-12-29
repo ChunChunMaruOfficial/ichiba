@@ -1,4 +1,4 @@
-.page {max-width:36rem;margin:auto;padding:1rem 1rem calc(6rem + env(safe-area-inset-bottom));}
+.page {padding-block:1rem calc(6rem + env(safe-area-inset-bottom));}
 .tabs,.row,.task {display:flex;align-items:center;gap:.65rem}
 .tabs {background:var(--surface-sunk);padding:4px;border-radius:99px;margin:1.25rem 0}
 .tabs button {flex:1;min-height:44px;border-radius:99px;font-weight:600}

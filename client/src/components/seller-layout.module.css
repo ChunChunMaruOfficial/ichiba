@@ -1,5 +1,3 @@
-.desk { max-width: 1536px; }
-
 .panels {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 28px max(282px, var(--share));
@@ -51,8 +49,8 @@
   }
   .grip { display: none; }
   .sales { scroll-snap-align: start; padding-inline: 12px; }
-  .sales > div:first-child { flex-wrap: wrap; gap: 5px; }
-  .sales h1 { font-size: 18px; }
+  .sales > div:first-child { gap: 5px; }
+  .sales h1 { min-width: 0; font-size: clamp(16px, 4.8vw, 18px); }
   .sales > div:first-child a { font-size: 12px; }
   .stats { grid-template-columns: 36px minmax(0, 1fr); scroll-snap-align: end; }
   .rail { display: flex; border-radius: 20px 0 0 20px; font-size: 14px; }
